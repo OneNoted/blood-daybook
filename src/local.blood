@@ -1,0 +1,50 @@
+namespace daybook
+
+@derive(Copy, Eq)
+enum Fold { Reject, Earlier, Later, Both }
+
+@derive(Copy, Eq)
+enum Gap { Reject, Forward, Backward }
+
+struct Disambiguation {
+    fold: Fold = .Reject
+    gap: Gap = .Reject
+}
+
+fn local_instants(zone: Zone, wall: i64) -> Vec<i64> fails { Invalid } {
+    let instants: Vec<i64> = []
+    let i = zone.offsets.len()
+    while i > 0 {
+        i -= 1
+        let offset = zone.offsets[i]
+        let trial = wall - offset
+        if clock_in(zone, trial)?.offset == offset { instants.push(trial) }
+    }
+    instants
+}
+
+fn gap_change(zone: Zone, wall: i64) -> ClockChange fails { Invalid } {
+    for change in clock_changes(zone, wall - 2 * DAY_SECONDS, wall + 2 * DAY_SECONDS)? {
+        if change.instant + change.before.offset <= wall && wall < change.instant + change.after.offset {
+            return change
+        }
+    }
+    fail Invalid { why: "no valid clock or gap for ${wall_text(wall)?} in ${zone.name}" }
+}
+
+fn resolve_time(zone: Zone, wall: i64, policy: Disambiguation) -> Vec<i64> fails { Invalid } {
+    let instants = local_instants(zone, wall)?
+    if instants.len() == 1 { return instants }
+    if instants.len() > 1 {
+        if policy.fold == .Both { return instants }
+        if policy.fold == .Earlier { return [instants[0]] }
+        if policy.fold == .Later { return [instants[instants.len() - 1]] }
+        fail Invalid { why: "${wall_text(wall)?} occurs twice in ${zone.name}, choose --fold earlier, later or both" }
+    }
+    let edge = gap_change(zone, wall)?
+    if policy.gap == .Forward { return [wall - edge.before.offset] }
+    if policy.gap == .Backward { return [wall - edge.after.offset] }
+    let first = wall_text(edge.instant + edge.before.offset)?
+    let end = wall_text(edge.instant + edge.after.offset)?
+    fail Invalid { why: "nonexistent time in ${zone.name}, gap [$first, $end), choose --gap forward or backward" }
+}

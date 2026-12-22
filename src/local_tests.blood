@@ -1,0 +1,57 @@
+namespace daybook
+
+test "a repeated clock yields two ordered instants and both round-trip" {
+    let zone = load_zone("America/New_York")?
+    let wall = parse_wall("2024-11-03T01:30")?
+    let choices = resolve_time(zone, wall, Disambiguation { fold: .Both })?
+    assert choices == [parse_wall("2024-11-03T05:30")?, parse_wall("2024-11-03T06:30")?]
+    assert wall_in(zone, choices[0])? == wall && wall_in(zone, choices[1])? == wall
+    assert resolve_time(zone, wall, Disambiguation { fold: .Later })? == [choices[1]]
+    assert resolve_time(zone, wall, Disambiguation { fold: .Earlier })? == [choices[0]]
+    assert (try resolve_time(zone, wall, Disambiguation {})) is .Err
+    assert local_instants(zone, parse_wall("2024-11-03T02:00")?)?.len() == 1
+}
+
+test "half-hour gaps preserve the position within the missing interval" {
+    let zone = load_zone("Australia/Lord_Howe")?
+    let wall = parse_wall("2024-10-06T02:12:34")?
+    assert local_instants(zone, wall)?.len() == 0
+    let edge = gap_change(zone, wall)?
+    assert edge.after.offset - edge.before.offset == 1800
+    let later = resolve_time(zone, wall, Disambiguation { gap: .Forward })?
+    let earlier = resolve_time(zone, wall, Disambiguation { gap: .Backward })?
+    assert wall_in(zone, later[0])? == wall + 1800 && wall_in(zone, earlier[0])? == wall - 1800
+    assert (try resolve_time(zone, wall, Disambiguation {})) is .Err
+}
+
+test "crossing the date line can skip an entire date" {
+    let zone = load_zone("Pacific/Apia")?
+    let day = parse_wall("2011-12-30T00:00")?
+    let edge = gap_change(zone, day)?
+    assert edge.after.offset - edge.before.offset == DAY_SECONDS
+    assert local_instants(zone, day + DAY_SECONDS - 1)?.len() == 0
+    assert local_instants(zone, day - 1)?.len() == 1 && local_instants(zone, day + DAY_SECONDS)?.len() == 1
+}
+
+test "transition boundaries are half-open and future changes continue beyond 2038" {
+    let zone = load_zone("Europe/Stockholm")?
+    for year in [2026i64, 2058i64, 2345i64] {
+        let first = (before_year(year) - EPOCH_DAYS) * DAY_SECONDS
+        let changes = clock_changes(zone, first, first + 366 * DAY_SECONDS)?
+        assert changes.len() == 2 && changes[0].before.offset == 3600 && changes[0].after.offset == 7200
+        let spring = changes[0].instant
+        assert clock_in(zone, spring - 1)?.offset == 3600 && clock_in(zone, spring)?.offset == 7200
+        assert clock_changes(zone, first, spring)?.len() == 0
+        assert clock_changes(zone, spring, spring + 1)?.len() == 1
+    }
+}
+
+test "zone books deduplicate lookups and UTC covers the proleptic range" {
+    let book = ZoneBook {}
+    let utc = get_zone(mut book, "UTC")?
+    let ktm = get_zone(mut book, "Asia/Kathmandu")?
+    assert clock_in(ktm, parse_wall("2000-01-01T00:00")?)?.offset == 20700
+    assert get_zone(mut book, "UTC")?.name == utc.name && book.items.len() == 2
+    assert local_instants(utc, -1)? == [-1i64]
+    assert clock_changes(utc, FIRST_DAY * DAY_SECONDS, LAST_DAY * DAY_SECONDS)?.len() == 0
+}
