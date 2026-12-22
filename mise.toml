@@ -24,4 +24,5 @@ run = [
     "python3 tests/ical.py",
     "python3 tests/recurrence.py",
     "python3 tests/availability.py",
+    "python3 tests/freebusy.py",
 ]
