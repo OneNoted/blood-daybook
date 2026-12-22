@@ -1,0 +1,12 @@
+team America/New_York Overnight desk
+
+member press required America/New_York Night press
+hours FR,SA,SU 22:30-04:00
+prefer FR,SA,SU 23:30-02:00
+
+member radio required UTC Radio room
+hours SA,SU,MO 02:00-11:00
+prefer SA,SU,MO 05:00-07:00
+
+member door optional Europe/London Door desk
+hours SA,SU,MO 05:00-08:00
