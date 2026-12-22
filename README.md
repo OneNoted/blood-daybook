@@ -58,8 +58,17 @@ mise run run -- agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/St
 
 The clinic moves a visit into April and adds a two-hour Saturday session. JSON and CSV keep each original occurrence key.
 
+## Find a free interval
+
+```sh
+mise run run -- free 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --work examples/press.work --hours 09:00-12:00,13:00-19:00 --min 90 --before 15 --after 15
+```
+
+With a quarter hour reserved on both sides of each appointment, the only continuous 90-minute opening is 15:15 to 16:45.
+
 ## Guides
 
+- [Free intervals, occupancy and conflicts](docs/availability.md)
 - [Series, exceptions and moved appointments](docs/recurrence.md)
 - [Reading, searching and exporting iCalendar files](docs/ical.md)
 - [Local clocks, gaps, folds and transitions](docs/zones.md)
@@ -67,6 +76,7 @@ The clinic moves a visit into April and adds a two-hour Saturday session. JSON a
 
 ## Releases
 
+- [Occupancy and working hours in v0.5.0](docs/releases/v0.5.0.md)
 - [Recurring appointments and exceptions in v0.4.0](docs/releases/v0.4.0.md)
 - [Calendar snapshots and combined agendas in v0.3.0](docs/releases/v0.3.0.md)
 - [Named time zones in v0.2.0](docs/releases/v0.2.0.md)
