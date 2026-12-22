@@ -1,0 +1,25 @@
+team Europe/Stockholm Press and courier handover
+
+member studio required Europe/Stockholm Riverbend studio
+work 09:00-12:00,13:00-19:00 press.work
+prefer MO,TU,WE,TH,FR,SA 14:00-17:00
+calendar press.ics
+buffer 10 5
+
+member relay required America/New_York Morning courier
+hours MO,TU,WE,TH,FR,SA 07:00-12:00,13:00-16:00
+prefer MO,TU,WE,TH,FR,SA 09:00-11:30
+date 2026-03-10 09:30-12:00
+calendar shift.ics
+buffer 5 15
+
+member proof optional Europe/London Proof desk
+hours MO,TU,WE,TH,FR,SA 09:30-12:30,13:30-17:00
+prefer MO,TU,WE,TH,FR 14:00-16:00
+calendar edits.ics
+date 2026-03-12 closed
+
+member room resource Europe/Stockholm Repair bench
+hours MO,TU,WE,TH,FR,SA 08:00-19:00
+calendar bench.ics
+tentative block
