@@ -1,0 +1,159 @@
+namespace daybook
+
+@derive(Copy, Eq)
+enum ChangeDate { MonthWeek, NoLeap, YearDay }
+
+@derive(Copy, Eq)
+enum Basis { Wall, Standard, UTC }
+
+struct ChangeRule {
+    kind: ChangeDate
+    ordinal: i64
+    month: i64 = 0
+    weekday: i64 = 0
+    second: i64 = 7200
+    basis: Basis = .Wall
+}
+
+struct Daylight {
+    clock: ZoneType
+    start: ChangeRule
+    finish: ChangeRule
+}
+
+struct ZoneRule {
+    standard: ZoneType
+    season: Option<Daylight> = .None
+}
+
+struct RuleCursor { text: str, pos: u64 = 0 }
+
+fn peek_rule(cur: RuleCursor) -> u8 {
+    if cur.pos == cur.text.len() { return 0u8 }
+    cur.text.byte(cur.pos)
+}
+
+fn take_rule(mut cur: RuleCursor, symbol: u8) -> bool {
+    if peek_rule(cur) != symbol { return false }
+    cur.pos += 1
+    true
+}
+
+fn rule_digits(mut cur: RuleCursor, minimum: i64, maximum: i64) -> i64 fails { Invalid } {
+    let first = cur.pos
+    while std.text.is_ascii_digit(peek_rule(cur)) { cur.pos += 1 }
+    let n = decimal(cur.text, first, cur.pos - first)?
+    if n < minimum || n > maximum { fail Invalid { why: "expected a number from $minimum to $maximum in TZ rule" } }
+    n
+}
+
+fn rule_label(mut cur: RuleCursor) -> str fails { Invalid } {
+    let quoted = take_rule(mut cur, '<')
+    let first = cur.pos
+    loop {
+        let c = peek_rule(cur)
+        let letter = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+        if !letter && !(quoted && (c == '-' || c == '+' || std.text.is_ascii_digit(c))) { break }
+        cur.pos += 1
+    }
+    let value = cur.text[first..cur.pos]
+    if value.len() < 3 || (quoted && !take_rule(mut cur, '>')) {
+        fail Invalid { why: "invalid time zone abbreviation in TZ rule" }
+    }
+    value
+}
+
+fn rule_hms(mut cur: RuleCursor, max_hour: i64) -> i64 fails { Invalid } {
+    let negative = take_rule(mut cur, '-')
+    if !negative && peek_rule(cur) == '+' { cur.pos += 1 }
+    let value = rule_digits(mut cur, 0, max_hour)? * 3600
+    for scale in [60i64, 1i64] {
+        if !take_rule(mut cur, ':') { break }
+        let start = cur.pos
+        value += rule_digits(mut cur, 0, 59)? * scale
+        if cur.pos - start != 2 { fail Invalid { why: "expected two-digit minutes or seconds in TZ rule" } }
+    }
+    if negative { -value } else { value }
+}
+
+fn change_rule(mut cur: RuleCursor) -> ChangeRule fails { Invalid } {
+    if !take_rule(mut cur, ',') { fail Invalid { why: "expected two explicit daylight transitions in TZ rule" } }
+    let rule = if take_rule(mut cur, 'M') {
+        let month = rule_digits(mut cur, 1, 12)?
+        if !take_rule(mut cur, '.') { fail Invalid { why: "expected Mmonth.week.day" } }
+        let ordinal = rule_digits(mut cur, 1, 5)?
+        if !take_rule(mut cur, '.') { fail Invalid { why: "expected Mmonth.week.day" } }
+        let weekday = rule_digits(mut cur, 0, 6)?
+        ChangeRule { kind: .MonthWeek, month, ordinal, weekday }
+    } else if take_rule(mut cur, 'J') {
+        ChangeRule { kind: .NoLeap, ordinal: rule_digits(mut cur, 1, 365)? }
+    } else { ChangeRule { kind: .YearDay, ordinal: rule_digits(mut cur, 0, 365)? } }
+    if take_rule(mut cur, '/') {
+        rule.second = rule_hms(mut cur, 167)?
+        let suffix = peek_rule(cur)
+        if suffix == 'u' || suffix == 'g' || suffix == 'z' { rule.basis = .UTC; cur.pos += 1 }
+        else if suffix == 's' { rule.basis = .Standard; cur.pos += 1 }
+        else if suffix == 'w' { cur.pos += 1 }
+    }
+    rule
+}
+
+fn parse_zone_rule(text: str) -> ZoneRule fails { Invalid } {
+    if text.len() > 1024 { fail Invalid { why: "TZ rule exceeds 1024 bytes" } }
+    let cur = RuleCursor { text }
+    let label = rule_label(mut cur)?
+    let offset = -rule_hms(mut cur, 24)?
+    let result = ZoneRule { standard: ZoneType { name: label, offset, dst: false } }
+    if cur.pos == text.len() { return result }
+    let name = rule_label(mut cur)?
+    let shift = if peek_rule(cur) == ',' { offset + 3600 } else { -rule_hms(mut cur, 24)? }
+    let clock = ZoneType { name, offset: shift, dst: true }
+    let start = change_rule(mut cur)?
+    let finish = change_rule(mut cur)?
+    if cur.pos != text.len() { fail Invalid { why: "trailing data in TZ rule" } }
+    result.season = .Some(Daylight { clock, start, finish })
+    result
+}
+
+fn change_day(year: i64, rule: ChangeRule) -> i64 {
+    let cycle = floor_div(year - 1, 400)
+    let y = year - 400 * cycle
+    let january = before_year(y) - EPOCH_DAYS + 146097 * cycle
+    if rule.kind == .YearDay { return january + rule.ordinal }
+    if rule.kind == .NoLeap {
+        let extra = if rule.ordinal >= 60 && leap_year(y) { 1i64 } else { 0i64 }
+        return january + rule.ordinal - 1 + extra
+    }
+    let first = january + ordinal(Date { year: y, month: rule.month, day: 1 }) - 1
+    let offset = floor_mod(rule.weekday - weekday(first), 7) + 7 * (rule.ordinal - 1)
+    if offset >= month_days(y, rule.month) { offset -= 7 }
+    first + offset
+}
+
+fn change_second(year: i64, rule: ChangeRule, standard: i64, prior: i64) -> i64 {
+    let offset = match rule.basis {
+        .Wall => prior,
+        .Standard => standard,
+        .UTC => 0i64,
+    }
+    change_day(year, rule) * DAY_SECONDS + rule.second - offset
+}
+
+fn recurring_clock(rule: ZoneRule, instant: i64) -> ZoneType fails { Invalid } {
+    if rule.season is .Some(season) {
+        let day = day_at(instant)
+        let year = if day < FIRST_DAY { 1i64 } else if day > LAST_DAY { 9999i64 } else { civil_day(day)?.year }
+        let standard = rule.standard.offset
+        let latest: i64 = -1000000000000
+        let daylight = false
+        for i in 0..4 {
+            let y = year + i.to_i64() - 2
+            let start = change_second(y, season.start, standard, standard)
+            let finish = change_second(y, season.finish, standard, season.clock.offset)
+            if start <= instant && start >= latest { latest = start; daylight = true }
+            if finish <= instant && finish > latest { latest = finish; daylight = false }
+        }
+        if daylight { return season.clock }
+    }
+    rule.standard
+}
