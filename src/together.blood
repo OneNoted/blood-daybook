@@ -9,6 +9,7 @@ struct TeamRequest {
     everyone: bool = false
     minimum: i64 = 1
     search: SearchRules = SearchRules {}
+    at: Option<i64> = .None
     misses: u64 = 0
     hold: Hold = Hold {}
 }
@@ -37,7 +38,8 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
     if args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END TEAM [--zone ZONE]" } }
     let req = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3] }
     let rotation = args[0] == "rotate"
-    let search = args[0] == "suggest" || args[0] == "weekly" || rotation
+    let probe = args[0] == "why"
+    let search = args[0] == "suggest" || args[0] == "weekly" || rotation || probe
     let i: u64 = 4
     let seen: Map<str, u64> = Map.new()
     while i < args.len() {
@@ -48,7 +50,12 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
         else if word == "--json" && req.output == .Text { req.output = .Json }
         else if word == "--csv" && req.output == .Text { req.output = .Csv }
         else if word == "--zone" && i + 1 < args.len() { i += 1; req.zone = .Some(zone_name(args[i])?) }
-        else if search && hold_option(word) && i + 1 < args.len() {
+        else if probe && word == "--at" && i + 1 < args.len() {
+            i += 1
+            req.at = .Some(parse_clock(args[i])?)
+        } else if probe && (hold_option(word) || word == "--overlap" || word == "--distinct-days") {
+            fail Invalid { why: "diagnostics do not support '$word'" }
+        } else if search && hold_option(word) && i + 1 < args.len() {
             i += 1
             set_hold_option(mut req.hold, word, args[i])?
         } else if rotation && (word == "--limit" || word == "--overlap" || word == "--distinct-days") {
@@ -68,6 +75,11 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
         i += 1
     }
     if search && req.search.duration == 0 { fail Invalid { why: "${args[0]} requires --duration MINUTES" } }
+    if req.at is .Some { .. } {
+        if seen.get_view("--step") is .Some { .. } || req.search.shifts is .Some { .. } {
+            fail Invalid { why: "use --at without --step or --hours" }
+        }
+    }
     validate_hold(req.hold, req.output)?
     req
 }

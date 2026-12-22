@@ -1,0 +1,77 @@
+namespace daybook
+
+struct MissingTime {
+    member: MemberIdentity
+    missing_seconds: i64
+    off_shift_seconds: i64
+    reserved_seconds: i64
+    off_shift: Vec<TimeRange>
+    reserved: Vec<TimeRange>
+}
+
+struct ProposedTime {
+    fit: bool
+    slot: TimeRange
+    available_people: u64
+    required_blocked: u64
+    resources_blocked: u64
+    optional_needed: u64
+    missing_seconds: i64
+    largest_gap_seconds: i64
+    barriers: Vec<MissingTime> = []
+}
+
+struct Diagnosis {
+    team: str
+    zone: str
+    window: TimeRange
+    duration_seconds: i64
+    quorum: u64
+    people: u64
+    considered: u64
+    feasible: u64
+    required_blocked: u64
+    resources_blocked: u64
+    insufficient_guests: u64
+    clock_gaps: Vec<str>
+    outside_window: Vec<str>
+    members: Vec<MemberStarts>
+    choices: Vec<ProposedTime> = []
+}
+
+fn missing_time(plan: TeamPlan, span: Interval, gap: Barrier, mut segments: u64) -> MissingTime fails { Invalid } {
+    let member = plan.team.members[gap.index]
+    let hours = plan.times[gap.index]
+    let open = intersect_ranges([span], hours.open)
+    let off = subtract_ranges([span], open)
+    let booked = subtract_ranges(open, hours.free)
+    segments += off.len() + booked.len()
+    if segments > 2000 { fail Invalid { why: "too many diagnostic intervals, reduce --limit or --duration" } }
+    MissingTime {
+        member: member_identity(member), missing_seconds: gap.missing, off_shift_seconds: gap.off_shift,
+        reserved_seconds: gap.reserved, off_shift: describe_ranges(member.zone, off)?, reserved: describe_ranges(member.zone, booked)?,
+    }
+}
+
+fn diagnosis(plan: TeamPlan, rules: SearchRules, everyone: bool, at: Option<i64>) -> Diagnosis fails { Invalid } {
+    let quorum = people_quorum(plan.team, rules, everyone)?
+    let search = search_assessments(plan, rules, quorum, at)?
+    let result = Diagnosis {
+        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        duration_seconds: rules.duration, quorum, people: plan.team.people, considered: search.considered,
+        feasible: search.feasible, required_blocked: search.required_blocked, resources_blocked: search.resources_blocked,
+        insufficient_guests: search.insufficient_guests, clock_gaps: search.gaps, outside_window: search.outside, members: search.members,
+    }
+    let segments: u64 = 0
+    for item in search.choices {
+        let span = item.visit.span
+        let view = ProposedTime {
+            fit: item.barriers.len() == 0, slot: time_range(plan.zone, span)?, available_people: item.visit.people,
+            required_blocked: item.required_blocked, resources_blocked: item.resources_blocked, optional_needed: item.optional_needed,
+            missing_seconds: item.missing, largest_gap_seconds: item.largest,
+        }
+        for gap in item.barriers { view.barriers.push(missing_time(plan, span, gap, mut segments)?) }
+        result.choices.push(move view)
+    }
+    result
+}
