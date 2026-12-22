@@ -99,8 +99,17 @@ mise run run -- weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45
 
 Four Monday meetings fit. The report shows the one closure and the UTC shift after the European clock change.
 
+## Share inconvenient hours
+
+```sh
+mise run run -- rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60
+```
+
+The room is available at different times each week. Both optional guests attend three meetings. Each required desk spends three hours outside preferred times.
+
 ## Guides
 
+- [Flexible weekly rotations](docs/rotation.md)
 - [Offline meeting planner](docs/planner.md)
 - [Clocks supplied by calendar files](docs/embedded.md)
 - [Weekly meetings and tentative holds](docs/weekly.md)
@@ -114,6 +123,7 @@ Four Monday meetings fit. The report shows the one closure and the UTC shift aft
 
 ## Releases
 
+- [Balanced meeting rotations in v0.11.0](docs/releases/v0.11.0.md)
 - [Offline meeting planner in v0.10.0](docs/releases/v0.10.0.md)
 - [Embedded calendar clocks in v0.9.0](docs/releases/v0.9.0.md)
 - [Weekly scheduling and calendar holds in v0.8.0](docs/releases/v0.8.0.md)
