@@ -1,0 +1,93 @@
+namespace daybook
+
+struct TeamRequest {
+    path: str
+    first: i64
+    end: i64
+    zone: Option<str> = .None
+    output: Output = .Text
+    everyone: bool = false
+    minimum: i64 = 1
+}
+
+struct TimeTotals {
+    member: MemberIdentity
+    open_seconds: i64
+    occupied_on_shift_seconds: i64
+    free_seconds: i64
+    preferred_free_seconds: i64
+}
+
+struct SharedTime {
+    team: str
+    zone: str
+    window: TimeRange
+    include_optional: bool
+    common_seconds: i64
+    all_seconds: i64
+    usable_seconds: i64
+    members: Vec<TimeTotals> = []
+    ranges: Vec<TimeRange>
+}
+
+fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
+    if args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END TEAM [--zone ZONE]" } }
+    let req = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3] }
+    let i: u64 = 4
+    let seen: Map<str, u64> = Map.new()
+    while i < args.len() {
+        let word = args[i]
+        if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
+        seen.insert(word, i)
+        if word == "--everyone" { req.everyone = true }
+        else if word == "--json" && req.output == .Text { req.output = .Json }
+        else if word == "--csv" && req.output == .Text { req.output = .Csv }
+        else if word == "--zone" && i + 1 < args.len() { i += 1; req.zone = .Some(zone_name(args[i])?) }
+        else if word == "--min" && i + 1 < args.len() {
+            i += 1
+            req.minimum = signed_number(args[i], 1, 10080, "minimum minutes")? * 60
+        } else { fail Invalid { why: "unexpected or incomplete option '$word'" } }
+        i += 1
+    }
+    req
+}
+
+fn read_plan(req: TeamRequest) -> TeamPlan needs { std.sys.Fs } fails { Invalid } {
+    let zones = ZoneBook {}
+    let team = load_team(mut zones, req.path)?
+    let zone = team.zone
+    if req.zone is .Some(name) { zone = get_zone(mut zones, name)? }
+    make_team_plan(mut zones, team, zone, date_window(zone, req.first, req.end)?)?
+}
+
+fn shared_time(plan: TeamPlan, everyone: bool, minimum: i64) -> SharedTime fails { Invalid } {
+    let ranges = long_enough(team_ranges(plan, everyone), minimum)
+    let view = SharedTime {
+        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        include_optional: everyone, common_seconds: total_seconds(plan.common), all_seconds: total_seconds(plan.everyone),
+        usable_seconds: total_seconds(ranges), ranges: describe_ranges(plan.zone, ranges)?,
+    }
+    for i in 0..plan.times.len() {
+        let times = plan.times[i]
+        let open = total_seconds(times.open)
+        let free = total_seconds(times.free)
+        view.members.push(TimeTotals {
+            member: member_identity(plan.team.members[i]), open_seconds: open, occupied_on_shift_seconds: open - free,
+            free_seconds: free, preferred_free_seconds: total_seconds(times.preferred),
+        })
+    }
+    view
+}
+
+fn together_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let req = team_request(args)?
+    let data = shared_time(read_plan(req)?, req.everyone, req.minimum)?
+    if req.output == .Json { return std.json.encode(data) }
+    if req.output == .Csv { return ranges_csv(data.ranges) }
+    let text = "${data.team}  ${data.zone}  ${elapsed_text(data.common_seconds)} required  ${elapsed_text(data.all_seconds)} everyone"
+    let selection = if req.everyone { "everyone" } else { "required people and resources" }
+    text.push("\n${elapsed_text(data.usable_seconds)} usable for $selection")
+    if data.ranges.len() == 0 { text.push("\nNo qualifying openings") }
+    text.push(ranges_text(data.ranges))
+    text
+}

@@ -1,0 +1,49 @@
+namespace daybook
+
+struct MemberTime {
+    open: Vec<Interval>
+    busy: Vec<Interval>
+    free: Vec<Interval>
+    preferred: Vec<Interval>
+}
+
+struct TeamPlan {
+    team: Team
+    zone: Zone
+    window: Window
+    times: Vec<MemberTime> = []
+    common: Vec<Interval>
+    everyone: Vec<Interval>
+}
+
+fn member_time(mut zones: ZoneBook, member: Member, window: Window) -> MemberTime needs { std.sys.Fs } fails { Invalid } {
+    let horizon = window_interval(window)
+    let list = collect_agenda(mut zones, member.zone, window, member.files, .Some(member.policy))?
+    let open = opening_ranges(member.hours, member.zone, horizon)?
+    let busy = occupancy(busy_blocks(list.items, horizon, member.policy)).ranges
+    let free = subtract_ranges(open, busy)
+    let preferred = free
+    if member.preferred is .Some(hours) {
+        preferred = intersect_ranges(free, opening_ranges(hours, member.zone, horizon)?)
+    }
+    MemberTime { open, busy, free, preferred }
+}
+
+fn make_team_plan(mut zones: ZoneBook, team: Team, zone: Zone, window: Window) -> TeamPlan needs { std.sys.Fs } fails { Invalid } {
+    if window.end_day - window.first_day > 366 { fail Invalid { why: "choose at most 366 team planning dates" } }
+    let horizon = window_interval(window)
+    let plan = TeamPlan { team, zone, window, common: [horizon], everyone: [horizon] }
+    for member in team.members {
+        let times = try { member_time(mut zones, member, window)? } catch {
+            Invalid { why } => fail Invalid { why: "member '${member.id}': $why" },
+        }
+        if member.role != .Optional { plan.common = intersect_ranges(plan.common, times.free) }
+        plan.everyone = intersect_ranges(plan.everyone, times.free)
+        plan.times.push(move times)
+    }
+    plan
+}
+
+fn team_ranges(plan: TeamPlan, everyone: bool) -> Vec<Interval> {
+    if everyone { plan.everyone } else { plan.common }
+}
