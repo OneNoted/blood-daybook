@@ -1,6 +1,6 @@
 # Daybook
 
-Daybook is a local calendar planner written in Blood. Check an ISO week, count working days or find the next deadline on a custom schedule.
+Daybook is a local calendar planner written in Blood. Combine iCalendar schedules, compare clocks, count working days or find a deadline.
 
 ## Build
 
@@ -12,6 +12,15 @@ mise install
 mise run test
 mise run run -- --help
 ```
+
+## Compare schedules
+
+```sh
+mise run run -- check examples/press.ics
+mise run run -- agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --busy
+```
+
+The two local files describe a fictional print shop and courier relay. Four events occupy time on March 7. The end date is exclusive.
 
 ## Check a date
 
@@ -43,11 +52,13 @@ The print shop closes for a delivery on Friday and opens for an event on Saturda
 
 ## Guides
 
+- [Reading, searching and exporting iCalendar files](docs/ical.md)
 - [Local clocks, gaps, folds and transitions](docs/zones.md)
 - [Gregorian dates, ISO weeks and working calendars](docs/calendar.md)
 
 ## Releases
 
+- [Calendar snapshots and combined agendas in v0.3.0](docs/releases/v0.3.0.md)
 - [Named time zones in v0.2.0](docs/releases/v0.2.0.md)
 - [Date and deadline calculations in v0.1.0](docs/releases/v0.1.0.md)
 
