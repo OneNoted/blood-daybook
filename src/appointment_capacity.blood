@@ -1,0 +1,60 @@
+namespace daybook
+
+struct WaitingGuest {
+    guest: MemberIdentity
+    eligible: u64
+    reason: str
+    competing: Vec<str> = []
+    slots: Vec<TimeRange> = []
+}
+
+fn appointment_owners(grid: AppointmentGrid, result: Allocation) -> Vec<Option<u64>> fails { Invalid } {
+    if grid.guests.len() != result.guests.len() { fail Invalid { why: "inconsistent assignment count" } }
+    let owners: Vec<Option<u64>> = Vec.filled(grid.slots.len(), .None)
+    let score = AssignmentCost {}
+    for i in 0..result.guests.len() {
+        if result.guests[i] is .Some(slot) {
+            if slot >= grid.slots.len() || owners[slot] is .Some { .. } { fail Invalid { why: "invalid or repeated assignment slot" } }
+            for option in grid.guests[i].options {
+                if option.slot != slot { continue }
+                owners[slot] = .Some(i)
+                score = add_cost(score, choice_cost(option))
+                break
+            }
+            if owners[slot] is .None { fail Invalid { why: "guest is incompatible with assigned slot" } }
+        } else { score.unplaced += 1 }
+    }
+    if score != result.score { fail Invalid { why: "assignment does not match the computed schedule cost" } }
+    owners
+}
+
+fn capacity_group(plan: TeamPlan, grid: AppointmentGrid, owners: Vec<Option<u64>>, start: u64) -> WaitingGuest fails { Invalid } {
+    let identity = member_identity(plan.team.members[grid.guests[start].member])
+    let waiting = WaitingGuest { guest: identity, eligible: grid.guests[start].eligible, reason: "no-opening" }
+    if waiting.eligible == 0 { return waiting }
+    waiting.reason = "capacity"
+    let queue = [start]
+    let reached: Vec<bool> = Vec.filled(grid.guests.len(), false)
+    let slots: Vec<bool> = Vec.filled(grid.slots.len(), false)
+    reached[start] = true
+    let pos: u64 = 0
+    while pos < queue.len() {
+        let guest = grid.guests[queue[pos]]
+        waiting.competing.push(plan.team.members[guest.member].id)
+        pos += 1
+        if guest.eligible > guest.options.len() { fail Invalid { why: "capacity group has unexamined openings" } }
+        for offer in guest.options {
+            if slots[offer.slot] { continue }
+            slots[offer.slot] = true
+            let next = owners[offer.slot] ?? fail Invalid { why: "reachable free slot in a full capacity group" }
+            if reached[next] { continue }
+            reached[next] = true
+            queue.push(next)
+        }
+    }
+    for i in 0..slots.len() {
+        if slots[i] { waiting.slots.push(time_range(plan.zone, grid.slots[i].span)?) }
+    }
+    if waiting.slots.len() >= waiting.competing.len() { fail Invalid { why: "no shortage in claimed capacity group" } }
+    waiting
+}
