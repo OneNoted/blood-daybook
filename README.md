@@ -107,8 +107,17 @@ mise run run -- rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 6
 
 The room is available at different times each week. Both optional guests attend three meetings. Each required desk spends three hours outside preferred times.
 
+## Explain a missing opening
+
+```sh
+mise run run -- why 2026-03-05 2026-03-06 examples/workshop.team --duration 45 --hours 14:00-18:00 --limit 2
+```
+
+All 14 starts are blocked. The closest one needs 20 minutes of Dispatch’s time. The report distinguishes booked time from a closed shift.
+
 ## Guides
 
+- [Diagnosing unavailable meeting times](docs/diagnostics.md)
 - [Flexible weekly rotations](docs/rotation.md)
 - [Offline meeting planner](docs/planner.md)
 - [Clocks supplied by calendar files](docs/embedded.md)
@@ -123,6 +132,7 @@ The room is available at different times each week. Both optional guests attend 
 
 ## Releases
 
+- [Meeting diagnostics in v0.12.0](docs/releases/v0.12.0.md)
 - [Balanced meeting rotations in v0.11.0](docs/releases/v0.11.0.md)
 - [Offline meeting planner in v0.10.0](docs/releases/v0.10.0.md)
 - [Embedded calendar clocks in v0.9.0](docs/releases/v0.9.0.md)

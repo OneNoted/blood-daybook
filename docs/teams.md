@@ -10,7 +10,7 @@ mise run run -- suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 
 
 `roster` validates the team and its referenced files. It lists clocks, date overrides and the coverage of any reservation snapshots. `together` computes maximal shared windows. `suggest` ranks individual starts of a fixed elapsed length. They work locally and do not send invitations. See [weekly meetings and tentative holds](weekly.md) to compare a run of dates or save a selected time.
 
-Use a [flexible rotation](rotation.md) to move the meeting each week and distribute less convenient times across the team. Build an [offline planner](planner.md) to compare starts on a chart, adjust attendance or download a tentative hold in the browser.
+When no meeting fits, [diagnose the barriers](diagnostics.md) to compare the closest starts or check a specific clock reading. Use a [flexible rotation](rotation.md) to move the meeting each week and distribute less convenient times across the team. Build an [offline planner](planner.md) to compare starts on a chart, adjust attendance or download a tentative hold in the browser.
 
 ## Team format
 
