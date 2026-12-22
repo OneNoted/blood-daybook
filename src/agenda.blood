@@ -45,17 +45,16 @@ fn within_window(window: Window, start: i64, end: i64) -> bool {
     start < window.end && end > window.start
 }
 
-fn add_occurrence(mut items: Vec<Occurrence>, source: u64, event: Event, start: Moment, window: Window) fails { Invalid } {
-    if event.info.status == "CANCELLED" || start.instant >= window.end { return }
-    let end = event_end(start, event.length)?
+fn add_occurrence(mut items: Vec<Occurrence>, source: u64, info: EventInfo, start: Moment, length: Length, recurrence_id: str, window: Window) fails { Invalid } {
+    if info.status == "CANCELLED" || start.instant >= window.end { return }
+    let end = event_end(start, length)?
     if !within_window(window, start.instant, end) { return }
-    let recurrence_id = if event.pattern is .Some { .. } { occurrence_key(start)? } else { "" }
     if items.len() >= MAX_OCCURRENCES {
         fail Invalid { why: "more than $MAX_OCCURRENCES occurrences, shorten the date range" }
     }
-    let days = if start.form == .WholeDay { event.length.days } else { 0i64 }
+    let days = if start.form == .WholeDay { length.days } else { 0i64 }
     items.push(Occurrence {
-        source, info: event.info, start: start.instant, end, zone: start.zone.name,
+        source, info, start: start.instant, end, zone: start.zone.name,
         local_day: day_at(start.wall), days, recurrence_id,
     })
 }
@@ -70,10 +69,13 @@ fn append_calendar(mut items: Vec<Occurrence>, calendar: Calendar, source: u64, 
             let starts = try { series_starts(mut work, pattern, event.start, first, last)? } catch {
                 Invalid { why } => fail Invalid { why: "line ${event.line}, UID '${event.info.uid}': $why" },
             }
-            for start in starts { add_occurrence(mut items, source, event, start, window)? }
+            for start in starts { include_generated(mut items, source, event, start, window)? }
+        } else if is_series(event) {
+            include_generated(mut items, source, event, event.start, window)?
         } else {
-            add_occurrence(mut items, source, event, event.start, window)?
+            add_occurrence(mut items, source, event.info, event.start, event.length, "", window)?
         }
+        include_additions(mut items, source, event, window)?
     }
 }
 

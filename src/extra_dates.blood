@@ -1,0 +1,104 @@
+namespace daybook
+
+struct ExtraDate {
+    key: str
+    start: Moment
+    length: Option<Length> = .None
+}
+
+struct Exceptions {
+    dates: Vec<ExtraDate> = []
+    by_key: Map<str, u64> = Map.new()
+    excluded: Map<str, u64> = Map.new()
+}
+
+fn is_series(event: Event) -> bool {
+    event.pattern is .Some { .. } || event.exceptions.dates.len() > 0 || event.exceptions.excluded.len() > 0
+}
+
+fn compatible_time(anchor: Moment, other: Moment) -> bool {
+    if anchor.form == other.form { return true }
+    let zoned = anchor.form == .Named || anchor.form == .Universal
+    zoned && (other.form == .Named || other.form == .Universal)
+}
+
+fn period_length(mut zones: ZoneBook, base: Zone, field: Property, start: Moment) -> Length needs { std.sys.Fs } fails { Invalid } {
+    let value = field.value.to_uppercase()
+    if value.starts_with("P") || value.starts_with("+P") {
+        let length = parse_length(value)?
+        if event_end(start, length)? <= start.instant { fail Invalid { why: "empty period" } }
+        return length
+    }
+    let end = event_value(mut zones, base, field)?
+    if end.form != start.form || end.instant <= start.instant { fail Invalid { why: "expected a later period end on the same clock" } }
+    Length { seconds: end.instant - start.instant }
+}
+
+fn extra_date(mut zones: ZoneBook, base: Zone, anchor: Moment, field: Property, raw: str, period: bool) -> ExtraDate needs { std.sys.Fs } fails { Invalid } {
+    let value = Property { line: field.line, key: field.key, value: raw }
+    for attr in field.attributes {
+        if period && attr.name == "VALUE" { continue }
+        value.attributes.push(attr)
+    }
+    let suffix = ""
+    if period {
+        let parts = raw.split("/")
+        if parts.len() != 2 || parts[1] == "" { fail Invalid { why: "expected PERIOD start/end or start/duration" } }
+        value.value = parts[0]
+        suffix = parts[1]
+    }
+    let start = event_value(mut zones, base, value)?
+    if !compatible_time(anchor, start) { fail Invalid { why: "value type or floating clock differs from DTSTART" } }
+    let result = ExtraDate { key: occurrence_key(start)?, start }
+    if period {
+        value.value = suffix
+        result.length = .Some(period_length(mut zones, base, value, start)?)
+    } else if start.zone.name != anchor.zone.name {
+        result.start = Moment {
+            wall: wall_in(anchor.zone, start.instant)?, instant: start.instant, zone: anchor.zone, form: anchor.form,
+        }
+    }
+    result
+}
+
+fn add_date(mut exceptions: Exceptions, date: ExtraDate) fails { Invalid } {
+    if exceptions.by_key.get_view(date.key) is .Some(index) {
+        if date.length is .Some(length) {
+            let previous = exceptions.dates[index]
+            if previous.length is .Some(old) {
+                if event_end(previous.start, old)? != event_end(date.start, length)? {
+                    fail Invalid { why: "conflicting periods for ${date.key}" }
+                }
+            } else { exceptions.dates[index] = date }
+        }
+        return
+    }
+    exceptions.by_key.insert(date.key, exceptions.dates.len())
+    exceptions.dates.push(date)
+}
+
+fn exception_field(mut zones: ZoneBook, base: Zone, mut event: Event, field: Property) needs { std.sys.Fs } fails { Invalid } {
+    let period = (attribute(field, "VALUE")? ?? "DATE-TIME").to_uppercase() == "PERIOD"
+    if period && field.key != "RDATE" { fail Invalid { why: "PERIOD is only valid on RDATE" } }
+    for raw in field.value.split(",") {
+        let date = extra_date(mut zones, base, event.start, field, raw, period)?
+        if field.key == "EXDATE" { event.exceptions.excluded.insert(date.key, field.line) }
+        else { add_date(mut event.exceptions, date)? }
+        if event.exceptions.dates.len() + event.exceptions.excluded.len() > MAX_OCCURRENCES {
+            fail Invalid { why: "too many recurrence exceptions" }
+        }
+    }
+}
+
+fn include_generated(mut items: Vec<Occurrence>, source: u64, event: Event, start: Moment, window: Window) fails { Invalid } {
+    let key = occurrence_key(start)?
+    if event.exceptions.excluded.get_view(key) is .Some { .. } || event.exceptions.by_key.get_view(key) is .Some { .. } { return }
+    add_occurrence(mut items, source, event.info, start, event.length, key, window)?
+}
+
+fn include_additions(mut items: Vec<Occurrence>, source: u64, event: Event, window: Window) fails { Invalid } {
+    for date in event.exceptions.dates {
+        if event.exceptions.excluded.get_view(date.key) is .Some { .. } { continue }
+        add_occurrence(mut items, source, event.info, date.start, date.length ?? event.length, date.key, window)?
+    }
+}

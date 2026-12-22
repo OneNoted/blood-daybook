@@ -17,6 +17,7 @@ struct Event {
     start: Moment
     length: Length
     pattern: Option<Pattern> = .None
+    exceptions: Exceptions = Exceptions {}
 }
 
 struct Calendar {
@@ -91,8 +92,7 @@ fn event_length(mut zones: ZoneBook, base: Zone, part: Component, start: Moment)
 
 fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Component) -> Event needs { std.sys.Fs } fails { Invalid } {
     for field in part.fields {
-        if field.key == "RDATE" || field.key == "EXDATE" ||
-           field.key == "EXRULE" || field.key == "RECURRENCE-ID" {
+        if field.key == "EXRULE" || field.key == "RECURRENCE-ID" {
             fail Invalid { why: "line ${field.line}: unsupported recurrence property ${field.key}" }
         }
     }
@@ -105,6 +105,12 @@ fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Compon
     }
     let event = Event { line: part.line, info, start, length }
     if property(part, "RRULE")? is .Some(field) { event.pattern = .Some(event_pattern(mut work, start, field)?) }
+    for field in part.fields {
+        if field.key != "RDATE" && field.key != "EXDATE" { continue }
+        try { exception_field(mut zones, base, mut event, field)? } catch {
+            Invalid { why } => fail Invalid { why: "line ${field.line} (${field.key}): $why" },
+        }
+    }
     event
 }
 
