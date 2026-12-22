@@ -1,0 +1,98 @@
+namespace daybook
+
+struct Observance {
+    line: u64
+    start: i64
+    prior: i64
+    clock: ZoneType
+    extra: Vec<i64> = []
+    pattern: Option<Pattern> = .None
+}
+
+fn calendar_offset(raw: str) -> i64 fails { Invalid } {
+    if (raw.len() != 5 && raw.len() != 7) || (!raw.starts_with("+") && !raw.starts_with("-")) {
+        fail Invalid { why: "expected a signed UTC offset like +0530 or -034515" }
+    }
+    let second = if raw.len() == 7 { decimal(raw, 5, 2)? } else { 0i64 }
+    let seconds = clock_seconds(decimal(raw, 1, 2)?, decimal(raw, 3, 2)?, second)?
+    if seconds == 0 && raw.starts_with("-") { fail Invalid { why: "negative zero is not a UTC offset" } }
+    if raw.starts_with("-") { -seconds } else { seconds }
+}
+
+fn observance_offset(part: Component, name: str) -> i64 fails { Invalid } {
+    let field = required_property(part, name)?
+    if (attribute(field, "VALUE")? ?? "UTC-OFFSET").to_uppercase() != "UTC-OFFSET" {
+        fail Invalid { why: "line ${field.line}: expected a UTC-OFFSET for $name" }
+    }
+    try { calendar_offset(field.value)? } catch {
+        Invalid { why } => fail Invalid { why: "line ${field.line} ($name): $why" },
+    }
+}
+
+fn require_observance_clock(field: Property) fails { Invalid } {
+    if attribute(field, "TZID")? is .Some { .. } || (attribute(field, "VALUE")? ?? "DATE-TIME").to_uppercase() != "DATE-TIME" {
+        fail Invalid { why: "line ${field.line}: expected a local onset without TZID" }
+    }
+}
+
+fn observance_clock(part: Component) -> ZoneType fails { Invalid } {
+    let offset = observance_offset(part, "TZOFFSETTO")?
+    let name = "UTC${offset_text(offset)}"
+    for field in part.fields {
+        if field.key != "TZNAME" { continue }
+        name = decode_text(field.value)?
+        if name.trim() == "" || single_line(name) != name || name.len() > 128 || name == "-00" {
+            fail Invalid { why: "line ${field.line}: invalid observance name" }
+        }
+        break
+    }
+    ZoneType { name, offset, dst: part.name == "DAYLIGHT" }
+}
+
+fn onset_days(mut work: Expansion, pattern: Pattern, index: i64) -> Vec<i64> fails { Invalid } {
+    let range = period_range(pattern, index)
+    charge_period(mut work, pattern.rule, range)?
+    let dates = period_dates(pattern, range)?
+    let result: Vec<i64> = []
+    for i in 0..dates.len() {
+        if selected_position(pattern.rule.positions, i.to_i64() + 1, dates.len().to_i64()) { result.push(dates[i]) }
+    }
+    result
+}
+
+fn onset_pattern(mut work: Expansion, start: i64, prior: i64, field: Property) -> Pattern fails { Invalid } {
+    let rule = parse_rule(field.value, .Named)?
+    if rule.frequency != .Yearly { fail Invalid { why: "VTIMEZONE supports YEARLY observance rules" } }
+    if rule.until is .Some(last) {
+        if last < start - prior { fail Invalid { why: "observance UNTIL precedes its first onset" } }
+    }
+    let pattern = date_pattern(rule, day_at(start))?
+    for day in onset_days(mut work, pattern, 0)? { if day == pattern.start_day { return pattern } }
+    fail Invalid { why: "observance DTSTART does not match the rule" }
+}
+
+fn read_observance(mut work: Expansion, part: Component) -> Observance fails { Invalid } {
+    if (part.name != "STANDARD" && part.name != "DAYLIGHT") || part.children.len() != 0 {
+        fail Invalid { why: "expected a STANDARD or DAYLIGHT observance with no nested components" }
+    }
+    let field = required_property(part, "DTSTART")?
+    require_observance_clock(field)?
+    let start = basic_stamp(field.value)?
+    let prior = observance_offset(part, "TZOFFSETFROM")?
+    let result = Observance { line: part.line, start, prior, clock: observance_clock(part)? }
+    if property(part, "RRULE")? is .Some(rule) {
+        result.pattern = .Some(onset_pattern(mut work, start, prior, rule)?)
+    }
+    for item in part.fields {
+        if item.key == "EXDATE" || item.key == "EXRULE" || item.key == "DTEND" || item.key == "DURATION" {
+            fail Invalid { why: "line ${item.line}: unexpected ${item.key} on observance" }
+        }
+        if item.key != "RDATE" { continue }
+        require_observance_clock(item)?
+        for raw in item.value.split(",") {
+            if result.extra.len() >= 4096 { fail Invalid { why: "too many explicit onsets" } }
+            result.extra.push(basic_stamp(raw)?)
+        }
+    }
+    result
+}
