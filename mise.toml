@@ -20,4 +20,5 @@ run = "transfusion run --"
 depends = ["test"]
 run = [
     "python3 tests/dates.py",
+    "python3 tests/zones.py",
 ]
