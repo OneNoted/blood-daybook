@@ -43,18 +43,21 @@ fn period_load(mut row: CapacityRow, bands: Vec<LoadBand>, span: Interval) {
     }
 }
 
-fn capacity_row(index: CapacityIndex, period: CapacityPeriod, window: Window) -> CapacityRow fails { Invalid } {
-    let span = window_interval(window)
+fn capacity_row(index: CapacityIndex, period: CapacityPeriod, full: CapacityPeriod, sections: Vec<ClockSection>) -> CapacityRow fails { Invalid } {
+    let first = later(period.first, full.first)
+    let end = earlier(period.end, full.end)
+    let spans = date_slices(first, end, sections)
     let row = CapacityRow {
-        period: period.label, first: iso_date(civil_day(window.first_day)?), end_exclusive: iso_date(civil_day(window.end_day)?),
-        partial: period.first != window.first_day || period.end != window.end_day, elapsed_seconds: elapsed(span),
+        period: period.label, first: iso_date(civil_day(first)?), end_exclusive: iso_date(civil_day(end)?),
+        partial: period.first != first || period.end != end, elapsed_seconds: total_seconds(spans),
     }
-    if row.elapsed_seconds == 0 { return row }
-    period_load(mut row, index.bands, span)
-    row.open_seconds = covered_seconds(index.open, span)
-    row.free_seconds = covered_seconds(index.free, span)
-    row.usable_seconds = covered_seconds(index.usable, span)
-    row.longest_free_seconds = longest_gap(index.free.ranges, span)
+    for span in spans {
+        period_load(mut row, index.bands, span)
+        row.open_seconds += covered_seconds(index.open, span)
+        row.free_seconds += covered_seconds(index.free, span)
+        row.usable_seconds += covered_seconds(index.usable, span)
+        row.longest_free_seconds = later(row.longest_free_seconds, longest_gap(index.free.ranges, span))
+    }
     row.blocked_seconds = row.open_seconds - row.free_seconds
     row.outside_seconds = row.busy_seconds - row.blocked_seconds
     row

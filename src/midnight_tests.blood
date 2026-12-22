@@ -1,0 +1,42 @@
+namespace daybook
+
+test "a repeated late evening belongs to the previous date even after the first midnight" {
+    let args = ["agenda", "2009-10-31", "2009-11-01", "examples/midnight.ics", "--zone", "America/St_Johns"]
+    let prior = read_agenda(range_request(args)?)?
+    assert prior.items.len() == 2 && prior.items[1].info.uid == "inspection"
+    assert prior.items[1].start - prior.items[0].start == 3600
+    let day = arrange_agenda(prior)?[0]
+    assert day.seconds == 89940 && day.parts.len() == 2 && day.busy_seconds == 1800
+    args[1] = "2009-11-01"
+    args[2] = "2009-11-02"
+    let next = read_agenda(range_request(args)?)?
+    assert next.items.len() == 1 && next.items[0].info.uid == "ledger"
+    assert arrange_agenda(next)?[0].seconds == 86460
+}
+
+test "period totals follow both parts of a split date in day and month reports" {
+    let args = ["capacity", "2009-10-31", "2009-11-02", "examples/midnight.ics", "--zone", "America/St_Johns",
+        "--work", "examples/watch.work", "--hours", "23:15-23:45", "--by", "day"]
+    for by in ["day", "month"] {
+        args[args.len() - 1] = by
+        let view = sample_capacity(args)?
+        assert view.total.elapsed_seconds == 49 * 3600 && view.total.busy_seconds == 1800
+        assert view.periods[0].elapsed_seconds == 89940 && view.periods[0].blocked_seconds == 1800
+        assert view.periods[0].open_seconds == 3600 && view.periods[1].open_seconds == 1800
+        assert view.periods[1].elapsed_seconds == 86460 && view.periods[1].blocked_seconds == 0
+    }
+    args[2] = "2009-11-01"
+    let prior = sample_capacity(args)?
+    assert prior.total.blocked_seconds == 1800 && prior.total.open_seconds == 3600
+}
+
+test "a missing slice breaks continuous openings only when it lies outside the query" {
+    let single = ["capacity", "2009-10-31", "2009-11-01", "--zone", "America/St_Johns",
+        "--work", "examples/watch.work", "--hours", "00:00-24:00", "--min", "1441", "--by", "day"]
+    let view = sample_capacity(single)?
+    assert view.total.usable_seconds == 0 && view.total.longest_free_seconds == 86400
+    single[2] = "2009-11-02"
+    let both = sample_capacity(single)?
+    assert both.total.usable_seconds == 49 * 3600 && both.total.longest_free_seconds == 49 * 3600
+    assert both.periods[0].longest_free_seconds == 86400 && both.periods[1].longest_free_seconds == 86400
+}

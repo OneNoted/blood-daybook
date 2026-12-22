@@ -8,6 +8,7 @@ struct Window {
     end_day: i64
     start: i64
     end: i64
+    slices: Vec<Interval> = []
 }
 
 struct Occurrence {
@@ -37,13 +38,40 @@ fn date_window(zone: Zone, first_day: i64, end_day: i64) -> Window fails { Inval
     Window { first_day, end_day, start, end }
 }
 
+fn date_slices(first: i64, end: i64, sections: Vec<ClockSection>) -> Vec<Interval> {
+    let local = Interval { start: first * DAY_SECONDS, end: end * DAY_SECONDS }
+    project_sections([local], sections)
+}
+
+fn calendar_window(zone: Zone, first_day: i64, end_day: i64) -> Window fails { Invalid } {
+    let window = date_window(zone, first_day, end_day)?
+    let starts = local_instants(zone, first_day * DAY_SECONDS)?
+    let ends = local_instants(zone, end_day * DAY_SECONDS)?
+    if starts.len() <= 1 && ends.len() <= 1 { return window }
+    if ends.len() > 1 { window.end = ends[ends.len() - 1] }
+    let sections = clock_sections(zone, window_interval(window))?
+    let spans = date_slices(first_day, end_day, sections)
+    if spans.len() == 0 { fail Invalid { why: "requested dates have no elapsed time in ${zone.name}" } }
+    window.start = spans[0].start
+    window.end = spans[spans.len() - 1].end
+    if spans.len() > 1 { window.slices = move spans }
+    window
+}
+
 fn blocking(item: Occurrence) -> bool {
     item.start < item.end && !item.info.transparent && item.info.status != "CANCELLED"
 }
 
 fn within_window(window: Window, start: i64, end: i64) -> bool {
-    if start == end { return start >= window.start && start < window.end }
-    start < window.end && end > window.start
+    if start >= window.end { return false }
+    if window.slices.len() > 0 {
+        let i = next_range(window.slices, start)
+        if i >= window.slices.len() { return false }
+        if start == end { return start >= window.slices[i].start }
+        return end > window.slices[i].start
+    }
+    if start == end { return start >= window.start }
+    end > window.start
 }
 
 fn add_occurrence(mut items: Vec<Occurrence>, source: u64, info: EventInfo, start: Moment, length: Length, recurrence_id: str, window: Window) fails { Invalid } {

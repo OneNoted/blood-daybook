@@ -65,22 +65,19 @@ fn capacity_view(list: Agenda, hours: OpeningHours, req: RangeRequest) -> Capaci
     let window = list.window
     let schedule = opening_plan(list, hours, req.policy, req.free.minimum)?
     let index = capacity_index(schedule)
+    let sections = clock_sections(list.zone, window_interval(window))?
     let full = CapacityPeriod { label: "Total", first: window.first_day, end: window.end_day }
     let view = CapacityView {
         zone: list.zone.name, by: req.grouping.by, minimum_seconds: req.free.minimum,
         week_start: if req.grouping.by == "week" { weekday_code(req.grouping.week_start) } else { "" },
-        total: capacity_row(index, full, window)?,
+        total: capacity_row(index, full, full, sections)?,
     }
     let day = window.first_day
-    let start = window.start
     while day < window.end_day {
         let period = capacity_period(day, req.grouping)?
         let next = earlier(period.end, window.end_day)
-        let end = if next == window.end_day { window.end } else { day_boundary(list.zone, next)? }
-        let range = Window { first_day: day, end_day: next, start, end }
-        view.periods.push(capacity_row(index, period, range)?)
+        view.periods.push(capacity_row(index, period, full, sections)?)
         day = next
-        start = end
     }
     view
 }

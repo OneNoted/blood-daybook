@@ -81,11 +81,16 @@ def label(day, by, key):
 
 
 def totals(samples):
-    result = dict(elapsed_seconds=60 * len(samples), open_seconds=0, free_seconds=0, blocked_seconds=0,
+    result = dict(elapsed_seconds=0, open_seconds=0, free_seconds=0, blocked_seconds=0,
                   usable_seconds=0, longest_free_seconds=0, busy_seconds=0, outside_seconds=0,
                   simultaneous_seconds=0, tentative_only_seconds=0, peak_events=0)
     run = 0
-    for opened, count, firm, usable in samples:
+    for sample in samples:
+        if sample is None:
+            run = 0
+            continue
+        result["elapsed_seconds"] += 60
+        opened, count, firm, usable = sample
         result["open_seconds"] += 60 * opened
         result["busy_seconds"] += 60 * bool(count)
         result["usable_seconds"] += 60 * usable
@@ -167,7 +172,7 @@ def compare(work, rng, clock, label_date, key):
             assert item["first"] == str(dates[0]) and item["end_exclusive"] == str(dates[-1] + DAY)
             partial = label(dates[0] - DAY, by, key) == name or label(dates[-1] + DAY, by, key) == name
             assert item["partial"] == partial
-            expected = totals([sample for d, sample in zip(days, samples) if dates[0] <= d <= dates[-1]])
+            expected = totals(sample if dates[0] <= d <= dates[-1] else None for d, sample in zip(days, samples))
             assert all(item[k] == v for k, v in expected.items()), (clock, item, expected)
             rows += 1
         if by == "week":
@@ -187,11 +192,12 @@ def main():
         ("Europe/Stockholm", "2026-03-26"), ("America/New_York", "2026-10-28"),
         ("Australia/Lord_Howe", "2026-04-01"), ("Australia/Lord_Howe", "2026-09-29"),
         ("Pacific/Apia", "2011-12-27"), ("Asia/Kathmandu", "2026-12-28"), ("UTC", "1969-12-28"),
+        ("America/St_Johns", "2009-10-27"),
     ]
     with TemporaryDirectory() as temp:
         work = Path(temp)
         visits = week_rules(work)
-        values = [compare(work, rng, clock, day, i) for i, (clock, day) in enumerate(cases)]
+        values = [compare(work, rng, clock, day, i % 7) for i, (clock, day) in enumerate(cases)]
     size, rows = map(sum, zip(*values))
     print(f"Capacity: {visits} week-numbered dates, {size} elapsed minutes and {rows} period summaries")
 

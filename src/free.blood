@@ -51,6 +51,7 @@ struct OpeningPlan {
 fn opening_plan(list: Agenda, hours: OpeningHours, policy: BusyPolicy, minimum: i64) -> OpeningPlan fails { Invalid } {
     let window = window_interval(list.window)
     let open = opening_ranges(hours, list.zone, window)?
+    if list.window.slices.len() > 0 { open = intersect_ranges(open, list.window.slices) }
     let load = occupancy(busy_blocks(list.items, window, policy))
     let free = subtract_ranges(open, load.ranges)
     OpeningPlan { open, load, free, usable: long_enough(free, minimum) }

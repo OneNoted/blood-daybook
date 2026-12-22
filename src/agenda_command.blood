@@ -19,6 +19,7 @@ struct RangeRequest {
     free: FreeOptions = FreeOptions {}
     grouping: Grouping = Grouping {}
     planning: bool = false
+    calendar_dates: bool = false
     share: ShareOptions = ShareOptions {}
 }
 
@@ -33,6 +34,7 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
     let compare = args[0] == "changes"
     let planning = compare || args[0] == "busy" || args[0] == "conflicts" || openings || share
     req.planning = planning
+    req.calendar_dates = !planning || capacity
     let seen: Map<str, u64> = Map.new()
     let i: u64 = 3
     while i < args.len() {
@@ -124,7 +126,8 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
 fn read_agenda(request: RangeRequest) -> Agenda needs { std.sys.Fs } fails { Invalid } {
     let zones = ZoneBook {}
     let zone = get_zone(mut zones, request.zone)?
-    let window = date_window(zone, request.first_day, request.end_day)?
+    let window = if request.calendar_dates { calendar_window(zone, request.first_day, request.end_day)? }
+        else { date_window(zone, request.first_day, request.end_day)? }
     let policy: Option<BusyPolicy> = if request.planning { .Some(request.policy) } else { .None }
     let list = collect_agenda(mut zones, zone, window, request.files, policy)?
     filter_agenda(mut list, request.busy, request.search)
