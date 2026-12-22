@@ -1,5 +1,7 @@
 # Local times and instants
 
+For time zones supplied by an iCalendar file, see [embedded calendar clocks](embedded.md).
+
 A wall reading can name one instant, two instants or no instant. Daybook requires a decision for an ambiguous or missing time in the conversion command. A Unix second already identifies an instant.
 
 ```sh

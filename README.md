@@ -93,6 +93,7 @@ Four Monday meetings fit. The report shows the one closure and the UTC shift aft
 
 ## Guides
 
+- [Clocks supplied by calendar files](docs/embedded.md)
 - [Weekly meetings and tentative holds](docs/weekly.md)
 - [Team schedules and ranked meetings](docs/teams.md)
 - [Exchanging free/busy files](docs/freebusy.md)
@@ -104,6 +105,7 @@ Four Monday meetings fit. The report shows the one closure and the UTC shift aft
 
 ## Releases
 
+- [Embedded calendar clocks in v0.9.0](docs/releases/v0.9.0.md)
 - [Weekly scheduling and calendar holds in v0.8.0](docs/releases/v0.8.0.md)
 - [Local team scheduling in v0.7.0](docs/releases/v0.7.0.md)
 - [Free/busy exchange in v0.6.0](docs/releases/v0.6.0.md)
