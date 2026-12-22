@@ -5,6 +5,8 @@ const VERSION: str = "0.1.0"
 fn usage() -> str {
     let out = "daybook date DATE [--add DAYS] [--json]"
     out.push("\ndaybook week YYYY-Www [--json]")
+    out.push("\ndaybook month YYYY-MM [--work FILE] [--json]")
+    out.push("\ndaybook year YYYY [--work FILE] [--json]")
     out.push("\ndaybook span START END [--work FILE] [--json]")
     out.push("\ndaybook move DATE WORKDAYS [--work FILE] [--json]")
     out.push("\nDATE accepts YYYY-MM-DD, YYYY-DDD and YYYY-Www-D.")
@@ -55,6 +57,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args.len() == 1 && args[0] == "--version" { return "daybook $VERSION" }
     if args[0] == "date" { return date_command(args)? }
     if args[0] == "week" { return week_command(args)? }
+    if args[0] == "month" || args[0] == "year" { return calendar_command(args)? }
     if args[0] == "move" || args[0] == "span" { return work_command(args)? }
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }
