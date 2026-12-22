@@ -63,6 +63,7 @@ fn onset_days(mut work: Expansion, pattern: Pattern, index: i64) -> Vec<i64> fai
 fn onset_pattern(mut work: Expansion, start: i64, prior: i64, field: Property) -> Pattern fails { Invalid } {
     let rule = parse_rule(field.value, .Named)?
     if rule.frequency != .Yearly { fail Invalid { why: "VTIMEZONE supports YEARLY observance rules" } }
+    if clock_fields(rule) { fail Invalid { why: "VTIMEZONE onsets take their clock from DTSTART" } }
     if rule.until is .Some(last) {
         if last < start - prior { fail Invalid { why: "observance UNTIL precedes its first onset" } }
     }

@@ -18,6 +18,9 @@ struct Rule {
     month_days: Vec<i64> = []
     year_days: Vec<i64> = []
     weekdays: Vec<OrdinalWeekday> = []
+    hours: Vec<i64> = []
+    minutes: Vec<i64> = []
+    seconds: Vec<i64> = []
     positions: Vec<i64> = []
 }
 
@@ -35,12 +38,12 @@ fn rule_counter(value: str, key: str) -> i64 fails { Invalid } {
     n
 }
 
-fn rule_numbers(value: str, key: str, limit: i64, negatives: bool) -> Vec<i64> fails { Invalid } {
+fn rule_numbers(value: str, key: str, low: i64, high: i64) -> Vec<i64> fails { Invalid } {
     let list: Vec<i64> = []
     let found: Map<str, u64> = Map.new()
     for word in value.split(",") {
-        let n = if negatives { signed_number(word, -limit, limit, key)? } else { decimal(word, 0, word.len())? }
-        if n == 0 || n > limit { fail Invalid { why: "invalid $key value '$word'" } }
+        let n = if low < 0 { signed_number(word, low, high, key)? } else { decimal(word, 0, word.len())? }
+        if (n == 0 && low != 0) || n > high { fail Invalid { why: "invalid $key value '$word'" } }
         if found.get_view("$n") is .Some { .. } { continue }
         found.insert("$n", list.len())
         list.push(n)
@@ -76,7 +79,14 @@ fn rule_until(value: str, form: TimeForm) -> i64 fails { Invalid } {
     basic_stamp(value[0..value.len() - 1])?
 }
 
-fn validate_rule(rule: Rule) fails { Invalid } {
+fn clock_fields(rule: Rule) -> bool {
+    rule.hours.len() + rule.minutes.len() + rule.seconds.len() > 0
+}
+
+fn validate_rule(rule: Rule, form: TimeForm) fails { Invalid } {
+    if form == .WholeDay && clock_fields(rule) {
+        fail Invalid { why: "clock fields require a timed DTSTART" }
+    }
     if rule.count is .Some { .. } && rule.until is .Some { .. } {
         fail Invalid { why: "choose COUNT or UNTIL for the rule" }
     }
@@ -91,7 +101,7 @@ fn validate_rule(rule: Rule) fails { Invalid } {
             if entry.position != 0 { fail Invalid { why: "weekday ordinals require MONTHLY or YEARLY" } }
         }
     }
-    if rule.positions.len() > 0 && rule.months.len() + rule.month_days.len() + rule.year_days.len() + rule.weekdays.len() == 0 {
+    if rule.positions.len() > 0 && !clock_fields(rule) && rule.months.len() + rule.month_days.len() + rule.year_days.len() + rule.weekdays.len() == 0 {
         fail Invalid { why: "BYSETPOS requires another BY part" }
     }
 }
@@ -115,13 +125,16 @@ fn parse_rule(raw: str, form: TimeForm) -> Rule fails { Invalid } {
         else if key == "UNTIL" { rule.until = .Some(rule_until(value, form)?) }
         else if key == "WKST" { rule.week_start = weekday_index(value)? }
         else if key == "BYDAY" { rule.weekdays = rule_weekdays(value)? }
-        else if key == "BYMONTH" { rule.months = rule_numbers(value, key, 12, false)? }
-        else if key == "BYMONTHDAY" { rule.month_days = rule_numbers(value, key, 31, true)? }
-        else if key == "BYYEARDAY" { rule.year_days = rule_numbers(value, key, 366, true)? }
-        else if key == "BYSETPOS" { rule.positions = rule_numbers(value, key, 366, true)? }
+        else if key == "BYMONTH" { rule.months = rule_numbers(value, key, 1, 12)? }
+        else if key == "BYMONTHDAY" { rule.month_days = rule_numbers(value, key, -31, 31)? }
+        else if key == "BYYEARDAY" { rule.year_days = rule_numbers(value, key, -366, 366)? }
+        else if key == "BYHOUR" { rule.hours = rule_numbers(value, key, 0, 23)? }
+        else if key == "BYMINUTE" { rule.minutes = rule_numbers(value, key, 0, 59)? }
+        else if key == "BYSECOND" { rule.seconds = rule_numbers(value, key, 0, 59)? }
+        else if key == "BYSETPOS" { rule.positions = rule_numbers(value, key, -366, 366)? }
         else { fail Invalid { why: "unsupported rule part $key" } }
     }
     if found.get_view("FREQ") is .None { fail Invalid { why: "missing rule frequency FREQ" } }
-    validate_rule(rule)?
+    validate_rule(rule, form)?
     rule
 }

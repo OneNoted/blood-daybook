@@ -1,0 +1,59 @@
+namespace daybook
+
+test "clock selectors sort distinct components, inherit missing minutes and keep zero" {
+    let spec = "DTSTART:20260306T094702Z\nRRULE:FREQ=DAILY;BYHOUR=15,09,0,9;BYSECOND=02,12,2;COUNT=7"
+    let items = sample_series(spec, "2026-03-06", "2026-03-10")?
+    assert items.len() == 7 && items[0].recurrence_id == "20260306T094702Z"
+    assert items[1].recurrence_id == "20260306T094712Z" && items[2].recurrence_id == "20260306T154702Z"
+    assert items[4].recurrence_id == "20260307T004702Z" && items[6].recurrence_id == "20260307T094702Z"
+}
+
+test "set positions follow clock expansion over a full week including dates before the start" {
+    let spec = "DTSTART:20260306T150000Z\nRRULE:FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9,15;BYSETPOS=1,-1;COUNT=3"
+    let items = sample_series(spec, "2026-03-01", "2026-03-21")?
+    assert items.len() == 3 && items[0].recurrence_id == "20260306T150000Z"
+    assert items[1].recurrence_id == "20260309T090000Z" && items[2].recurrence_id == "20260313T150000Z"
+}
+
+test "a generated clock gap is removed before selecting positions and counting" {
+    let spec = "DTSTART;TZID=America/New_York:20260307T023000\nRRULE:FREQ=DAILY;BYHOUR=1,2,3;BYSETPOS=2;COUNT=3"
+    let items = sample_series(spec, "2026-03-06", "2026-03-11")?
+    assert items.len() == 3 && items[0].recurrence_id == "20260307T073000Z"
+    assert items[1].recurrence_id == "20260308T073000Z" && items[2].recurrence_id == "20260309T063000Z"
+}
+
+test "UTC counts allow for the incomplete first day when seeking across centuries" {
+    let spec = "DTSTART:00010101T150000Z\nRRULE:FREQ=DAILY;BYHOUR=9,15;COUNT=7304114"
+    let items = sample_series(spec, "9999-12-29", "9999-12-31")?
+    assert items.len() == 3 && items[0].recurrence_id == "99991229T090000Z"
+    assert items[2].recurrence_id == "99991230T090000Z"
+}
+
+test "calendar dates cannot select clock fields and elapsed seconds stop at 59" {
+    for selector in ["BYHOUR=24", "BYMINUTE=-1", "BYSECOND=60", "BYSECOND=3,", "BYMINUTE=12;BYMINUTE=34"] {
+        assert (try parse_rule("FREQ=DAILY;$selector", .Universal)) is .Err
+    }
+    for selector in ["BYHOUR=9", "BYMINUTE=15", "BYSECOND=2"] {
+        assert (try parse_rule("FREQ=YEARLY;$selector", .WholeDay)) is .Err
+    }
+    let spec = "DTSTART:20260306T151500Z\nRRULE:FREQ=DAILY;BYHOUR=9,15;BYMINUTE=00,30"
+    assert (try sample_series(spec, "2026-03-01", "2026-03-21")) is .Err
+}
+
+test "dense yearly clocks are bounded before allocating the candidate product" {
+    let spec = "DTSTART:20260101T000000Z\nRRULE:FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;BYHOUR=0,1,2,3,4,5,6,7,8,9;BYMINUTE=0,1,2,3,4,5,6,7,8,9"
+    let why = try { sample_series(spec, "2026-01-01", "2026-02-01")?; "" } catch { Invalid { why } => why }
+    assert why.contains("clock candidates")
+}
+
+test "a shifted explicit anchor and its real clock reading represent one named start" {
+    let spec = "DTSTART;TZID=America/New_York:20260308T023000\nRRULE:FREQ=DAILY;BYHOUR=2,3;COUNT=2"
+    let items = sample_series(spec, "2026-03-08", "2026-03-12")?
+    assert items.len() == 2 && items[0].recurrence_id == "20260308T073000Z"
+    assert items[1].recurrence_id == "20260309T063000Z"
+}
+
+test "embedded transition rules cannot silently ignore clock selectors" {
+    let base = "TZOFFSETFROM:+0530\nTZOFFSETTO:+0600\nDTSTART:20260301T020000"
+    assert (try example_observance("DAYLIGHT", "$base\nRRULE:FREQ=YEARLY;BYHOUR=2,3")) is .Err
+}

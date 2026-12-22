@@ -1,0 +1,50 @@
+namespace daybook
+
+struct ClockFields {
+    hours: Vec<i64>
+    minutes: Vec<i64>
+    seconds: Vec<i64>
+}
+
+fn component_times(rule: Rule, clock: i64) -> ClockFields {
+    ClockFields {
+        hours: if rule.hours.len() > 0 { rule.hours } else { [clock / 3600] },
+        minutes: if rule.minutes.len() > 0 { rule.minutes } else { [clock / 60 % 60] },
+        seconds: if rule.seconds.len() > 0 { rule.seconds } else { [clock % 60] },
+    }
+}
+
+fn select_moments(mut work: Expansion, dates: Vec<i64>, times: ClockFields, anchor: Moment, positions: Vec<i64>) -> Vec<Moment> fails { Invalid } {
+    let count = dates.len() * times.hours.len() * times.minutes.len() * times.seconds.len()
+    if count > MAX_OCCURRENCES {
+        fail Invalid { why: "more than $MAX_OCCURRENCES clock candidates in one period, simplify the rule" }
+    }
+    work.remaining -= count.to_i64()
+    if work.remaining < 0 { fail Invalid { why: "recurrence work limit exceeded, narrow the range or simplify the series" } }
+    let valid: Vec<Moment> = []
+    for day in dates {
+        for hour in times.hours {
+            for minute in times.minutes {
+                let base = day * DAY_SECONDS + hour * 3600 + minute * 60
+                for second in times.seconds {
+                    if generated_start(anchor, base + second)? is .Some(value) { valid.push(value) }
+                }
+            }
+        }
+    }
+    if positions.len() == 0 { return valid }
+    let selected: Vec<Moment> = []
+    for i in 0..valid.len() {
+        if selected_position(positions, i.to_i64() + 1, valid.len().to_i64()) { selected.push(valid[i]) }
+    }
+    selected
+}
+
+fn prior_starts(initial: Vec<Moment>, index: i64, wall: i64) -> i64 {
+    let total = index * initial.len().to_i64()
+    for candidate in initial {
+        if candidate.wall >= wall { break }
+        total -= 1
+    }
+    total
+}
