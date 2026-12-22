@@ -34,6 +34,7 @@ run = [
     "python3 tests/changes.py",
     "python3 tests/appointments.py",
     "python3 tests/visual_agenda.py",
+    "python3 tests/subday.py",
 ]
 
 [tasks.demo]
