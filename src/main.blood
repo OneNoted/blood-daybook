@@ -16,6 +16,8 @@ fn usage() -> str {
     out.push("\ndaybook agenda START END FILE... [--zone ZONE] [--busy] [--find TEXT] [--json|--csv]")
     out.push("\ndaybook export START END FILE... --stamp UTC [--zone ZONE] [--busy] [--find TEXT]")
     out.push("\ndaybook busy|conflicts START END FILE... [--zone ZONE] [--json|--csv]")
+    out.push("\ndaybook free START END [FILE...] [--zone ZONE] [--hours SPANS] [--work FILE] [--min MINUTES] [--json|--csv]")
+    out.push("\nOptions for busy, conflicts and free")
     out.push("\n  [--before MINUTES] [--after MINUTES] [--ignore-tentative]")
     out.push("\nLOCAL uses YYYY-MM-DDTHH:MM[:SS].")
     out.push("\nDATE accepts YYYY-MM-DD, YYYY-DDD and YYYY-Www-D.")
@@ -75,6 +77,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args[0] == "export" { return export_command(args)? }
     if args[0] == "busy" { return busy_command(args)? }
     if args[0] == "conflicts" { return conflicts_command(args)? }
+    if args[0] == "free" { return free_command(args)? }
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }
 

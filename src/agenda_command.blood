@@ -10,12 +10,14 @@ struct RangeRequest {
     output: Output = .Text
     stamp: Option<i64> = .None
     policy: BusyPolicy = BusyPolicy {}
+    free: FreeOptions = FreeOptions {}
 }
 
 fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
-    if args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END FILE [FILE ...] [--zone ZONE]" } }
+    if args[0] == "free" && args.len() < 3 { fail Invalid { why: "expected free START END [FILE ...]" } }
+    if args[0] != "free" && args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END FILE [FILE ...] [--zone ZONE]" } }
     let req = RangeRequest { first_day: date_number(args[1])?, end_day: date_number(args[2])? }
-    let planning = args[0] == "busy" || args[0] == "conflicts"
+    let planning = args[0] == "busy" || args[0] == "conflicts" || args[0] == "free"
     let seen: Map<str, u64> = Map.new()
     let i: u64 = 3
     while i < args.len() {
@@ -24,7 +26,10 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
             if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
             seen.insert(word, i)
         }
-        if planning && word == "--ignore-tentative" { req.policy.ignore_tentative = true }
+        if args[0] == "free" && (word == "--min" || word == "--hours" || word == "--work") && i + 1 < args.len() {
+            i += 1
+            free_option(mut req.free, word, args[i])?
+        } else if planning && word == "--ignore-tentative" { req.policy.ignore_tentative = true }
         else if planning && (word == "--before" || word == "--after") && i + 1 < args.len() {
             i += 1
             let seconds = signed_number(args[i], 0, 1440, "$word minutes")? * 60
@@ -51,7 +56,7 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
         }
         i += 1
     }
-    if req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
+    if args[0] != "free" && req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
     req
 }
 
