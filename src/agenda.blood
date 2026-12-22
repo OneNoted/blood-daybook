@@ -18,6 +18,7 @@ struct Occurrence {
     zone: str
     local_day: i64
     days: i64 = 0
+    recurrence_id: str = ""
 }
 
 struct Agenda {
@@ -48,19 +49,31 @@ fn add_occurrence(mut items: Vec<Occurrence>, source: u64, event: Event, start: 
     if event.info.status == "CANCELLED" || start.instant >= window.end { return }
     let end = event_end(start, event.length)?
     if !within_window(window, start.instant, end) { return }
+    let recurrence_id = if event.pattern is .Some { .. } { occurrence_key(start)? } else { "" }
     if items.len() >= MAX_OCCURRENCES {
         fail Invalid { why: "more than $MAX_OCCURRENCES occurrences, shorten the date range" }
     }
     let days = if start.form == .WholeDay { event.length.days } else { 0i64 }
     items.push(Occurrence {
         source, info: event.info, start: start.instant, end, zone: start.zone.name,
-        local_day: day_at(start.wall), days,
+        local_day: day_at(start.wall), days, recurrence_id,
     })
 }
 
 fn append_calendar(mut items: Vec<Occurrence>, calendar: Calendar, source: u64, window: Window) fails { Invalid } {
+    let work = Expansion {}
     for event in calendar.events {
-        add_occurrence(mut items, source, event, event.start, window)?
+        if event.info.status == "CANCELLED" { continue }
+        if event.pattern is .Some(pattern) {
+            let first = day_at(window.start - event.length.seconds) - event.length.days - 3
+            let last = day_at(window.end - 1) + 2
+            let starts = try { series_starts(mut work, pattern, event.start, first, last)? } catch {
+                Invalid { why } => fail Invalid { why: "line ${event.line}, UID '${event.info.uid}': $why" },
+            }
+            for start in starts { add_occurrence(mut items, source, event, start, window)? }
+        } else {
+            add_occurrence(mut items, source, event, event.start, window)?
+        }
     }
 }
 

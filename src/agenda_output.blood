@@ -7,6 +7,7 @@ struct AgendaEntry {
     source: u64
     calendar: str
     uid: str
+    recurrence_id: str
     summary: str
     location: str
     description: str
@@ -47,7 +48,7 @@ fn agenda_entry(list: Agenda, item: Occurrence) -> AgendaEntry fails { Invalid }
     }
     let info = item.info
     AgendaEntry {
-        source: item.source, calendar: list.sources[item.source].name, uid: info.uid,
+        source: item.source, calendar: list.sources[item.source].name, uid: info.uid, recurrence_id: item.recurrence_id,
         summary: info.summary, location: info.location, description: info.description,
         status: info.status, transparent: info.transparent, busy: blocking(item), all_day: item.days > 0,
         start, end_exclusive: end, start_utc: utc_text(item.start)?, end_utc: utc_text(item.end)?,
@@ -79,10 +80,10 @@ fn csv_row(values: Vec<str>) -> str {
 }
 
 fn agenda_csv(view: AgendaView) -> str {
-    let result = "source,calendar,uid,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone"
+    let result = "source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone"
     for item in view.events {
         let row = csv_row([
-            "${item.source}", item.calendar, item.uid, item.summary, item.location, item.description, item.status,
+            "${item.source}", item.calendar, item.uid, item.recurrence_id, item.summary, item.location, item.description, item.status,
             "${item.transparent}", "${item.busy}", "${item.all_day}", item.start, item.end_exclusive, item.start_utc,
             item.end_utc, "${item.seconds}", item.source_zone,
         ])

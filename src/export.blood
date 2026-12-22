@@ -30,6 +30,8 @@ fn event_snapshot(list: Agenda, stamp: i64) -> str fails { Invalid } {
     let revision = compact_utc(stamp)?
     for item in list.items {
         let uid = item.info.uid
+        if item.recurrence_id != "" { uid.push("/${item.recurrence_id}") }
+        if uid.len() > 1024 { fail Invalid { why: "output UID exceeds 1024 bytes" } }
         if seen.get_view(uid) is .Some { .. } { fail Invalid { why: "duplicate output UID '$uid', export sources separately" } }
         seen.insert(uid, item.source)
         write_event(mut writer, item, revision, uid)?

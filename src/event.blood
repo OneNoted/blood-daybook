@@ -16,6 +16,7 @@ struct Event {
     info: EventInfo
     start: Moment
     length: Length
+    pattern: Option<Pattern> = .None
 }
 
 struct Calendar {
@@ -88,9 +89,9 @@ fn event_length(mut zones: ZoneBook, base: Zone, part: Component, start: Moment)
     if all_day { Length { days: 1 } } else { Length {} }
 }
 
-fn read_event(mut zones: ZoneBook, base: Zone, part: Component) -> Event needs { std.sys.Fs } fails { Invalid } {
+fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Component) -> Event needs { std.sys.Fs } fails { Invalid } {
     for field in part.fields {
-        if field.key == "RRULE" || field.key == "RDATE" || field.key == "EXDATE" ||
+        if field.key == "RDATE" || field.key == "EXDATE" ||
            field.key == "EXRULE" || field.key == "RECURRENCE-ID" {
             fail Invalid { why: "line ${field.line}: unsupported recurrence property ${field.key}" }
         }
@@ -102,7 +103,9 @@ fn read_event(mut zones: ZoneBook, base: Zone, part: Component) -> Event needs {
     if end <= start.instant && (length.days > 0 || length.seconds > 0) {
         fail Invalid { why: "event has no elapsed time after local clock changes" }
     }
-    Event { line: part.line, info, start, length }
+    let event = Event { line: part.line, info, start, length }
+    if property(part, "RRULE")? is .Some(field) { event.pattern = .Some(event_pattern(mut work, start, field)?) }
+    event
 }
 
 fn calendar_data(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) -> Calendar needs { std.sys.Fs } fails { Invalid } {
@@ -114,8 +117,9 @@ fn calendar_data(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) 
         result.system_zones.push(id)
     }
     let found: Map<str, u64> = Map.new()
+    let work = Expansion {}
     for part in doc.events {
-        let event = try { read_event(mut zones, base, part)? } catch {
+        let event = try { read_event(mut zones, mut work, base, part)? } catch {
             Invalid { why } => fail Invalid { why: "VEVENT at line ${part.line}: $why" },
         }
         let uid = event.info.uid

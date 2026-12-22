@@ -1,0 +1,69 @@
+namespace daybook
+
+fn sample_series(spec: str, first: str, end: str) -> Vec<Occurrence> needs { std.sys.Fs } fails { Invalid } {
+    let calendar = sample_events("BEGIN:VEVENT\nUID:study\n$spec\nEND:VEVENT")?
+    let window = date_window(utc_zone(), date_number(first)?, date_number(end)?)?
+    let items: Vec<Occurrence> = []
+    append_calendar(mut items, calendar, 0, window)?
+    order_items(mut items)
+    items
+}
+
+test "generated gap hours are skipped before COUNT and folds choose the first instant" {
+    let spec = "DTSTART;TZID=America/New_York:20260307T023000\nDURATION:PT1H\nRRULE:FREQ=DAILY;COUNT=3"
+    let items = sample_series(spec, "2026-03-06", "2026-03-15")?
+    assert items.len() == 3 && items[0].recurrence_id == "20260307T073000Z"
+    assert items[1].recurrence_id == "20260309T063000Z" && items[2].recurrence_id == "20260310T063000Z"
+    let fall = "DTSTART;TZID=America/New_York:20261031T013000\nDURATION:PT1H\nRRULE:FREQ=DAILY;COUNT=3"
+    let dates = sample_series(fall, "2026-11-01", "2026-11-03")?
+    assert dates.len() == 2 && dates[0].recurrence_id == "20261101T053000Z" && dates[1].recurrence_id == "20261102T063000Z"
+}
+
+test "local recurrence bounds include equality and calendar lengths cross spring correctly" {
+    let spec = "DTSTART;TZID=America/New_York:20260228T100000\nDURATION:P1D\nRRULE:FREQ=WEEKLY;UNTIL=20260314T140000Z"
+    let items = sample_series(spec, "2026-03-08", "2026-03-22")?
+    assert items.len() == 2 && items[0].end - items[0].start == 23 * 3600 && items[1].end - items[1].start == 86400
+    let short = spec.replace("140000Z", "135959Z")
+    assert sample_series(short, "2026-03-08", "2026-03-22")?.len() == 1
+    let local = "DTSTART:20260307T093000\nRRULE:FREQ=DAILY;UNTIL=20260308T093000"
+    assert sample_series(local, "2026-03-07", "2026-03-15")?[1].recurrence_id == "20260308T093000"
+}
+
+test "the anchor is counted once and only after set positions in its full period" {
+    let rolling = "DTSTART;VALUE=DATE:20260130\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1,-1;COUNT=4"
+    let days = sample_series(rolling, "2026-01-01", "2026-05-01")?
+    assert days.len() == 4 && days[0].recurrence_id == "20260130" && days[1].recurrence_id == "20260202"
+    assert days[3].recurrence_id == "20260302"
+    let leap = "DTSTART;VALUE=DATE:20960229\nRRULE:FREQ=YEARLY;COUNT=3"
+    let later = sample_series(leap, "2100-01-01", "2120-01-01")?
+    assert later.len() == 2 && later[0].recurrence_id == "21040229" && later[1].recurrence_id == "21080229"
+}
+
+test "distant windows seek open series and counted UTC schedules by aligned period" {
+    let spec = "DTSTART:00010101T000000Z\nRRULE:FREQ=DAILY"
+    assert sample_series(spec, "9999-12-29", "9999-12-31")?.len() == 2
+    assert sample_series("$spec;COUNT=3652058", "9999-12-29", "9999-12-31")?.len() == 2
+    assert sample_series("$spec;COUNT=1", "9999-12-29", "9999-12-31")?.len() == 0
+    let pattern = date_pattern(parse_rule("FREQ=DAILY;BYDAY=MO", .WholeDay)?, FIRST_DAY)?
+    let work = Expansion { remaining: 1 }
+    assert (try charge_period(mut work, pattern.rule, period_range(pattern, 0))) is .Err
+}
+
+test "mismatched and repeated rules fail while checking the file" {
+    let prefix = "BEGIN:VEVENT\nUID:x\nDTSTART;VALUE=DATE:20260307\n"
+    for extra in ["RRULE:FREQ=WEEKLY;BYDAY=MO", "RRULE:FREQ=DAILY;UNTIL=20260306", "RRULE:FREQ=DAILY\nRRULE:FREQ=DAILY",
+                  "RRULE:FREQ=DAILY;COUNT=0", "RRULE:FREQ=MONTHLY;BYMONTHDAY=1"] {
+        assert (try sample_events("$prefix$extra\nEND:VEVENT")) is .Err
+    }
+}
+
+test "agenda and snapshots give series instances predictable separate identifiers" {
+    let calendar = sample_events("BEGIN:VEVENT\nUID:work\nDTSTART;VALUE=DATE:20260201\nRRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT")?
+    let span = date_window(utc_zone(), date_number("2026-02-01")?, date_number("2026-02-03")?)?
+    let list = Agenda { zone: utc_zone(), window: span }
+    list.sources.push(check_calendar(calendar, list.zone))
+    append_calendar(mut list.items, calendar, 0, span)?
+    let snapshot = event_snapshot(list, 0)?
+    assert !snapshot.contains("RRULE") && snapshot.contains("UID:work/20260201") && snapshot.contains("UID:work/20260202")
+    assert list.sources[0].recurring == 1 && agenda_view(list)?.events[0].recurrence_id == "20260201"
+}
