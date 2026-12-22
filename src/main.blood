@@ -26,6 +26,8 @@ fn usage() -> str {
     out.push("\ndaybook suggest START END TEAM --duration MINUTES [--step MINUTES] [--quorum PEOPLE|--everyone]")
     out.push("\n  [--days MO,TU,...] [--hours SHIFTS] [--limit N] [--overlap] [--distinct-days] [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook weekly START END TEAM --duration MINUTES [--max-missed N] [suggest options]")
+    out.push("\ndaybook rotate START END TEAM --duration MINUTES [--max-missed N] [--quorum PEOPLE|--everyone]")
+    out.push("\n  [--step MINUTES] [--days MO,TU,...] [--hours SHIFTS] [--zone ZONE] [--json|--csv]")
     out.push("\nMeeting output: --hold RANK --uid PUBLIC_ID --stamp UTC --title TEXT [--location TEXT]")
     out.push("\ndaybook planner START END TEAM (--json|--html FILE [--replace]) [--durations MINUTES,...] [--step MINUTES] [--zone ZONE]")
     out.push("\nLOCAL uses YYYY-MM-DDTHH:MM[:SS].")
@@ -92,6 +94,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args[0] == "together" { return together_command(args)? }
     if args[0] == "suggest" { return suggest_command(args)? }
     if args[0] == "weekly" { return weekly_command(args)? }
+    if args[0] == "rotate" { return rotate_command(args)? }
     if args[0] == "planner" { return planner_command(args)? }
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }

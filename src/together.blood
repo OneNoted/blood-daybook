@@ -36,7 +36,8 @@ struct SharedTime {
 fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
     if args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END TEAM [--zone ZONE]" } }
     let req = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3] }
-    let search = args[0] == "suggest" || args[0] == "weekly"
+    let rotation = args[0] == "rotate"
+    let search = args[0] == "suggest" || args[0] == "weekly" || rotation
     let i: u64 = 4
     let seen: Map<str, u64> = Map.new()
     while i < args.len() {
@@ -50,9 +51,11 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
         else if search && hold_option(word) && i + 1 < args.len() {
             i += 1
             set_hold_option(mut req.hold, word, args[i])?
+        } else if rotation && (word == "--limit" || word == "--overlap" || word == "--distinct-days") {
+            fail Invalid { why: "rotate chooses a single schedule, remove '$word'" }
         } else if search && word == "--overlap" { req.search.allow_overlap = true }
         else if search && word == "--distinct-days" { req.search.distinct_days = true }
-        else if args[0] == "weekly" && word == "--max-missed" && i + 1 < args.len() {
+        else if (rotation || args[0] == "weekly") && word == "--max-missed" && i + 1 < args.len() {
             i += 1
             req.misses = signed_number(args[i], 0, 24, "missed dates")?.to_u64()
         } else if search && i + 1 < args.len() {
