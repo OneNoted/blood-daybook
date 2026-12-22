@@ -14,6 +14,7 @@ fn usage() -> str {
     out.push("\ndaybook transitions ZONE YYYY [--json]")
     out.push("\ndaybook check FILE [--zone ZONE] [--json]")
     out.push("\ndaybook agenda START END FILE... [--zone ZONE] [--busy] [--find TEXT] [--json|--csv]")
+    out.push("\ndaybook export START END FILE... --stamp UTC [--zone ZONE] [--busy] [--find TEXT]")
     out.push("\nLOCAL uses YYYY-MM-DDTHH:MM[:SS].")
     out.push("\nDATE accepts YYYY-MM-DD, YYYY-DDD and YYYY-Www-D.")
     out.push("\ndaybook --version")
@@ -69,6 +70,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args[0] == "transitions" { return transition_command(args)? }
     if args[0] == "check" { return check_command(args)? }
     if args[0] == "agenda" { return agenda_command(args)? }
+    if args[0] == "export" { return export_command(args)? }
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }
 
@@ -80,7 +82,8 @@ pub fn main() -> u8 {
             args.push(move item)
         }
         try {
-            std.sys.Stdio.println(command(args)?)
+            let output = command(args)?
+            if output.ends_with("\n") { std.sys.Stdio.print(output) } else { std.sys.Stdio.println(output) }
             0u8
         } catch {
             Invalid { why } => { std.sys.Stdio.eprintln("daybook: $why"); 2u8 },

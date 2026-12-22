@@ -8,6 +8,7 @@ struct RangeRequest {
     busy: bool = false
     search: str = ""
     output: Output = .Text
+    stamp: Option<i64> = .None
 }
 
 fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
@@ -17,8 +18,11 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
     let i: u64 = 3
     while i < args.len() {
         let word = args[i]
-        if word == "--json" && req.output == .Text { req.output = .Json }
-        else if word == "--csv" && req.output == .Text { req.output = .Csv }
+        if word == "--stamp" && args[0] == "export" && req.stamp is .None && i + 1 < args.len() {
+            i += 1
+            req.stamp = .Some(revision_stamp(args[i])?)
+        } else if word == "--json" && args[0] == "agenda" && req.output == .Text { req.output = .Json }
+        else if word == "--csv" && args[0] == "agenda" && req.output == .Text { req.output = .Csv }
         else if word == "--busy" && !req.busy { req.busy = true }
         else if word == "--find" && req.search == "" && i + 1 < args.len() {
             i += 1
