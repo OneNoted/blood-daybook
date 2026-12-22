@@ -1,0 +1,81 @@
+namespace daybook
+
+@derive(Copy, Eq)
+struct Interval { start: i64, end: i64 }
+
+fn earlier(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+fn later(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+fn elapsed(range: Interval) -> i64 { later(0, range.end - range.start) }
+
+fn window_interval(window: Window) -> Interval { Interval { start: window.start, end: window.end } }
+
+fn overlap(a: Interval, b: Interval) -> Interval {
+    Interval { start: later(a.start, b.start), end: earlier(a.end, b.end) }
+}
+
+fn append_interval(mut result: Vec<Interval>, range: Interval) {
+    if range.start >= range.end { return }
+    let count = result.len()
+    if count > 0 && result[count - 1].end >= range.start {
+        if result[count - 1].end < range.end { result[count - 1].end = range.end }
+    } else { result.push(range) }
+}
+
+fn union_ranges(ranges: Vec<Interval>) -> Vec<Interval> {
+    let ordered = ranges
+    ordered.sort_by_key(|range: Interval| -> i64 { range.start })
+    let result: Vec<Interval> = []
+    for span in ordered { append_interval(mut result, span) }
+    result
+}
+
+fn intersect_ranges(a: Vec<Interval>, b: Vec<Interval>) -> Vec<Interval> {
+    let result: Vec<Interval> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < a.len() && j < b.len() {
+        append_interval(mut result, overlap(a[i], b[j]))
+        if a[i].end < b[j].end { i += 1 } else { j += 1 }
+    }
+    result
+}
+
+fn subtract_ranges(open: Vec<Interval>, taken: Vec<Interval>) -> Vec<Interval> {
+    let result: Vec<Interval> = []
+    let i: u64 = 0
+    for span in open {
+        let start = span.start
+        while i < taken.len() && taken[i].end <= start { i += 1 }
+        while i < taken.len() && taken[i].start < span.end {
+            let block = taken[i]
+            if block.start > start { result.push(Interval { start, end: block.start }) }
+            start = later(start, block.end)
+            if start >= span.end { break }
+            i += 1
+        }
+        if start < span.end { result.push(Interval { start, end: span.end }) }
+    }
+    result
+}
+
+fn total_seconds(ranges: Vec<Interval>) -> i64 {
+    let total: i64 = 0
+    for span in ranges { total += elapsed(span) }
+    total
+}
+
+fn next_range(ranges: Vec<Interval>, start: i64) -> u64 {
+    let lo: u64 = 0
+    let hi = ranges.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if ranges[mid].end <= start { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+fn covers_range(ranges: Vec<Interval>, target: Interval) -> bool {
+    let i = next_range(ranges, target.start)
+    target.start < target.end && i < ranges.len() && ranges[i].start <= target.start && ranges[i].end >= target.end
+}

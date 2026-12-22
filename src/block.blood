@@ -1,0 +1,120 @@
+namespace daybook
+
+const MAX_COLLISIONS: u64 = 10000
+
+struct BusyPolicy {
+    before: i64 = 0
+    after: i64 = 0
+    ignore_tentative: bool = false
+}
+
+struct Block {
+    span: Interval
+    item: u64
+    tentative: bool
+}
+
+struct Boundary {
+    instant: i64
+    delta: i64
+    tentative: bool
+}
+
+struct LoadBand {
+    span: Interval
+    confirmed: i64
+    tentative: i64
+}
+
+struct Occupancy {
+    ranges: Vec<Interval> = []
+    bands: Vec<LoadBand> = []
+    peak: i64 = 0
+    busy: i64 = 0
+    tentative_only: i64 = 0
+    simultaneous: i64 = 0
+}
+
+struct Collision {
+    first: u64
+    second: u64
+    span: Interval
+}
+
+fn busy_window(window: Window, policy: BusyPolicy) -> Window {
+    Window {
+        first_day: window.first_day, end_day: window.end_day,
+        start: window.start - policy.after, end: window.end + policy.before,
+    }
+}
+
+fn busy_blocks(items: Vec<Occurrence>, window: Interval, policy: BusyPolicy) -> Vec<Block> {
+    let blocks: Vec<Block> = []
+    for index in 0..items.len() {
+        let item = items[index]
+        if !blocking(item) { continue }
+        let tentative = item.info.status == "TENTATIVE"
+        if tentative && policy.ignore_tentative { continue }
+        let padded = Interval { start: item.start - policy.before, end: item.end + policy.after }
+        let span = overlap(window, padded)
+        if span.start < span.end { blocks.push(Block { span, item: index, tentative }) }
+    }
+    blocks.sort_by_key(|block: Block| -> i64 { block.span.start })
+    blocks
+}
+
+fn account_load(mut result: Occupancy, span: Interval, confirmed: i64, tentative: i64) {
+    let count = confirmed + tentative
+    if count == 0 || span.start >= span.end { return }
+    let seconds = elapsed(span)
+    result.peak = later(result.peak, count)
+    result.busy += seconds
+    if count > 1 { result.simultaneous += seconds }
+    if confirmed == 0 { result.tentative_only += seconds }
+    append_interval(mut result.ranges, span)
+    let size = result.bands.len()
+    if size > 0 {
+        let last = result.bands[size - 1]
+        if last.span.end == span.start && last.confirmed == confirmed && last.tentative == tentative {
+            result.bands[size - 1].span.end = span.end
+            return
+        }
+    }
+    result.bands.push(LoadBand { span, confirmed, tentative })
+}
+
+fn occupancy(blocks: Vec<Block>) -> Occupancy {
+    let boundaries: Vec<Boundary> = []
+    for block in blocks {
+        boundaries.push(Boundary { instant: block.span.start, delta: 1, tentative: block.tentative })
+        boundaries.push(Boundary { instant: block.span.end, delta: -1, tentative: block.tentative })
+    }
+    boundaries.sort_by_key(|edge: Boundary| -> i64 { edge.instant })
+    let result = Occupancy {}
+    let previous: i64 = 0
+    let confirmed: i64 = 0
+    let tentative: i64 = 0
+    for edge in boundaries {
+        account_load(mut result, Interval { start: previous, end: edge.instant }, confirmed, tentative)
+        if edge.tentative { tentative += edge.delta } else { confirmed += edge.delta }
+        previous = edge.instant
+    }
+    result
+}
+
+fn collision_pairs(blocks: Vec<Block>) -> Vec<Collision> fails { Invalid } {
+    let result: Vec<Collision> = []
+    for i in 0..blocks.len() {
+        let left = blocks[i]
+        let j = i + 1
+        while j < blocks.len() && blocks[j].span.start < left.span.end {
+            if result.len() >= MAX_COLLISIONS {
+                fail Invalid { why: "more than $MAX_COLLISIONS conflicts, shorten the range or use busy" }
+            }
+            let right = blocks[j]
+            result.push(Collision { first: left.item, second: right.item, span: overlap(left.span, right.span) })
+            j += 1
+        }
+    }
+    result
+}
