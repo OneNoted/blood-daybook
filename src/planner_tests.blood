@@ -40,3 +40,25 @@ test "planner data respects duration order and work limits" {
     assert (try planner_request(["planner", "2026-03-01", "2026-05-01", "x", "--json"])) is .Err
     assert (try planner_request(["planner", "2026-03-01", "2026-03-04", "x", "--step", "0", "--json"])) is .Err
 }
+
+test "the offline planner keeps content inside its JSON script" {
+    let source = "{\"name\":\"</ScRiPt><script>& @STYLE@ @UI@ 雨\"}"
+    let safe = html_data(source)
+    assert !safe.contains("<") && !safe.contains(">") && !safe.contains("&")
+    assert safe.contains("\\u003c/ScRiPt\\u003e") && safe.contains("\\u0026")
+    let html = planner_html(source)?
+    assert html.contains(safe)
+    assert html.contains("connect-src 'none'") && html.contains("default-src 'none'")
+    assert !html.contains("</ScRiPt>") && !html.contains("@DATA@")
+}
+
+test "planner output must explicitly choose a format and a suitable path" {
+    let ok = planner_request(["planner", "2026-03-01", "2026-03-04", "x", "--html", "week.html", "--replace"])?
+    assert ok.replace && !ok.json && ok.html == "week.html"
+    for path in ["", "calendar.ics", "team", "--json", "view.html.txt"] {
+        assert (try planner_request(["planner", "2026-03-01", "2026-03-04", "x", "--html", path])) is .Err
+    }
+    assert (try planner_request(["planner", "2026-03-01", "2026-03-04", "x", "--json", "--replace"])) is .Err
+    assert (try planner_request(["planner", "2026-03-01", "2026-03-04", "x", "--json", "--html", "day.html"])) is .Err
+    assert (try planner_request(["planner", "2026-03-01", "2026-03-04", "x", "--html", "a.html", "--html", "b.html"])) is .Err
+}

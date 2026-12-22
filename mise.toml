@@ -28,4 +28,11 @@ run = [
     "python3 tests/teams.py",
     "python3 tests/weekly.py",
     "python3 tests/embedded.py",
+    "python3 tests/planner.py",
+]
+
+[tasks.demo]
+run = [
+    "mkdir -p build",
+    "transfusion run -- planner 2026-03-02 2026-03-30 examples/workshop.team --html build/daybook.html --replace",
 ]

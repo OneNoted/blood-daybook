@@ -1,0 +1,29 @@
+namespace daybook
+
+fn html_data(value: str) -> str {
+    value.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+}
+
+fn planner_asset(name: str) -> str needs { std.sys.Fs } fails { Invalid } {
+    let path = "web/$name"
+    std.sys.Fs.read_text(path) ?? fail Invalid { why: "cannot read $path, build the planner from the project root" }
+}
+
+fn planner_html(json: str) -> str needs { std.sys.Fs } fails { Invalid } {
+    let template = planner_asset("planner.html")?
+    let style = planner_asset("planner.css")?
+    let model = planner_asset("model.js")?
+    let ui = planner_asset("planner.js")?
+    let page = template.replace("@STYLE@", style).replace("@MODEL@", model).replace("@UI@", ui)
+    page.replace("@DATA@", html_data(json))
+}
+
+fn save_planner(path: str, replace: bool, json: str) -> str needs { std.sys.Fs } fails { Invalid } {
+    if !replace {
+        let exists = std.sys.Fs.exists(path) ?? fail Invalid { why: "cannot check planner path '$path'" }
+        if exists { fail Invalid { why: "planner path '$path' exists, use --replace to overwrite it" } }
+    }
+    let text = planner_html(json)?
+    std.sys.Fs.write_atomic(path, std.bytes.of_str(text)) ?? fail Invalid { why: "cannot write planner '$path'" }
+    "Saved $path (${text.len()} bytes)"
+}
