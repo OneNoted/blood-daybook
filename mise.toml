@@ -36,3 +36,10 @@ run = [
     "mkdir -p build",
     "transfusion run -- planner 2026-03-02 2026-03-30 examples/workshop.team --html build/daybook.html --replace",
 ]
+
+[tasks.test-demo]
+depends = ["demo"]
+run = [
+    "node tests/planner_model.js",
+    "python3 tests/browser.py",
+]
