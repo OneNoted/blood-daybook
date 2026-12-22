@@ -12,6 +12,7 @@ fn usage() -> str {
     out.push("\ndaybook convert LOCAL ZONE [ZONE ...] [--fold earlier|later|both] [--gap forward|backward] [--json]")
     out.push("\ndaybook at UNIX_SECONDS ZONE [ZONE ...] [--json]")
     out.push("\ndaybook transitions ZONE YYYY [--json]")
+    out.push("\ndaybook check FILE [--zone ZONE] [--json]")
     out.push("\nLOCAL uses YYYY-MM-DDTHH:MM[:SS].")
     out.push("\nDATE accepts YYYY-MM-DD, YYYY-DDD and YYYY-Www-D.")
     out.push("\ndaybook --version")
@@ -65,6 +66,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args[0] == "move" || args[0] == "span" { return work_command(args)? }
     if args[0] == "convert" || args[0] == "at" { return conversion_command(args)? }
     if args[0] == "transitions" { return transition_command(args)? }
+    if args[0] == "check" { return check_command(args)? }
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }
 
