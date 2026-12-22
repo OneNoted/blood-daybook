@@ -31,6 +31,7 @@ run = [
     "python3 tests/planner.py",
     "python3 tests/rotation.py",
     "python3 tests/diagnostics.py",
+    "python3 tests/changes.py",
 ]
 
 [tasks.demo]
