@@ -13,13 +13,18 @@ struct Disambiguation {
 
 fn local_instants(zone: Zone, wall: i64) -> Vec<i64> fails { Invalid } {
     let instants: Vec<i64> = []
+    let unknown = false
     let i = zone.offsets.len()
     while i > 0 {
         i -= 1
         let offset = zone.offsets[i]
         let trial = wall - offset
-        if clock_in(zone, trial)?.offset == offset { instants.push(trial) }
+        let kind = clock_record(zone, trial)?
+        if kind.offset != offset { continue }
+        if kind.name == "-00" { unknown = true }
+        else { instants.push(trial) }
     }
+    if unknown && instants.len() == 0 { fail Invalid { why: "local time is unspecified in ${zone.name}" } }
     instants
 }
 

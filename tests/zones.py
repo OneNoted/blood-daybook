@@ -120,7 +120,7 @@ def main():
     rng = Random(args.seed)
     names = CITIES
     if args.all:
-        names = [name for name in sorted(available_timezones()) if name not in ("Factory", "localtime", "posixrules")
+        names = [name for name in sorted(available_timezones()) if name not in ("localtime", "posixrules")
                  and (Path("/usr/share/zoneinfo") / name).is_file()]
     samples = [datetime(*ymd, tzinfo=UTC) for ymd in [(1881, 4, 3), (1901, 12, 31), (1919, 6, 8),
                (1970, 1, 1), (2026, 11, 3), (2038, 1, 19), (2055, 6, 30), (2412, 1, 23)]]

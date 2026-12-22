@@ -66,7 +66,7 @@ fn first_after(times: Vec<i64>, instant: i64) -> u64 {
     low
 }
 
-fn clock_in(zone: Zone, instant: i64) -> ZoneType fails { Invalid } {
+fn clock_record(zone: Zone, instant: i64) -> ZoneType fails { Invalid } {
     let data = zone.data
     let count = data.times.len()
     if count == 0 || instant > data.times[count - 1] {
@@ -75,7 +75,11 @@ fn clock_in(zone: Zone, instant: i64) -> ZoneType fails { Invalid } {
     }
     let after = first_after(data.times, instant)
     let k = if after == 0 { 0u64 } else { data.indices[after - 1] }
-    let kind = data.types[k]
+    data.types[k]
+}
+
+fn clock_in(zone: Zone, instant: i64) -> ZoneType fails { Invalid } {
+    let kind = clock_record(zone, instant)?
     if kind.name == "-00" { fail Invalid { why: "local time is unspecified in ${zone.name}" } }
     kind
 }

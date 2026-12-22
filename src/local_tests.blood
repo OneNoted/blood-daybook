@@ -55,3 +55,21 @@ test "zone books deduplicate lookups and UTC covers the proleptic range" {
     assert local_instants(utc, -1)? == [-1i64]
     assert clock_changes(utc, FIRST_DAY * DAY_SECONDS, LAST_DAY * DAY_SECONDS)?.len() == 0
 }
+
+test "no offset can be inferred from a continued unspecified clock" {
+    let unknown = ZoneType { name: "-00", offset: 0, dst: false }
+    let missing = zone_table("Unknown", ZoneData { types: [unknown], footer: "<-00>0" })?
+    assert (try clock_in(missing, 0)) is .Err
+    assert (try local_instants(missing, 0)) is .Err
+}
+
+test "a known instant remains usable across an unspecified prehistory" {
+    let unknown = ZoneType { name: "-00", offset: 0, dst: false }
+    let known = ZoneType { name: "WST", offset: -21600, dst: false }
+    let data = ZoneData { types: [unknown, known], times: [0i64], indices: [1u64], footer: "WST6" }
+    let zone = zone_table("Test", data)?
+    assert (try clock_in(zone, -1)) is .Err
+    assert local_instants(zone, -21599)? == [1i64]
+    assert local_instants(zone, -21600)? == [0i64]
+    assert (try local_instants(zone, -21601)) is .Err
+}
