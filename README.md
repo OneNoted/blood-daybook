@@ -123,8 +123,17 @@ mise run run -- changes 2026-03-27 2026-03-31 examples/reading-draft.ics example
 
 The revised program takes half an hour less but introduces a conflict between a tour and a slide presentation.
 
+## Schedule separate visits
+
+```sh
+mise run run -- appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5
+```
+
+The print tutor can see all eight guests in two days. The report gives each visitor’s local time and accounts for the shared viewing table.
+
 ## Guides
 
+- [Separate guest appointments and capacity](docs/appointments.md)
 - [Calendar revision and conflict changes](docs/changes.md)
 - [Diagnosing unavailable meeting times](docs/diagnostics.md)
 - [Flexible weekly rotations](docs/rotation.md)
@@ -141,6 +150,7 @@ The revised program takes half an hour less but introduces a conflict between a 
 
 ## Releases
 
+- [One-to-one appointments in v0.14.0](docs/releases/v0.14.0.md)
 - [Calendar comparison in v0.13.0](docs/releases/v0.13.0.md)
 - [Meeting diagnostics in v0.12.0](docs/releases/v0.12.0.md)
 - [Balanced meeting rotations in v0.11.0](docs/releases/v0.11.0.md)
