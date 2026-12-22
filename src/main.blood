@@ -1,6 +1,6 @@
 namespace daybook
 
-const VERSION: str = "0.1.0"
+const VERSION: str = "0.2.0"
 
 fn usage() -> str {
     let out = "daybook date DATE [--add DAYS] [--json]"

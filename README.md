@@ -22,6 +22,15 @@ mise run run -- date 2024-03-01 --add -1
 
 The first day of 2021 belonged to ISO week 53 of 2020. Subtracting a day from the first of March in 2024 yields Thursday, February 29. The calculator uses the proleptic Gregorian calendar from 0001 through 9999. Unix day zero is 1970-01-01.
 
+## Compare clocks
+
+```sh
+mise run run -- convert 2024-11-03T01:30 America/New_York Europe/Stockholm --fold both
+mise run run -- transitions Australia/Lord_Howe 2050
+```
+
+The two occurrences of 01:30 in New York map to 06:30 and 07:30 in Stockholm. Named clocks use the system zone database at `/usr/share/zoneinfo`. UTC is built in.
+
 ## Plan a deadline
 
 ```sh
@@ -34,10 +43,12 @@ The print shop closes for a delivery on Friday and opens for an event on Saturda
 
 ## Guides
 
+- [Local clocks, gaps, folds and transitions](docs/zones.md)
 - [Gregorian dates, ISO weeks and working calendars](docs/calendar.md)
 
 ## Releases
 
+- [Named time zones in v0.2.0](docs/releases/v0.2.0.md)
 - [Date and deadline calculations in v0.1.0](docs/releases/v0.1.0.md)
 
 Run `mise run test` for the native suite or `mise run verify` to include independent Python 3.10+ checks.
