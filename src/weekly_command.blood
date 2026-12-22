@@ -41,6 +41,7 @@ fn weekly_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } 
     let plan = read_plan(req)?
     let result = search_weeks(plan, req.search, req.everyone, req.misses)?
     let view = weekly_view(plan, result, req.search.duration)?
+    if req.hold.rank > 0 { return hold_weekly(req.hold, view)? }
     if req.output == .Json { return std.json.encode(view) }
     if req.output == .Csv { return weekly_csv(view) }
     weekly_text(view)

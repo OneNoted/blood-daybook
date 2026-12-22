@@ -80,6 +80,10 @@ fn suggestions(plan: TeamPlan, rules: SearchRules, everyone: bool) -> Suggestion
 fn suggest_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     let req = team_request(args)?
     let view = suggestions(read_plan(req)?, req.search, req.everyone)?
+    if req.hold.rank > 0 {
+        let selected = view.choices[hold_index(req.hold, view.choices.len())?]
+        return hold_calendar(req.hold, [selected.slot])?
+    }
     if req.output == .Json { return std.json.encode(view) }
     if req.output == .Csv { return suggestions_csv(view) }
     suggestions_text(view)

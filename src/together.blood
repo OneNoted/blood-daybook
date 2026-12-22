@@ -10,6 +10,7 @@ struct TeamRequest {
     minimum: i64 = 1
     search: SearchRules = SearchRules {}
     misses: u64 = 0
+    hold: Hold = Hold {}
 }
 
 struct TimeTotals {
@@ -46,7 +47,10 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
         else if word == "--json" && req.output == .Text { req.output = .Json }
         else if word == "--csv" && req.output == .Text { req.output = .Csv }
         else if word == "--zone" && i + 1 < args.len() { i += 1; req.zone = .Some(zone_name(args[i])?) }
-        else if search && word == "--overlap" { req.search.allow_overlap = true }
+        else if search && hold_option(word) && i + 1 < args.len() {
+            i += 1
+            set_hold_option(mut req.hold, word, args[i])?
+        } else if search && word == "--overlap" { req.search.allow_overlap = true }
         else if search && word == "--distinct-days" { req.search.distinct_days = true }
         else if args[0] == "weekly" && word == "--max-missed" && i + 1 < args.len() {
             i += 1
@@ -61,6 +65,7 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
         i += 1
     }
     if search && req.search.duration == 0 { fail Invalid { why: "${args[0]} requires --duration MINUTES" } }
+    validate_hold(req.hold, req.output)?
     req
 }
 
