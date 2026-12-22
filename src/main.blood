@@ -27,6 +27,7 @@ fn usage() -> str {
     out.push("\n  [--limit N] [--overlap] [--distinct-days] [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook weekly START END TEAM --duration MINUTES [--max-missed N] [suggest options]")
     out.push("\nMeeting output: --hold RANK --uid PUBLIC_ID --stamp UTC --title TEXT [--location TEXT]")
+    out.push("\ndaybook planner START END TEAM --json [--durations MINUTES,...] [--step MINUTES] [--zone ZONE]")
     out.push("\nLOCAL uses YYYY-MM-DDTHH:MM[:SS].")
     out.push("\nDATE accepts YYYY-MM-DD, YYYY-DDD and YYYY-Www-D.")
     out.push("\ndaybook --version")
@@ -91,6 +92,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args[0] == "together" { return together_command(args)? }
     if args[0] == "suggest" { return suggest_command(args)? }
     if args[0] == "weekly" { return weekly_command(args)? }
+    if args[0] == "planner" { return planner_command(args)? }
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }
 

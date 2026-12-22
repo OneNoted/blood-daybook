@@ -1,0 +1,50 @@
+namespace daybook
+
+struct PlannerRequest {
+    team: TeamRequest
+    durations: Vec<i64> = [2700i64, 1800i64, 3600i64, 5400i64]
+    step: i64 = 900
+    json: bool = false
+}
+
+fn planner_durations(value: str) -> Vec<i64> fails { Invalid } {
+    let result: Vec<i64> = []
+    for field in value.split(",") {
+        let seconds = signed_number(field, 1, 1440, "meeting minutes")? * 60
+        for other in result { if other == seconds { fail Invalid { why: "duplicate meeting duration" } } }
+        if result.len() >= 8 { fail Invalid { why: "at most eight meeting durations" } }
+        result.push(seconds)
+    }
+    result
+}
+
+fn planner_request(args: Vec<str>) -> PlannerRequest fails { Invalid } {
+    if args.len() < 4 { fail Invalid { why: "expected planner START END TEAM --json" } }
+    let team = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3] }
+    if team.end <= team.first || team.end - team.first > 42 { fail Invalid { why: "choose 1 through 42 planner dates" } }
+    let req = PlannerRequest { team }
+    let seen: Map<str, u64> = Map.new()
+    let i: u64 = 4
+    while i < args.len() {
+        let word = args[i]
+        if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated planner option '$word'" } }
+        seen.insert(word, i)
+        if word == "--json" { req.json = true }
+        else if word == "--zone" && i + 1 < args.len() { i += 1; req.team.zone = .Some(zone_name(args[i])?) }
+        else if word == "--durations" && i + 1 < args.len() { i += 1; req.durations = planner_durations(args[i])? }
+        else if word == "--step" && i + 1 < args.len() {
+            i += 1
+            req.step = signed_number(args[i], 1, 1440, "grid minutes")? * 60
+        } else { fail Invalid { why: "unexpected or incomplete planner option '$word'" } }
+        i += 1
+    }
+    if !req.json { fail Invalid { why: "choose --json for planner data" } }
+    req
+}
+
+fn planner_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let req = planner_request(args)?
+    let plan = read_plan(req.team)?
+    let data = make_planner(plan, req.durations, req.step)?
+    std.json.encode(data)
+}

@@ -32,7 +32,12 @@ fn distinct_choices(slots: Vec<Candidate>, zone: Zone, rules: SearchRules) -> Ve
     result
 }
 
-fn suggest_slots(plan: TeamPlan, rules: SearchRules, quorum: u64) -> SearchResult fails { Invalid } {
+struct RankedSlots {
+    considered: u64
+    slots: Vec<Candidate>
+}
+
+fn ranked_slots(plan: TeamPlan, rules: SearchRules, quorum: u64) -> RankedSlots fails { Invalid } {
     let windows = team_ranges(plan, quorum == plan.team.people)
     let sections = clock_sections(plan.zone, window_interval(plan.window))?
     let starts = slot_starts(windows, sections, rules.duration, rules.step, plan.times.len())?
@@ -42,7 +47,12 @@ fn suggest_slots(plan: TeamPlan, rules: SearchRules, quorum: u64) -> SearchResul
         if evaluate_slot(plan, span, quorum) is .Some(candidate) { slots.push(candidate) }
     }
     rank_slots(mut slots)
+    RankedSlots { considered: starts.len(), slots }
+}
+
+fn suggest_slots(plan: TeamPlan, rules: SearchRules, quorum: u64) -> SearchResult fails { Invalid } {
+    let ranked = ranked_slots(plan, rules, quorum)?
     SearchResult {
-        considered: starts.len(), eligible: slots.len(), choices: distinct_choices(slots, plan.zone, rules)?,
+        considered: ranked.considered, eligible: ranked.slots.len(), choices: distinct_choices(ranked.slots, plan.zone, rules)?,
     }
 }

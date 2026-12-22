@@ -1,0 +1,34 @@
+team Europe/Stockholm Riverbend Press
+
+member studio required Europe/Stockholm Studio desk
+work 08:30-12:00,13:00-18:30 press.work
+prefer MO,TU,WE,TH,FR,SA 14:00-17:00
+calendar press.ics
+calendar studio.ics
+buffer 10 5
+
+member dispatch required America/New_York Dispatch
+hours MO,TU,WE,TH,FR,SA 08:00-12:15,13:00-16:00
+prefer MO,TU,WE,TH,FR,SA 09:00-11:00
+date 2026-03-10 09:30-12:00
+calendar shift.ics
+calendar dispatch.ics
+buffer 5 10
+
+member proof optional Europe/London Proof desk
+hours MO,TU,WE,TH,FR 08:30-12:30,13:30-17:30
+prefer MO,TU,WE,TH,FR 14:00-16:00
+calendar edits.ics
+calendar proofs.ics
+date 2026-03-12 closed
+
+member bindery optional Europe/Stockholm Bindery
+hours MO,TU,WE,TH,FR 08:00-12:00,12:45-17:45
+prefer MO,TU,WE,TH,FR 13:00-16:00
+calendar bindery.ics
+date 2026-03-17 10:00-13:00
+
+member room resource Europe/Stockholm Viewing booth
+hours MO,TU,WE,TH,FR,SA 08:00-19:00
+calendar bench.ics
+calendar booth.ics
