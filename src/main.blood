@@ -3,7 +3,9 @@ namespace daybook
 const VERSION: str = "0.1.0"
 
 fn usage() -> str {
-    let out = "daybook date YYYY-MM-DD [--add DAYS] [--json]"
+    let out = "daybook date DATE [--add DAYS] [--json]"
+    out.push("\ndaybook week YYYY-Www [--json]")
+    out.push("\nDATE accepts YYYY-MM-DD, YYYY-DDD and YYYY-Www-D.")
     out.push("\ndaybook --version")
     out
 }
@@ -26,8 +28,8 @@ fn day_info(number: i64) -> DayInfo fails { Invalid } {
 }
 
 fn date_command(args: Vec<str>) -> str fails { Invalid } {
-    if args.len() < 2 { fail Invalid { why: "expected date YYYY-MM-DD [--add DAYS] [--json]" } }
-    let number = unix_day(parse_date(args[1])?)
+    if args.len() < 2 { fail Invalid { why: "expected date DATE [--add DAYS] [--json]" } }
+    let number = date_number(args[1])?
     let json = false
     let added = false
     let i: u64 = 2
@@ -50,6 +52,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { return usage() }
     if args.len() == 1 && args[0] == "--version" { return "daybook $VERSION" }
     if args[0] == "date" { return date_command(args)? }
+    if args[0] == "week" { return week_command(args)? }
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }
 
