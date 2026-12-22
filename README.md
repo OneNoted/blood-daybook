@@ -1,6 +1,6 @@
 # Daybook
 
-Daybook is a local calendar planner written in Blood. Combine iCalendar schedules, compare clocks, count working days or find a deadline.
+Daybook is a local calendar planner written in Blood. Combine iCalendar schedules, find a meeting across time zones, compare clocks or plan a deadline.
 
 ## Build
 
@@ -12,6 +12,15 @@ mise install
 mise run test
 mise run run -- --help
 ```
+
+## Arrange a handover
+
+```sh
+mise run run -- roster examples/press.team
+mise run run -- suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 1
+```
+
+The first choice is Monday at 15:00 in Stockholm, 10:00 in New York and 14:00 in London. The room is available and all three people are within preferred hours.
 
 ## Compare schedules
 
@@ -76,6 +85,7 @@ This writes a bounded availability file to standard output. Only the reserved ti
 
 ## Guides
 
+- [Team schedules and ranked meetings](docs/teams.md)
 - [Exchanging free/busy files](docs/freebusy.md)
 - [Free intervals, occupancy and conflicts](docs/availability.md)
 - [Series, exceptions and moved appointments](docs/recurrence.md)
@@ -85,6 +95,7 @@ This writes a bounded availability file to standard output. Only the reserved ti
 
 ## Releases
 
+- [Local team scheduling in v0.7.0](docs/releases/v0.7.0.md)
 - [Free/busy exchange in v0.6.0](docs/releases/v0.6.0.md)
 - [Occupancy and working hours in v0.5.0](docs/releases/v0.5.0.md)
 - [Recurring appointments and exceptions in v0.4.0](docs/releases/v0.4.0.md)
