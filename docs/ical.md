@@ -1,6 +1,6 @@
 # Calendar files
 
-For reservation-only documents, see [free/busy snapshots](freebusy.md). Use `check` to inspect one local UTF-8 iCalendar 2.0 document, then request a half-open date range. Daybook reads snapshots. It never follows a URL, fires an alarm, contacts an organizer or sends a reply.
+To inspect two versions of the same schedule, see [comparing calendar revisions](changes.md). For reservation-only documents, see [free/busy snapshots](freebusy.md). Use `check` to inspect one local UTF-8 iCalendar 2.0 document, then request a half-open date range. Daybook reads snapshots. It never follows a URL, fires an alarm, contacts an organizer or sends a reply.
 
 ```sh
 mise run run -- check examples/press.ics --zone Europe/Stockholm

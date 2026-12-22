@@ -115,8 +115,17 @@ mise run run -- why 2026-03-05 2026-03-06 examples/workshop.team --duration 45 -
 
 All 14 starts are blocked. The closest one needs 20 minutes of Dispatch’s time. The report distinguishes booked time from a closed shift.
 
+## Review a revised calendar
+
+```sh
+mise run run -- changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --against examples/reading-desk.ics
+```
+
+The revised program takes half an hour less but introduces a conflict between a tour and a slide presentation.
+
 ## Guides
 
+- [Calendar revision and conflict changes](docs/changes.md)
 - [Diagnosing unavailable meeting times](docs/diagnostics.md)
 - [Flexible weekly rotations](docs/rotation.md)
 - [Offline meeting planner](docs/planner.md)
@@ -132,6 +141,7 @@ All 14 starts are blocked. The closest one needs 20 minutes of Dispatch’s time
 
 ## Releases
 
+- [Calendar comparison in v0.13.0](docs/releases/v0.13.0.md)
 - [Meeting diagnostics in v0.12.0](docs/releases/v0.12.0.md)
 - [Balanced meeting rotations in v0.11.0](docs/releases/v0.11.0.md)
 - [Offline meeting planner in v0.10.0](docs/releases/v0.10.0.md)
