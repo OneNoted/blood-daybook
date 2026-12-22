@@ -1,0 +1,50 @@
+namespace daybook
+
+test "busy reports merged elapsed time and simultaneous seconds without event identities" {
+    let args = ["busy", "2026-03-07", "2026-03-08", "examples/press.ics", "examples/shift.ics", "--zone", "Europe/Stockholm"]
+    let req = range_request(args)?
+    let view = busy_view(read_agenda(req)?, req.policy)?
+    assert view.busy_seconds == 21600 && view.simultaneous_seconds == 7200 && view.peak_events == 3
+    assert view.ranges.len() == 2 && view.ranges[0].seconds == 18000 && view.tentative_only_seconds == 0
+    let text = busy_command(args)?
+    assert text.contains("6h busy") && !text.contains("Riverbend") && !text.contains("clinic")
+    args.push("--ignore-tentative")
+    args.push("--json")
+    let json = busy_command(args)?
+    assert json.contains("\"peak_events\":2") && !json.contains("press-") && !json.contains("Riverbend")
+    assert !json.contains("relay") && json.contains("\"simultaneous_seconds\":5400")
+}
+
+test "conflict pairs identify the distinct events involved in triple bookings" {
+    let args = ["conflicts", "2026-03-07", "2026-03-08", "examples/press.ics", "examples/shift.ics", "--zone", "Europe/Stockholm"]
+    let req = range_request(args)?
+    let view = conflict_view(read_agenda(req)?, req.policy)?
+    assert view.events.len() == 3 && view.conflicts.len() == 3
+    assert view.events[view.conflicts[0].first].uid == "press-open-26"
+    assert view.events[view.conflicts[0].second].source == 1
+    assert view.conflicts[0].overlap.seconds == 5400 && view.conflicts[1].actual_seconds == 900
+    assert view.conflicts[2].actual_seconds == 2700 && view.events[view.conflicts[2].second].tentative
+    args.push("--csv")
+    assert conflicts_command(args)?.split("\n").len() == 4
+}
+
+test "actual overlaps are separate from conflicts caused by buffers" {
+    let args = ["conflicts", "2026-03-07", "2026-03-08", "examples/shift.ics", "--before", "75", "--after", "60"]
+    let text = conflicts_command(args)?
+    assert text.contains("buffer only") && text.contains("15m")
+    let req = range_request(["busy", "2026-03-08", "2026-03-09", "examples/shift.ics", "--zone", "America/New_York"])?
+    let view = busy_view(read_agenda(req)?, req.policy)?
+    assert view.window.seconds == 82800 && view.busy_seconds == 3600
+    assert elapsed_text(3671) == "1h1m11s" && elapsed_text(0) == "0s"
+}
+
+test "occupancy rejects invalid padding and event filters which would hide busy times" {
+    let base = ["busy", "2026-03-07", "2026-03-08", "examples/press.ics"]
+    for options in [["--before", "-1"], ["--after", "1441"], ["--after"], ["--before", "0", "--before", "1"],
+                    ["--find", "review"], ["--busy"], ["--ignore-tentative", "--ignore-tentative"], ["--json", "--csv"]] {
+        let args = base.clone()
+        for option in options { args.push(option) }
+        assert (try range_request(args)) is .Err
+    }
+    assert (try range_request(["agenda", "2026-03-07", "2026-03-08", "x", "--before", "30"])) is .Err
+}
