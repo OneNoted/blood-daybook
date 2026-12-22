@@ -1,0 +1,49 @@
+namespace daybook
+
+test "multi-file agenda orders actual instants and retains independent source names" {
+    let req = range_request(["agenda", "2026-03-07", "2026-03-08", "examples/press.ics", "examples/shift.ics", "--zone", "Europe/Stockholm"])?
+    let agenda = read_agenda(req)?
+    let view = agenda_view(agenda)?
+    assert view.events.len() == 6 && view.sources.len() == 2
+    assert view.events[0].all_day && view.events[0].end_exclusive == "2026-03-09" && !view.events[0].busy
+    assert view.events[1].source == 0 && view.events[1].start == "2026-03-07T10:00:00+01:00"
+    assert view.events[2].source == 1 && view.events[2].start == "2026-03-07T13:00:00+01:00"
+    assert view.events[3].status == "TENTATIVE" && view.events[3].busy
+    assert !view.events[4].busy && view.events[4].uid == "press-collect-26"
+    assert view.events[5].uid == "relay-handoff" && view.events[5].calendar == "Courier relay"
+    filter_agenda(mut agenda, true, "")
+    assert agenda.items.len() == 4
+    filter_agenda(mut agenda, false, "north mill")
+    assert agenda.items.len() == 1 && agenda.items[0].info.uid == "press-open-26"
+}
+
+test "half-open windows include points at the beginning and untrimmed overnight events" {
+    let window = date_window(utc_zone(), 0, 1)?
+    assert within_window(window, 0, 0) && !within_window(window, -30, 0)
+    assert !within_window(window, 86400, 86400) && !within_window(window, 86400, 90000)
+    assert within_window(window, -1, 86600)
+    let view = agenda_command(["agenda", "2026-03-17", "2026-03-18", "examples/press.ics"])?
+    assert view.contains("2026-03-16 to 2026-03-18") && view.contains("1 event\n")
+    assert (try date_window(utc_zone(), 1, 1)) is .Err
+}
+
+test "near a repeated local time UTC and both offsets distinguish a one-hour interval" {
+    let query = ["agenda", "2026-11-01", "2026-11-02", "examples/shift.ics", "--zone", "America/New_York"]
+    let text = agenda_command(query)?
+    assert text.contains("01:30:00-04:00") && text.contains("01:30:00-05:00")
+    let entry = agenda_view(read_agenda(range_request(query)?)?)?.events[0]
+    assert entry.seconds == 3600 && entry.start_utc != entry.end_utc
+    assert csv_row(["one, two", "ink \"A\"", "x\ny"]) == "\"one, two\",\"ink \"\"A\"\"\",\"x\ny\""
+}
+
+test "argument and file errors keep the command from producing partial agendas" {
+    let base = ["agenda", "2026-03-01", "2026-04-01", "examples/press.ics"]
+    for tail in [["--find", ""], ["--zone"], ["--find"], ["--csv", "--json"], ["--busy", "--busy"],
+                 ["--zone", "UTC", "--zone", "UTC"], ["examples/press.ics"], ["missing-example.ics"]] {
+        let args = base.clone()
+        for word in tail { args.push(word) }
+        assert (try agenda_command(args)) is .Err
+    }
+    let filtered = agenda_command(["agenda", "2026-03-01", "2026-04-01", "examples/press.ics", "--find", "ROLLER", "--busy"])?
+    assert filtered.contains("Open studio, spring session") && !filtered.contains("Proof review")
+}

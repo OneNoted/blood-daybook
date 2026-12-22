@@ -1,0 +1,59 @@
+namespace daybook
+
+struct RangeRequest {
+    first_day: i64
+    end_day: i64
+    zone: str = "UTC"
+    files: Vec<str> = []
+    busy: bool = false
+    search: str = ""
+    output: Output = .Text
+}
+
+fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
+    if args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END FILE [FILE ...] [--zone ZONE]" } }
+    let req = RangeRequest { first_day: date_number(args[1])?, end_day: date_number(args[2])? }
+    let chosen = false
+    let i: u64 = 3
+    while i < args.len() {
+        let word = args[i]
+        if word == "--json" && req.output == .Text { req.output = .Json }
+        else if word == "--csv" && req.output == .Text { req.output = .Csv }
+        else if word == "--busy" && !req.busy { req.busy = true }
+        else if word == "--find" && req.search == "" && i + 1 < args.len() {
+            i += 1
+            req.search = args[i].trim().to_lowercase()
+            if req.search == "" { fail Invalid { why: "expected a nonempty search term" } }
+        } else if word == "--zone" && !chosen && i + 1 < args.len() {
+            chosen = true
+            i += 1
+            req.zone = zone_name(args[i])?
+        } else if word.starts_with("-") {
+            fail Invalid { why: "unexpected, repeated or incomplete option '$word'" }
+        } else {
+            if req.files.len() >= MAX_CALENDARS { fail Invalid { why: "at most $MAX_CALENDARS calendar files" } }
+            for path in req.files { if path == word { fail Invalid { why: "duplicate calendar path '$word'" } } }
+            req.files.push(word)
+        }
+        i += 1
+    }
+    if req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
+    req
+}
+
+fn read_agenda(request: RangeRequest) -> Agenda needs { std.sys.Fs } fails { Invalid } {
+    let zones = ZoneBook {}
+    let zone = get_zone(mut zones, request.zone)?
+    let window = date_window(zone, request.first_day, request.end_day)?
+    let list = collect_agenda(mut zones, zone, window, request.files)?
+    filter_agenda(mut list, request.busy, request.search)
+    list
+}
+
+fn agenda_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let request = range_request(args)?
+    let view = agenda_view(read_agenda(request)?)?
+    if request.output == .Json { return std.json.encode(view) }
+    if request.output == .Csv { return agenda_csv(view) }
+    agenda_text(view)
+}

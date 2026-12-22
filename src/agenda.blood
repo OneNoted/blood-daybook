@@ -1,0 +1,104 @@
+namespace daybook
+
+const MAX_OCCURRENCES: u64 = 25000
+const MAX_CALENDARS: u64 = 32
+
+struct Window {
+    first_day: i64
+    end_day: i64
+    start: i64
+    end: i64
+}
+
+struct Occurrence {
+    source: u64
+    info: EventInfo
+    start: i64
+    end: i64
+    zone: str
+    local_day: i64
+    days: i64 = 0
+}
+
+struct Agenda {
+    zone: Zone
+    window: Window
+    sources: Vec<CalendarCheck> = []
+    items: Vec<Occurrence> = []
+}
+
+fn date_window(zone: Zone, first_day: i64, end_day: i64) -> Window fails { Invalid } {
+    if first_day >= end_day { fail Invalid { why: "choose an end date after the first date" } }
+    let start = day_boundary(zone, first_day)?
+    let end = day_boundary(zone, end_day)?
+    if start >= end { fail Invalid { why: "requested dates have no elapsed time in ${zone.name}" } }
+    Window { first_day, end_day, start, end }
+}
+
+fn blocking(item: Occurrence) -> bool {
+    item.start < item.end && !item.info.transparent && item.info.status != "CANCELLED"
+}
+
+fn within_window(window: Window, start: i64, end: i64) -> bool {
+    if start == end { return start >= window.start && start < window.end }
+    start < window.end && end > window.start
+}
+
+fn add_occurrence(mut items: Vec<Occurrence>, source: u64, event: Event, start: Moment, window: Window) fails { Invalid } {
+    if event.info.status == "CANCELLED" || start.instant >= window.end { return }
+    let end = event_end(start, event.length)?
+    if !within_window(window, start.instant, end) { return }
+    if items.len() >= MAX_OCCURRENCES {
+        fail Invalid { why: "more than $MAX_OCCURRENCES occurrences, shorten the date range" }
+    }
+    let days = if start.form == .WholeDay { event.length.days } else { 0i64 }
+    items.push(Occurrence {
+        source, info: event.info, start: start.instant, end, zone: start.zone.name,
+        local_day: day_at(start.wall), days,
+    })
+}
+
+fn append_calendar(mut items: Vec<Occurrence>, calendar: Calendar, source: u64, window: Window) fails { Invalid } {
+    for event in calendar.events {
+        add_occurrence(mut items, source, event, event.start, window)?
+    }
+}
+
+fn order_items(mut items: Vec<Occurrence>) {
+    items.sort_by(|a: Occurrence, b: Occurrence| -> std.Ordering {
+        if a.start < b.start { .Less } else if a.start > b.start { .Greater }
+        else if a.days > 0 && b.days == 0 { .Less } else if b.days > 0 && a.days == 0 { .Greater }
+        else if a.source < b.source { .Less } else if a.source > b.source { .Greater }
+        else { std.Ord.cmp(a.info.uid, b.info.uid) }
+    })
+}
+
+fn matches_event(item: Occurrence, search: str) -> bool {
+    if search == "" { return true }
+    let info = item.info
+    info.summary.to_lowercase().contains(search) || info.location.to_lowercase().contains(search) ||
+        info.description.to_lowercase().contains(search) || info.uid.to_lowercase().contains(search)
+}
+
+fn filter_agenda(mut agenda: Agenda, busy: bool, search: str) {
+    if !busy && search == "" { return }
+    let kept: Vec<Occurrence> = []
+    for item in agenda.items {
+        if busy && !blocking(item) { continue }
+        if matches_event(item, search) { kept.push(item) }
+    }
+    agenda.items = move kept
+}
+
+fn collect_agenda(mut zones: ZoneBook, base: Zone, window: Window, files: Vec<str>) -> Agenda needs { std.sys.Fs } fails { Invalid } {
+    let list = Agenda { zone: base, window }
+    for file in files {
+        let calendar = load_calendar(mut zones, base, file)?
+        try { append_calendar(mut list.items, calendar, list.sources.len(), window)? } catch {
+            Invalid { why } => fail Invalid { why: "$file: $why" },
+        }
+        list.sources.push(check_calendar(calendar, base))
+    }
+    order_items(mut list.items)
+    list
+}
