@@ -1,0 +1,87 @@
+<main class="wrap">
+  <div class="toolbar">
+    <div class="period">
+      <h1 id="month"></h1>
+      <div class="pair">
+        <button id="previous" aria-label="Previous month"><svg class="icon"><use href="#back"/></svg></button>
+        <button id="next" aria-label="Next month"><svg class="icon"><use href="#forward"/></svg></button>
+      </div>
+    </div>
+    <div class="filters">
+      <label class="field">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="find" type="search" placeholder="Find events" aria-label="Search events and places" autocomplete="off">
+      </label>
+      <label class="field">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16M7 12h10M10 19h4"/></svg>
+        <select id="scope" aria-label="Filter appointments">
+          <option value="all">All events</option>
+          <option value="conflict">Conflicts</option>
+          <option value="busy">Busy time</option>
+          <option value="open">Notices</option>
+          <option value="tentative">Tentative</option>
+        </select>
+        <svg class="icon down"><use href="#drop"/></svg>
+      </label>
+      <div class="pair views" aria-label="Calendar view">
+        <button id="grid" aria-pressed="true" title="Month view" aria-label="Month view">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+        </button>
+        <button id="list" aria-pressed="false" title="List view" aria-label="List view">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+  <div class="spread">
+    <section class="calendar" aria-label="Calendar dates">
+      <div class="sources" id="sources" role="group" aria-label="Visible calendars"></div>
+      <div id="month-grid">
+        <div class="week caption" aria-hidden="true">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div id="tiles"></div>
+      </div>
+      <div id="agenda-list" hidden></div>
+      <div class="result-line">
+        <span id="results" role="status"></span>
+        <button id="clear" hidden>Clear filters</button>
+        <button id="match" hidden>Next match <svg class="icon"><use href="#arrow"/></svg></button>
+      </div>
+    </section>
+    <aside aria-label="Selected date">
+      <div class="day-heading">
+        <div class="heading">
+          <p id="day-name" class="caption"></p>
+          <div class="pair">
+            <button id="back-day" aria-label="Previous day"><svg class="icon"><use href="#back"/></svg></button>
+            <button id="next-day" aria-label="Next day"><svg class="icon"><use href="#forward"/></svg></button>
+          </div>
+        </div>
+        <h2 id="date-label" aria-live="polite"></h2>
+        <p id="zone-label"></p>
+        <div id="timeline" aria-hidden="true"><div id="tracks"></div><div id="ticks"></div></div>
+        <div id="occupancy"></div>
+        <p id="filter-note" hidden>Totals include filtered events.</p>
+      </div>
+      <div id="visits"></div>
+    </aside>
+  </div>
+  <footer>
+    <span id="range"></span>
+    <span id="hint">Use the arrow keys to move between dates</span>
+  </footer>
+</main>
+<dialog id="instructions" aria-labelledby="guide-title">
+  <div class="heading"><h2 id="guide-title">Reading the calendar</h2><button id="dismiss" aria-label="Close guide"><svg class="icon"><use href="#close"/></svg></button></div>
+  <p>Choose a day for its schedule. Select a calendar name to hide or show it. Search checks titles and places. Next match visits matching dates across the entire file.</p>
+  <p>Bars show occupied time from the start to the end of the date. Each row holds appointments that fit together. An orange marker means that at least two appointments overlap. Busy time and overlaps always include all events saved in this file.</p>
+  <p>A clock change can shorten or lengthen the day. On these dates each time shows its UTC offset. The arrows beside a visit show that it continues across midnight. Choose a visit for its full times and location.</p>
+  <p>Use ← and → for days, ↑ and ↓ for weeks, Page Up and Page Down for months, / to search, and ? for this guide. Print captures the selected day and the current filters.</p>
+  <p>This snapshot works offline. Hiding an event in the browser leaves its details in the file.</p>
+</dialog>
+<noscript>Open this file with JavaScript enabled to browse the calendar.</noscript>
+<script id="data" type="application/json">@DATA@</script>
+<script>@UI@</script>
+</body>
+</html>

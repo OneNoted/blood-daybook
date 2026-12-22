@@ -9,6 +9,10 @@ struct RangeRequest {
     times_only: bool = false
     busy: bool = false
     search: str = ""
+    title: str = "Personal calendar"
+    html: str = ""
+    replace: bool = false
+    mask: bool = false
     output: Output = .Text
     stamp: Option<i64> = .None
     policy: BusyPolicy = BusyPolicy {}
@@ -46,7 +50,19 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
             if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
             seen.insert(word, i)
         }
-        if compare && word == "--times-only" { req.times_only = true }
+        if args[0] == "agenda" && word == "--html" && i + 1 < args.len() {
+            i += 1
+            req.html = html_path(args[i])?
+        } else if args[0] == "agenda" && word == "--mask" { req.mask = true }
+        else if args[0] == "agenda" && word == "--replace" { req.replace = true }
+        else if args[0] == "agenda" && word == "--title" && i + 1 < args.len() {
+            i += 1
+            let label = args[i].trim()
+            if label == "" || label.starts_with("--") || label.len() > 200 || single_line(label) != label || label.contains("\r") {
+                fail Invalid { why: "expected a single-line calendar title of 1 through 200 bytes" }
+            }
+            req.title = label
+        } else if compare && word == "--times-only" { req.times_only = true }
         else if share && word == "--keep-tentative" { req.share.keep_tentative = true }
         else if share && (word == "--uid" || word == "--round" || word == "--hide-gaps") && i + 1 < args.len() {
             i += 1
@@ -83,6 +99,14 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
         }
         i += 1
     }
+    if req.html != "" {
+        if req.output != .Text { fail Invalid { why: "choose one of --html, --json or --csv" } }
+        if req.end_day <= req.first_day || req.end_day - req.first_day > MAX_BOARD_DAYS {
+            fail Invalid { why: "choose 1 through $MAX_BOARD_DAYS dates for a visual agenda" }
+        }
+    } else if req.mask || req.replace || seen.get_view("--title") is .Some { .. } {
+        fail Invalid { why: "--mask, --replace and --title require --html FILE" }
+    }
     if compare && req.files.len() != 2 { fail Invalid { why: "changes requires two calendar snapshots in order" } }
     if args[0] != "free" && req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
     req
@@ -100,7 +124,12 @@ fn read_agenda(request: RangeRequest) -> Agenda needs { std.sys.Fs } fails { Inv
 
 fn agenda_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     let request = range_request(args)?
-    let view = agenda_view(read_agenda(request)?)?
+    let list = read_agenda(request)?
+    if request.html != "" {
+        let board = agenda_board(list, request.files, request.title, request.mask)?
+        return save_page(.Calendar, request.html, request.replace, std.json.encode(board))?
+    }
+    let view = agenda_view(list)?
     if request.output == .Json { return std.json.encode(view) }
     if request.output == .Csv { return agenda_csv(view) }
     agenda_text(view)

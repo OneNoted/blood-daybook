@@ -1,0 +1,65 @@
+* { box-sizing: border-box }
+:root {
+  --paper: #f8f7f3;
+  --white: #fffefa;
+  --ink: #172f42;
+  --blue: #18394e;
+  --muted: #596b74;
+  --rule: #d3d9d6;
+  --orange: #ff864c;
+  --accent: #bd4616;
+  --teal: #448571;
+  --mint: #beded4;
+  --pale: #dce5eb;
+  --salmon: #f0c5ae;
+  --serif: Georgia, "Liberation Serif", serif;
+  --mono: "Adwaita Mono", "Liberation Mono", monospace;
+  --sans: "Adwaita Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+[hidden] { display: none !important }
+body, h1, h2, h3, p { margin: 0 }
+body { font-size: 15px; line-height: 1.4 }
+button, select, textarea { font: inherit; color: inherit; background: none; border: 0; padding: 0; font-variant-numeric: tabular-nums }
+button, select, .interactive .track { cursor: pointer }
+button, .field, .pair, .actions, .mast, .nameplate, .toolbar, .filters, .period, .heading, .legend, .legend span, .line, .label, .ticket-heading, .ticket-actions, .time, #rank, #alternatives, .keys, footer {
+  display: flex;
+  align-items: center;
+}
+button { justify-content: center; gap: 7px; font-size: 14px; font-weight: 550; line-height: 1.3 }
+button:disabled, select:disabled { cursor: default }
+button:disabled { opacity: .38 }
+button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #d65326; outline-offset: 3px; z-index: 3 }
+button:not(:disabled):hover { color: var(--accent) }
+button:not(:disabled):active { transform: translateY(1px) }
+.icon { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; vertical-align: middle }
+.icons, .sr { position: absolute; overflow: hidden }
+.sr { width: 1px; height: 1px; clip-path: inset(50%) }
+.wrap { width: min(91%, 1240px); margin-inline: auto }
+header { border-bottom: 1px solid var(--rule) }
+.mast { justify-content: space-between; min-height: 75px; gap: 20px }
+.nameplate { font: bold 31px/1 var(--serif); letter-spacing: -1.6px; gap: 9px; min-width: 0 }
+.nameplate svg { flex: 0 0 auto }
+#team { margin-left: 13px; padding-left: 22px; border-left: 1px solid #bdc7c7; font: 520 16px/1.5 var(--sans); letter-spacing: -.3px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.actions { gap: 26px; flex-shrink: 0 }
+.actions button { min-height: 40px }
+.toolbar { padding: 32px 0 23px; justify-content: space-between; gap: 22px }
+.period { gap: 25px; padding-top: 9px }
+h1, h2 { font-family: var(--serif); line-height: 1.05; font-weight: 400 }
+h1 { font-size: clamp(42px, 4.1vw, 58px); letter-spacing: -.047em }
+h1 span { color: #64737a }
+.pair { border: 1px solid #c9d1cf; border-radius: 6px; flex-shrink: 0; background: var(--white) }
+.pair button { width: 36px; height: 36px }
+.pair button + button { border-left: 1px solid var(--rule) }
+.pair button:not(:disabled):hover, #hours:hover, .field:hover { background: #edf0ed }
+.filters { gap: 13px; align-self: flex-end; justify-content: flex-end }
+.picker { display: grid; gap: 5px }
+.caption { color: var(--muted); font-size: 11px; font-weight: 680; text-transform: uppercase; letter-spacing: .12em }
+.field { position: relative; border: 1px solid #c9d1cf; border-radius: 6px; background: var(--white) }
+.field .icon { position: absolute; left: 12px; pointer-events: none; color: #4a6370 }
+.field .down { left: auto; right: 9px; width: 15px }
+select { appearance: none; font-size: 14px; font-weight: 520; min-width: 125px; max-width: 174px; padding: 0 30px 0 38px; height: 39px; width: 100%; text-overflow: ellipsis }

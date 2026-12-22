@@ -46,7 +46,7 @@ test "the offline planner keeps content inside its JSON script" {
     let safe = html_data(source)
     assert !safe.contains("<") && !safe.contains(">") && !safe.contains("&")
     assert safe.contains("\\u003c/ScRiPt\\u003e") && safe.contains("\\u0026")
-    let html = planner_html(source)?
+    let html = offline_page(.Planner, source)?
     assert html.contains(safe)
     assert html.contains("connect-src 'none'") && html.contains("default-src 'none'")
     assert !html.contains("</ScRiPt>") && !html.contains("@DATA@")

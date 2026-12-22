@@ -35,11 +35,7 @@ fn planner_request(args: Vec<str>) -> PlannerRequest fails { Invalid } {
         else if word == "--replace" { req.replace = true }
         else if word == "--html" && i + 1 < args.len() {
             i += 1
-            let path = args[i]
-            if path.starts_with("--") || !path.to_lowercase().ends_with(".html") {
-                fail Invalid { why: "choose a planner output ending in .html" }
-            }
-            req.html = path
+            req.html = html_path(args[i])?
         }
         else if word == "--zone" && i + 1 < args.len() { i += 1; req.team.zone = .Some(zone_name(args[i])?) }
         else if word == "--durations" && i + 1 < args.len() { i += 1; req.durations = planner_durations(args[i])? }
@@ -60,5 +56,5 @@ fn planner_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid }
     let data = make_planner(plan, req.durations, req.step)?
     let json = std.json.encode(data)
     if req.json { return json }
-    save_planner(req.html, req.replace, json)?
+    save_page(.Planner, req.html, req.replace, json)?
 }

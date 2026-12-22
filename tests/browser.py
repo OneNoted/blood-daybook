@@ -48,6 +48,41 @@ def import_hold(work, record, first, end):
     assert (a, b - a) == (record["start"], record["duration"])
 
 
+def calendar_checks(browser, work):
+    checks = (ROOT / "tests/calendar_browser.js").read_text()
+    local = work / "private.ics"
+    title = 'Autumn </script><script>window.inserted=1</script><img src=x> 雪'
+    local.write_text(f"""BEGIN:VCALENDAR
+VERSION:2.0
+NAME:{title}
+BEGIN:VEVENT
+UID:secret-meeting
+SUMMARY:{title}
+DESCRIPTION:secret
+DTSTART:20260310T143000Z
+DURATION:PT35M
+END:VEVENT
+END:VCALENDAR
+""")
+    examples = [
+        (None, [320, 390, 580, 820, 960, 1024, 1150, 1366]),
+        (["2026-11-01", "2026-11-02", "examples/shift.ics", "--zone", "America/New_York"], [390, 1280]),
+        (["2011-12-29", "2012-01-02", local, "--zone", "Pacific/Apia", "--mask"], [390, 1280]),
+        (["2026-03-01", "2026-04-01", local, "--title", title], [320, 1280]),
+    ]
+    total = 0
+    for args, widths in examples:
+        source = ROOT / "build/reading-room.html"
+        if args:
+            source = work / "calendar.html"
+            invoke("agenda", *args, "--html", source, "--replace")
+        page = work / "exercise.html"
+        instrument(page, source, checks)
+        for width in widths:
+            total += run(browser, work, page, width)["checks"]
+    print(f"Offline agenda: {total} browser checks, {len(examples)} schedules")
+
+
 def main():
     browser = shutil.which("chromium") or shutil.which("chromium-browser") or shutil.which("google-chrome")
     if not browser:
@@ -82,6 +117,7 @@ hours MO 15:00-20:00
                     import_hold(work, record, first, end)
                     exports += 1
         print(f"Offline planner: {count} browser checks, {exports} tentative calendar round trips")
+        calendar_checks(browser, work)
 
 
 if __name__ == "__main__":

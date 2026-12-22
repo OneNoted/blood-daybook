@@ -33,12 +33,14 @@ run = [
     "python3 tests/diagnostics.py",
     "python3 tests/changes.py",
     "python3 tests/appointments.py",
+    "python3 tests/visual_agenda.py",
 ]
 
 [tasks.demo]
 run = [
     "mkdir -p build",
     "transfusion run -- planner 2026-03-02 2026-03-30 examples/workshop.team --html build/daybook.html --replace",
+    "transfusion run -- agenda 2026-03-01 2026-04-13 examples/spring-fair.ics examples/workshops.ics examples/reading-final.ics examples/reading-desk.ics --zone Europe/Stockholm --title 'Spring print fair' --html build/reading-room.html --replace",
 ]
 
 [tasks.test-demo]

@@ -14,6 +14,7 @@ fn usage() -> str {
     out.push("\ndaybook transitions ZONE YYYY [--calendar FILE] [--json]")
     out.push("\ndaybook check FILE [--zone ZONE] [--json]")
     out.push("\ndaybook agenda START END FILE... [--zone ZONE] [--busy] [--find TEXT] [--json|--csv]")
+    out.push("\n        [--html FILE [--title NAME] [--mask] [--replace]]")
     out.push("\ndaybook export START END FILE... --stamp UTC [--zone ZONE] [--busy] [--find TEXT]")
     out.push("\ndaybook changes START END OLD NEW [--against FILE]... [--times-only] [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook busy|conflicts START END FILE... [--zone ZONE] [--json|--csv]")
