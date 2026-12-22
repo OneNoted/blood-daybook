@@ -1,0 +1,48 @@
+namespace daybook
+
+fn rank_slots(mut slots: Vec<Candidate>) {
+    slots.sort_by(|a: Candidate, b: Candidate| -> std.Ordering {
+        if a.people > b.people { .Less } else if a.people < b.people { .Greater }
+        else if a.worst < b.worst { .Less } else if a.worst > b.worst { .Greater }
+        else if a.total < b.total { .Less } else if a.total > b.total { .Greater }
+        else { std.Ord.cmp(a.span.start, b.span.start) }
+    })
+}
+
+fn distinct_choices(slots: Vec<Candidate>, zone: Zone, rules: SearchRules) -> Vec<Candidate> fails { Invalid } {
+    let result: Vec<Candidate> = []
+    let days: Map<str, u64> = Map.new()
+    for slot in slots {
+        let day = ""
+        if rules.distinct_days {
+            day = "${day_at(wall_in(zone, slot.span.start)?)}"
+            if days.get_view(day) is .Some { .. } { continue }
+        }
+        let usable = true
+        if !rules.allow_overlap {
+            for other in result {
+                if elapsed(overlap(slot.span, other.span)) != 0 { usable = false; break }
+            }
+        }
+        if !usable { continue }
+        if rules.distinct_days { days.insert(day, result.len()) }
+        result.push(slot)
+        if result.len() >= rules.limit { break }
+    }
+    result
+}
+
+fn suggest_slots(plan: TeamPlan, rules: SearchRules, quorum: u64) -> SearchResult fails { Invalid } {
+    let windows = team_ranges(plan, quorum == plan.team.people)
+    let sections = clock_sections(plan.zone, window_interval(plan.window))?
+    let starts = slot_starts(windows, sections, rules.duration, rules.step, plan.times.len())?
+    let slots: Vec<Candidate> = []
+    for start in starts {
+        let span = Interval { start, end: start + rules.duration }
+        if evaluate_slot(plan, span, quorum) is .Some(candidate) { slots.push(candidate) }
+    }
+    rank_slots(mut slots)
+    SearchResult {
+        considered: starts.len(), eligible: slots.len(), choices: distinct_choices(slots, plan.zone, rules)?,
+    }
+}
