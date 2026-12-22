@@ -96,7 +96,7 @@ fn agenda_text(view: AgendaView) -> str {
     let noun = if view.events.len() == 1 { "event" } else { "events" }
     let out = "${view.zone}  [${view.first}, ${view.end_exclusive})  ${view.events.len()} $noun"
     for source in view.sources {
-        for name in source.system_zone_overrides { out.push("\nUsing system rules for embedded zone $name") }
+        for name in source.embedded_zones { out.push("\nUsing embedded zone $name") }
     }
     for entry in view.events {
         let summary = if entry.summary == "" { "(untitled)" } else { single_line(entry.summary) }

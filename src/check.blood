@@ -18,13 +18,13 @@ struct CalendarCheck {
     points: u64 = 0
     ignored_components: u64
     ignored_alarms: u64
-    system_zone_overrides: Vec<str>
+    embedded_zones: Vec<str>
 }
 
 fn check_calendar(calendar: Calendar, base: Zone) -> CalendarCheck {
     let result = CalendarCheck {
         name: calendar.name, zone: base.name, events: calendar.events.len(), ignored_components: calendar.ignored,
-        ignored_alarms: calendar.alarms, system_zone_overrides: calendar.system_zones,
+        ignored_alarms: calendar.alarms, embedded_zones: calendar.embedded_zones,
     }
     if calendar.report is .Some(report) { result.freebusy = .Some(report.info) }
     for item in calendar.events {
@@ -74,6 +74,6 @@ fn check_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     out.push("\n${result.detached} detached changes  ${result.cancelled_instances} cancelled instances")
     out.push("\n${result.tentative} tentative  ${result.cancelled} cancelled  ${result.transparent} transparent")
     out.push("\nIgnored ${result.ignored_alarms} alarms and ${result.ignored_components} other components")
-    for id in result.system_zone_overrides { out.push("\nUsing system rules for embedded zone $id") }
+    for id in result.embedded_zones { out.push("\nUsing embedded zone $id") }
     out
 }

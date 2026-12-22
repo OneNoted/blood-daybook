@@ -26,7 +26,7 @@ struct Calendar {
     report: Option<FreeBusy> = .None
     ignored: u64 = 0
     alarms: u64 = 0
-    system_zones: Vec<str> = []
+    embedded_zones: Vec<str> = []
 }
 
 fn single_line(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
@@ -119,15 +119,10 @@ fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Compon
     event
 }
 
-fn calendar_data(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) -> Calendar needs { std.sys.Fs } fails { Invalid } {
+fn read_calendar_parts(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) -> Calendar needs { std.sys.Fs } fails { Invalid } {
     let name = if doc.name.trim() == "" { label } else { doc.name }
     let result = Calendar { name, alarms: doc.alarms }
     read_reports(mut result, doc)?
-    for definition in doc.zones {
-        let id = required_property(definition, "TZID")?.value
-        get_zone(mut zones, id)?
-        result.system_zones.push(id)
-    }
     let found: Map<str, u64> = Map.new()
     let work = Expansion {}
     let detached: Vec<Component> = []
