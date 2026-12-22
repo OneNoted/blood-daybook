@@ -1,0 +1,39 @@
+namespace daybook
+
+test "same wall time projects to different zones on both sides of a fold" {
+    let args = ["convert", "2024-11-03T01:30", "America/New_York", "Europe/London", "--fold", "both", "--json"]
+    let opts = zone_options(args)?
+    let result = convert_clocks(args[1], opts, false)?
+    assert result.instants[0].clocks[1].local == "2024-11-03T05:30:00"
+    assert result.instants[1].clocks[1].local == "2024-11-03T06:30:00"
+    assert result.instants[1].unix_seconds - result.instants[0].unix_seconds == 3600 && opts.json
+    assert result.instants[0].clocks[0].daylight && !result.instants[1].clocks[0].daylight
+}
+
+test "forward and backward gap decisions are visible in output" {
+    let args = ["convert", "2024-03-10T02:15", "America/New_York", "--gap", "forward"]
+    assert conversion_command(args)?.contains("shifted 3600 s")
+    args[4] = "backward"
+    assert conversion_command(args)?.contains("2024-03-10T01:15:00-05:00")
+    let message = try { conversion_command(["convert", args[1], args[2]])?; "" } catch { Invalid { why } => why }
+    assert message.contains("nonexistent") && message.contains("03:00:00")
+}
+
+test "transition reports give the actual adjacent clock labels even in a historical offset" {
+    let report = transition_year(load_zone("Asia/Kathmandu")?, 1985)?
+    assert report.transitions.len() == 1
+    let edge = report.transitions[0]
+    assert edge.delta_seconds == 900 && edge.kind == "gap" && edge.utc == "1985-12-31T18:30:00Z"
+    assert edge.before.local == "1985-12-31T23:59:59" && edge.after.local == "1986-01-01T00:15:00"
+    assert transition_command(["transitions", "UTC", "2048"])?.contains("No clock changes")
+    assert conversion_command(["at", "-1", "UTC"])?.contains("1969-12-31T23:59:59Z")
+}
+
+test "malformed and duplicated zone choices fail before printing" {
+    for args in [["convert"], ["at", "0", "UTC", "--gap", "forward"], ["at", "0", "UTC", "UTC"],
+                 ["convert", "2026-03-05T00:00", "--json"], ["convert", "2026-03-05T00:00", "UTC", "--fold"],
+                 ["at", "253402300800", "UTC"], ["at", "253402300799", "Asia/Tokyo"], ["at", "0", "--wrong"]] {
+        assert (try conversion_command(args)) is .Err
+    }
+    assert (try transition_command(["transitions", "UTC", "2000", "--txt"])) is .Err
+}

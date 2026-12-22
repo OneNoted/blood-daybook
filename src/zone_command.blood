@@ -1,0 +1,159 @@
+namespace daybook
+
+struct ClockReading {
+    zone: str
+    local: str
+    offset: str
+    offset_seconds: i64
+    abbreviation: str
+    daylight: bool
+    weekday: str
+}
+
+struct InstantView {
+    unix_seconds: i64
+    utc: str
+    shifted_seconds: i64
+    clocks: Vec<ClockReading> = []
+}
+
+struct Conversion {
+    requested: str
+    instants: Vec<InstantView> = []
+}
+
+struct ZoneOptions {
+    zones: Vec<Zone> = []
+    json: bool = false
+    policy: Disambiguation
+}
+
+fn read_clock(zone: Zone, instant: i64) -> ClockReading fails { Invalid } {
+    let kind = clock_in(zone, instant)?
+    let seconds = instant + kind.offset
+    let local = try { wall_text(seconds)? } catch {
+        Invalid { why } => fail Invalid { why: "${zone.name}: $why" },
+    }
+    ClockReading {
+        zone: zone.name, local, offset: offset_text(kind.offset), offset_seconds: kind.offset,
+        abbreviation: kind.name, daylight: kind.dst, weekday: weekday_name(weekday(day_at(seconds))),
+    }
+}
+
+fn zone_options(args: Vec<str>) -> ZoneOptions needs { std.sys.Fs } fails { Invalid } {
+    let opts = ZoneOptions { policy: Disambiguation {} }
+    let names = ZoneBook {}
+    let i: u64 = 2
+    while i < args.len() {
+        let word = args[i]
+        if word == "--json" && !opts.json { opts.json = true }
+        else if word == "--fold" && args[0] == "convert" && opts.policy.fold == .Reject && i + 1 < args.len() {
+            i += 1
+            opts.policy.fold = match args[i] {
+                "earlier" => .Earlier,
+                "later" => .Later,
+                "both" => .Both,
+                _ => fail Invalid { why: "choose --fold earlier, later or both" },
+            }
+        } else if word == "--gap" && args[0] == "convert" && opts.policy.gap == .Reject && i + 1 < args.len() {
+            i += 1
+            opts.policy.gap = match args[i] {
+                "forward" => .Forward,
+                "backward" => .Backward,
+                _ => fail Invalid { why: "choose --gap forward or backward" },
+            }
+        } else if word.starts_with("-") {
+            fail Invalid { why: "unexpected, repeated or incomplete option '$word'" }
+        } else {
+            if names.by_name.get_view(word) is .Some { .. } { fail Invalid { why: "duplicate zone '$word'" } }
+            let zone = get_zone(mut names, word)?
+            opts.zones.push(move zone)
+        }
+        i += 1
+    }
+    if opts.zones.len() == 0 { fail Invalid { why: "supply at least one time zone" } }
+    opts
+}
+
+fn convert_clocks(raw: str, options: ZoneOptions, from_unix: bool) -> Conversion fails { Invalid } {
+    let seconds: Vec<i64> = []
+    let wall: i64 = 0
+    if from_unix {
+        seconds.push(signed_number(raw, FIRST_DAY * DAY_SECONDS, (LAST_DAY + 1) * DAY_SECONDS - 1, "Unix second")?)
+    } else {
+        wall = parse_wall(raw)?
+        seconds = resolve_time(options.zones[0], wall, options.policy)?
+    }
+    let result = Conversion { requested: raw }
+    for instant in seconds {
+        let shift = if from_unix { 0i64 } else { wall_in(options.zones[0], instant)? - wall }
+        let item = InstantView { unix_seconds: instant, utc: utc_text(instant)?, shifted_seconds: shift }
+        for zone in options.zones { item.clocks.push(read_clock(zone, instant)?) }
+        result.instants.push(move item)
+    }
+    result
+}
+
+fn conversion_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    if args.len() < 3 { fail Invalid { why: "expected convert LOCAL ZONE [ZONE ...] or at UNIX_SECONDS ZONE [ZONE ...]" } }
+    let opts = zone_options(args)?
+    let data = convert_clocks(args[1], opts, args[0] == "at")?
+    if opts.json { return std.json.encode(data) }
+    let out = ""
+    for item in data.instants {
+        if out != "" { out.push("\n\n") }
+        out.push("${item.utc}  Unix ${item.unix_seconds}")
+        if item.shifted_seconds != 0 { out.push("  shifted ${item.shifted_seconds} s from ${data.requested}") }
+        for reading in item.clocks {
+            out.push("\n  ${reading.local}${reading.offset}  ${reading.weekday}  ${reading.zone}  ${reading.abbreviation}")
+        }
+    }
+    out
+}
+
+struct TransitionView {
+    utc: str
+    unix_seconds: i64
+    delta_seconds: i64
+    kind: str
+    before: ClockReading
+    after: ClockReading
+}
+
+struct YearChanges {
+    zone: str
+    utc_year: i64
+    transitions: Vec<TransitionView> = []
+}
+
+fn transition_year(zone: Zone, year: i64) -> YearChanges fails { Invalid } {
+    let start = unix_day(make_date(year, 1, 1)?) * DAY_SECONDS
+    let end = (before_year(year + 1) - EPOCH_DAYS) * DAY_SECONDS
+    let report = YearChanges { zone: zone.name, utc_year: year }
+    for edge in clock_changes(zone, start, end)? {
+        let delta = edge.after.offset - edge.before.offset
+        let kind = if delta > 0 { "gap" } else if delta < 0 { "fold" } else { "label" }
+        report.transitions.push(TransitionView {
+            utc: utc_text(edge.instant)?, unix_seconds: edge.instant, delta_seconds: delta, kind,
+            before: read_clock(zone, edge.instant - 1)?, after: read_clock(zone, edge.instant)?,
+        })
+    }
+    report
+}
+
+fn transition_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    if args.len() < 3 || args.len() > 4 || (args.len() == 4 && args[3] != "--json") || args[2].len() != 4 {
+        fail Invalid { why: "expected transitions ZONE YYYY [--json]" }
+    }
+    let year = decimal(args[2], 0, 4)?
+    let report = transition_year(load_zone(args[1])?, year)?
+    if args.len() == 4 { return std.json.encode(report) }
+    let out = "${report.zone}  UTC year ${args[2]}"
+    if report.transitions.len() == 0 { out.push("\nNo clock changes") }
+    for event in report.transitions {
+        out.push("\n${event.utc}  ${event.kind}  ${event.delta_seconds} s")
+        out.push("\n  ${event.before.local}${event.before.offset} ${event.before.abbreviation}")
+        out.push("  ->  ${event.after.local}${event.after.offset} ${event.after.abbreviation}")
+    }
+    out
+}
