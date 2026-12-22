@@ -1,12 +1,14 @@
 namespace daybook
 
+fn candidate_order(a: Candidate, b: Candidate) -> std.Ordering {
+    if a.people != b.people { return std.Ord.cmp(b.people, a.people) }
+    if a.worst != b.worst { return std.Ord.cmp(a.worst, b.worst) }
+    if a.total != b.total { return std.Ord.cmp(a.total, b.total) }
+    std.Ord.cmp(a.span.start, b.span.start)
+}
+
 fn rank_slots(mut slots: Vec<Candidate>) {
-    slots.sort_by(|a: Candidate, b: Candidate| -> std.Ordering {
-        if a.people > b.people { .Less } else if a.people < b.people { .Greater }
-        else if a.worst < b.worst { .Less } else if a.worst > b.worst { .Greater }
-        else if a.total < b.total { .Less } else if a.total > b.total { .Greater }
-        else { std.Ord.cmp(a.span.start, b.span.start) }
-    })
+    slots.sort_by(|a: Candidate, b: Candidate| -> std.Ordering { candidate_order(a, b) })
 }
 
 fn distinct_choices(slots: Vec<Candidate>, zone: Zone, rules: SearchRules) -> Vec<Candidate> fails { Invalid } {
