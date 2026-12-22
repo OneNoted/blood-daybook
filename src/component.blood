@@ -1,0 +1,125 @@
+namespace daybook
+
+struct Component {
+    name: str
+    line: u64
+    fields: Vec<Property> = []
+    children: Vec<Component> = []
+}
+
+struct CalendarDoc {
+    name: str = ""
+    events: Vec<Component> = []
+    zones: Vec<Component> = []
+    other: Vec<Component> = []
+    alarms: u64 = 0
+}
+
+fn boundary_name(field: Property) -> str fails { Invalid } {
+    if field.attributes.len() != 0 { fail Invalid { why: "line ${field.line}: parameters are not allowed on ${field.key}" } }
+    try { property_name(field.value, 0, field.value.len())? } catch {
+        Invalid { .. } => fail Invalid { why: "line ${field.line}: expected a component name" },
+    }
+}
+
+fn read_component(lines: Vec<Property>, mut index: u64, depth: u64) -> Component fails { Invalid } {
+    let first = lines[index]
+    if first.key != "BEGIN" { fail Invalid { why: "line ${first.line}: expected BEGIN" } }
+    if depth >= 8 { fail Invalid { why: "line ${first.line}: calendar nesting exceeds eight levels" } }
+    let name = boundary_name(first)?
+    let result = Component { name, line: first.line }
+    index += 1
+    while index < lines.len() {
+        let field = lines[index]
+        if field.key == "END" {
+            let actual = boundary_name(field)?
+            if actual != name { fail Invalid { why: "line ${field.line}: expected END:$name, got END:$actual" } }
+            index += 1
+            return result
+        }
+        if field.key == "BEGIN" {
+            let child = read_component(lines, mut index, depth + 1)?
+            if child.name == "VCALENDAR" { fail Invalid { why: "line ${child.line}: nested VCALENDAR" } }
+            if depth > 0 && child.name == "VEVENT" { fail Invalid { why: "line ${child.line}: nested VEVENT" } }
+            result.children.push(move child)
+        } else {
+            result.fields.push(field)
+            index += 1
+        }
+    }
+    fail Invalid { why: "line ${first.line}: missing END:$name" }
+}
+
+fn property(component: Component, name: str) -> Option<Property> fails { Invalid } {
+    let found: Option<Property> = .None
+    for field in component.fields {
+        if field.key != name { continue }
+        if found is .Some(previous) {
+            fail Invalid { why: "line ${field.line}: duplicate $name (first on line ${previous.line})" }
+        }
+        found = .Some(field)
+    }
+    found
+}
+
+fn required_property(component: Component, name: str) -> Property fails { Invalid } {
+    let field = property(component, name)? ?? fail Invalid { why: "line ${component.line}: ${component.name} needs $name" }
+    if field.value == "" { fail Invalid { why: "line ${field.line}: empty $name" } }
+    field
+}
+
+fn property_text(component: Component, name: str) -> str fails { Invalid } {
+    if property(component, name)? is .Some(field) {
+        return try { decode_text(field.value)? } catch {
+            Invalid { why } => fail Invalid { why: "line ${field.line} ($name): $why" },
+        }
+    }
+    ""
+}
+
+fn parse_document(lines: Vec<Property>) -> CalendarDoc fails { Invalid } {
+    if lines.len() == 0 { fail Invalid { why: "empty calendar" } }
+    let index: u64 = 0
+    let root = read_component(lines, mut index, 0)?
+    if root.name != "VCALENDAR" { fail Invalid { why: "expected a VCALENDAR document" } }
+    if index < lines.len() { fail Invalid { why: "line ${lines[index].line}: content after END:VCALENDAR" } }
+    if required_property(root, "VERSION")?.value != "2.0" { fail Invalid { why: "expected iCalendar VERSION:2.0" } }
+    if property(root, "CALSCALE")? is .Some(scale) {
+        if scale.value.to_uppercase() != "GREGORIAN" { fail Invalid { why: "line ${scale.line}: only Gregorian calendars are supported" } }
+    }
+    if property(root, "METHOD")? is .Some(method) {
+        if method.value.to_uppercase() != "PUBLISH" {
+            fail Invalid { why: "line ${method.line}: import a calendar snapshot instead of a scheduling message" }
+        }
+    }
+    let result = CalendarDoc { name: property_text(root, "NAME")? }
+    if result.name == "" { result.name = property_text(root, "X-WR-CALNAME")? }
+    let identifiers: Map<str, u64> = Map.new()
+    for part in root.children {
+        if part.name == "VEVENT" {
+            for sub in part.children {
+                if sub.name != "VALARM" { fail Invalid { why: "line ${sub.line}: unexpected ${sub.name} inside VEVENT" } }
+                result.alarms += 1
+            }
+            if result.events.len() >= 10000 { fail Invalid { why: "calendar exceeds 10000 events" } }
+            result.events.push(part)
+        } else if part.name == "VTIMEZONE" {
+            let tzid = required_property(part, "TZID")?
+            if identifiers.get_view(tzid.value) is .Some { .. } {
+                fail Invalid { why: "line ${tzid.line}: duplicate VTIMEZONE '${tzid.value}'" }
+            }
+            identifiers.insert(tzid.value, part.line)
+            result.zones.push(part)
+        } else if part.name == "STANDARD" || part.name == "DAYLIGHT" || part.name == "VALARM" {
+            fail Invalid { why: "line ${part.line}: misplaced ${part.name}" }
+        } else { result.other.push(part) }
+    }
+    result
+}
+
+fn read_document(path: str) -> CalendarDoc needs { std.sys.Fs } fails { Invalid } {
+    let bytes = std.sys.Fs.read(path) ?? fail Invalid { why: "cannot read calendar '$path'" }
+    try { parse_document(calendar_lines(bytes.view_of())?)? } catch {
+        Invalid { why } => fail Invalid { why: "$path: $why" },
+    }
+}

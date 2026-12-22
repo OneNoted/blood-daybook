@@ -1,0 +1,36 @@
+namespace daybook
+
+fn sample_document(text: str) -> CalendarDoc fails { Invalid } {
+    parse_document(text_lines("BEGIN:VCALENDAR\nVERSION:2.0\n$text\nEND:VCALENDAR\n")?)?
+}
+
+test "calendar metadata and nested alarm text stay separate" {
+    let body = "X-WR-CALNAME:Ink\\, paper\nBEGIN:VEVENT\nUID:a\nSUMMARY:Reading\nBEGIN:VALARM\nDESCRIPTION:Later\nEND:VALARM\nEND:VEVENT"
+    let doc = sample_document(body)?
+    assert doc.name == "Ink, paper" && doc.events.len() == 1 && doc.alarms == 1
+    assert property_text(doc.events[0], "DESCRIPTION")? == ""
+    assert required_property(doc.events[0], "UID")?.value == "a"
+    assert (try required_property(doc.events[0], "DTSTART")) is .Err
+}
+
+test "calendar components retain observances and separate non-event data" {
+    let raw = "BEGIN:VTIMEZONE\nTZID:Europe/Paris\nBEGIN:STANDARD\nTZNAME:CET\nEND:STANDARD\nEND:VTIMEZONE"
+    let doc = sample_document("METHOD:PUBLISH\n$raw\nbegin:vtodo\nSUMMARY:A task\nend:vtodo")?
+    assert doc.zones.len() == 1 && doc.other.len() == 1 && doc.events.len() == 0
+    assert doc.zones[0].children[0].name == "STANDARD"
+    assert (try sample_document("$raw\n$raw")) is .Err
+}
+
+test "reject broken nesting, duplicated singleton fields and scheduling messages" {
+    for raw in ["", "VERSION:2.0", "BEGIN:VCALENDAR\nEND:VCALENDAR", "BEGIN:VCALENDAR\nVERSION:1.0\nEND:VCALENDAR",
+                "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\nBEGIN:VEVENT", "BEGIN:VTODO\nEND:VTODO"] {
+        assert (try parse_document(text_lines(raw)?)) is .Err
+    }
+    for body in ["VERSION:2.0", "NAME:A\nNAME:B", "CALSCALE:MARTIAN", "METHOD:REQUEST", "BEGIN:VALARM\nEND:VALARM",
+                 "BEGIN:VEVENT\nEND:VTODO", "BEGIN:VEVENT\nBEGIN:VEVENT\nEND:VEVENT\nEND:VEVENT",
+                 "BEGIN:VCALENDAR\nEND:VCALENDAR", "BEGIN;X=A:VEVENT\nEND:VEVENT", "BEGIN:VTIMEZONE\nEND:VTIMEZONE"] {
+        assert (try sample_document(body)) is .Err
+    }
+    let why = try { sample_document("BEGIN:VEVENT\nEND:VTODO")?; "" } catch { Invalid { why } => why }
+    assert why.contains("line 4") && why.contains("expected END:VEVENT")
+}
