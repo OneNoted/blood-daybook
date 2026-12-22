@@ -41,18 +41,30 @@ fn long_enough(spans: Vec<Interval>, minimum: i64) -> Vec<Interval> {
     result
 }
 
-fn free_view(list: Agenda, hours: OpeningHours, policy: BusyPolicy, minimum: i64) -> FreeView fails { Invalid } {
+struct OpeningPlan {
+    open: Vec<Interval>
+    load: Occupancy
+    free: Vec<Interval>
+    usable: Vec<Interval>
+}
+
+fn opening_plan(list: Agenda, hours: OpeningHours, policy: BusyPolicy, minimum: i64) -> OpeningPlan fails { Invalid } {
     let window = window_interval(list.window)
     let open = opening_ranges(hours, list.zone, window)?
-    let taken = occupancy(busy_blocks(list.items, window, policy)).ranges
-    let free = subtract_ranges(open, taken)
-    let usable = long_enough(free, minimum)
-    let open_seconds = total_seconds(open)
-    let free_seconds = total_seconds(free)
+    let load = occupancy(busy_blocks(list.items, window, policy))
+    let free = subtract_ranges(open, load.ranges)
+    OpeningPlan { open, load, free, usable: long_enough(free, minimum) }
+}
+
+fn free_view(list: Agenda, hours: OpeningHours, policy: BusyPolicy, minimum: i64) -> FreeView fails { Invalid } {
+    let window = window_interval(list.window)
+    let plan = opening_plan(list, hours, policy, minimum)?
+    let open_seconds = total_seconds(plan.open)
+    let free_seconds = total_seconds(plan.free)
     FreeView {
         zone: list.zone.name, window: time_range(list.zone, window)?, open_seconds,
         blocked_seconds: open_seconds - free_seconds, free_seconds, minimum_seconds: minimum,
-        usable_seconds: total_seconds(usable), ranges: describe_ranges(list.zone, usable)?,
+        usable_seconds: total_seconds(plan.usable), ranges: describe_ranges(list.zone, plan.usable)?,
     }
 }
 

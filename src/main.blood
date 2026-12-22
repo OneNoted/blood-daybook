@@ -19,9 +19,11 @@ fn usage() -> str {
     out.push("\ndaybook changes START END OLD NEW [--against FILE]... [--times-only] [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook busy|conflicts START END FILE... [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook free START END [FILE...] [--zone ZONE] [--hours SPANS] [--work FILE] [--min MINUTES] [--json|--csv]")
+    out.push("\ndaybook capacity START END [FILE...] [--by day|week|month] [--week-start MO] [--zone ZONE]")
+    out.push("\n  [--hours SPANS] [--work FILE] [--min MINUTES] [--json|--csv]")
     out.push("\ndaybook freebusy START END FILE... --uid PUBLIC_ID --stamp UTC [--zone ZONE]")
     out.push("\n  [--round MINUTES] [--hide-gaps MINUTES|--keep-tentative]")
-    out.push("\nOptions for changes, busy, conflicts, free and freebusy")
+    out.push("\nOptions for changes, busy, conflicts, free, capacity and freebusy")
     out.push("\n  [--before MINUTES] [--after MINUTES] [--ignore-tentative]")
     out.push("\ndaybook roster TEAM [--json]")
     out.push("\ndaybook together START END TEAM [--zone ZONE] [--everyone] [--min MINUTES] [--json|--csv]")
@@ -96,6 +98,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args[0] == "busy" { return busy_command(args)? }
     if args[0] == "conflicts" { return conflicts_command(args)? }
     if args[0] == "free" { return free_command(args)? }
+    if args[0] == "capacity" { return capacity_command(args)? }
     if args[0] == "freebusy" { return freebusy_command(args)? }
     if args[0] == "roster" { return roster_command(args)? }
     if args[0] == "together" { return together_command(args)? }

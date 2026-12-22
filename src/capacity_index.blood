@@ -1,0 +1,61 @@
+namespace daybook
+
+struct CapacityIndex {
+    open: RangeIndex
+    free: RangeIndex
+    usable: RangeIndex
+    bands: Vec<LoadBand>
+}
+
+fn capacity_index(plan: OpeningPlan) -> CapacityIndex {
+    CapacityIndex {
+        open: range_index(plan.open), free: range_index(plan.free),
+        usable: range_index(plan.usable), bands: plan.load.bands,
+    }
+}
+
+fn longest_gap(free: Vec<Interval>, span: Interval) -> i64 {
+    let i = next_range(free, span.start)
+    let longest: i64 = 0
+    while i < free.len() && free[i].start < span.end {
+        longest = later(longest, elapsed(overlap(free[i], span)))
+        i += 1
+    }
+    longest
+}
+
+fn period_load(mut row: CapacityRow, bands: Vec<LoadBand>, span: Interval) {
+    let i: u64 = 0
+    let high = bands.len()
+    while i < high {
+        let mid = i + (high - i) / 2
+        if bands[mid].span.end <= span.start { i = mid + 1 } else { high = mid }
+    }
+    while i < bands.len() && bands[i].span.start < span.end {
+        let band = bands[i]
+        let n = band.confirmed + band.tentative
+        let seconds = elapsed(overlap(band.span, span))
+        row.busy_seconds += seconds
+        row.peak_events = later(row.peak_events, n)
+        if n >= 2 { row.simultaneous_seconds += seconds }
+        if band.confirmed == 0 { row.tentative_only_seconds += seconds }
+        i += 1
+    }
+}
+
+fn capacity_row(index: CapacityIndex, period: CapacityPeriod, window: Window) -> CapacityRow fails { Invalid } {
+    let span = window_interval(window)
+    let row = CapacityRow {
+        period: period.label, first: iso_date(civil_day(window.first_day)?), end_exclusive: iso_date(civil_day(window.end_day)?),
+        partial: period.first != window.first_day || period.end != window.end_day, elapsed_seconds: elapsed(span),
+    }
+    if row.elapsed_seconds == 0 { return row }
+    period_load(mut row, index.bands, span)
+    row.open_seconds = covered_seconds(index.open, span)
+    row.free_seconds = covered_seconds(index.free, span)
+    row.usable_seconds = covered_seconds(index.usable, span)
+    row.longest_free_seconds = longest_gap(index.free.ranges, span)
+    row.blocked_seconds = row.open_seconds - row.free_seconds
+    row.outside_seconds = row.busy_seconds - row.blocked_seconds
+    row
+}

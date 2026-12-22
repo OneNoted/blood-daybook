@@ -17,18 +17,21 @@ struct RangeRequest {
     stamp: Option<i64> = .None
     policy: BusyPolicy = BusyPolicy {}
     free: FreeOptions = FreeOptions {}
+    grouping: Grouping = Grouping {}
     planning: bool = false
     share: ShareOptions = ShareOptions {}
 }
 
 fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
-    if args[0] == "free" && args.len() < 3 { fail Invalid { why: "expected free START END [FILE ...]" } }
-    if args[0] != "free" && args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END FILE [FILE ...] [--zone ZONE]" } }
+    let capacity = args[0] == "capacity"
+    let openings = args[0] == "free" || capacity
+    if openings && args.len() < 3 { fail Invalid { why: "expected ${args[0]} START END [FILE ...]" } }
+    if !openings && args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END FILE [FILE ...] [--zone ZONE]" } }
     let req = RangeRequest { first_day: date_number(args[1])?, end_day: date_number(args[2])? }
     let share = args[0] == "freebusy"
     let wire = share || args[0] == "export"
     let compare = args[0] == "changes"
-    let planning = compare || args[0] == "busy" || args[0] == "conflicts" || args[0] == "free" || share
+    let planning = compare || args[0] == "busy" || args[0] == "conflicts" || openings || share
     req.planning = planning
     let seen: Map<str, u64> = Map.new()
     let i: u64 = 3
@@ -67,7 +70,10 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
         else if share && (word == "--uid" || word == "--round" || word == "--hide-gaps") && i + 1 < args.len() {
             i += 1
             share_option(mut req.share, word, args[i])?
-        } else if args[0] == "free" && (word == "--min" || word == "--hours" || word == "--work") && i + 1 < args.len() {
+        } else if capacity && (word == "--by" || word == "--week-start") && i + 1 < args.len() {
+            i += 1
+            group_option(mut req.grouping, word, args[i])?
+        } else if openings && (word == "--min" || word == "--hours" || word == "--work") && i + 1 < args.len() {
             i += 1
             free_option(mut req.free, word, args[i])?
         } else if planning && word == "--ignore-tentative" { req.policy.ignore_tentative = true }
@@ -108,7 +114,10 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
         fail Invalid { why: "--mask, --replace and --title require --html FILE" }
     }
     if compare && req.files.len() != 2 { fail Invalid { why: "changes requires two calendar snapshots in order" } }
-    if args[0] != "free" && req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
+    if req.grouping.by != "week" && seen.get_view("--week-start") is .Some { .. } {
+        fail Invalid { why: "--week-start requires a weekly capacity report" }
+    }
+    if !openings && req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
     req
 }
 
