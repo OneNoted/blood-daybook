@@ -50,6 +50,8 @@ The team supports up to 32 entries including resources and 64 calendar reference
 
 For `suggest` choose `--duration MINUTES` from 1 to 1,440. Starts fall on a 15-minute grid by default. `--step MINUTES` accepts 1 through 1,440. The grid restarts at local midnight and includes both readings of repeated times. Meeting duration is elapsed, so a meeting may cross a clock change. A participant must be available continuously to attend.
 
+Use `--days MO,WE` to reserve only Monday and Wednesday, or `--hours 09:00-11:00,14:00-17:00` to limit the time within each day. These restrictions apply to appointments and recurring meetings. They use the organizer’s clock, including any `--zone` override. The entire meeting must fit the permitted hours. An overnight shift starts on the selected weekday and can extend into the next date. For example, `--days SA --hours 23:00-02:00` permits a Sunday start at 01:00, even when the search starts on Sunday.
+
 By default every required person and resource must be free. `--quorum PEOPLE` can raise attendance up to the number of people. `--everyone` requires that maximum. Choose one option.
 
 Eligible starts sort by these criteria in order.

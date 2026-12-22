@@ -10,6 +10,8 @@ struct SearchRules {
     limit: u64 = 5
     allow_overlap: bool = false
     distinct_days: bool = false
+    days: Vec<bool> = []
+    shifts: Option<Shifts> = .None
 }
 
 struct Candidate {

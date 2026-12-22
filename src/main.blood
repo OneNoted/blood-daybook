@@ -24,7 +24,7 @@ fn usage() -> str {
     out.push("\ndaybook roster TEAM [--json]")
     out.push("\ndaybook together START END TEAM [--zone ZONE] [--everyone] [--min MINUTES] [--json|--csv]")
     out.push("\ndaybook suggest START END TEAM --duration MINUTES [--step MINUTES] [--quorum PEOPLE|--everyone]")
-    out.push("\n  [--limit N] [--overlap] [--distinct-days] [--zone ZONE] [--json|--csv]")
+    out.push("\n  [--days MO,TU,...] [--hours SHIFTS] [--limit N] [--overlap] [--distinct-days] [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook weekly START END TEAM --duration MINUTES [--max-missed N] [suggest options]")
     out.push("\nMeeting output: --hold RANK --uid PUBLIC_ID --stamp UTC --title TEXT [--location TEXT]")
     out.push("\ndaybook planner START END TEAM (--json|--html FILE [--replace]) [--durations MINUTES,...] [--step MINUTES] [--zone ZONE]")

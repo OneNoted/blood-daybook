@@ -38,9 +38,7 @@ struct RankedSlots {
 }
 
 fn ranked_slots(plan: TeamPlan, rules: SearchRules, quorum: u64) -> RankedSlots fails { Invalid } {
-    let windows = team_ranges(plan, quorum == plan.team.people)
-    let sections = clock_sections(plan.zone, window_interval(plan.window))?
-    let starts = slot_starts(windows, sections, rules.duration, rules.step, plan.times.len())?
+    let starts = meeting_starts(plan, rules, quorum)?
     let slots: Vec<Candidate> = []
     for start in starts {
         let span = Interval { start, end: start + rules.duration }

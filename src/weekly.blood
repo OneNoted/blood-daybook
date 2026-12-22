@@ -49,9 +49,7 @@ fn add_visit(mut item: WeeklyTime, plan: TeamPlan, visit: Candidate) {
 fn weekly_times(plan: TeamPlan, rules: SearchRules, quorum: u64) -> Vec<WeeklyTime> fails { Invalid } {
     let groups: Vec<WeeklyTime> = []
     let positions: Map<str, u64> = Map.new()
-    let ranges = team_ranges(plan, quorum == plan.team.people)
-    let sections = clock_sections(plan.zone, window_interval(plan.window))?
-    let starts = slot_starts(ranges, sections, rules.duration, rules.step, plan.times.len())?
+    let starts = meeting_starts(plan, rules, quorum)?
     for start in starts {
         let wall = wall_in(plan.zone, start)?
         if day_at(wall) < plan.window.first_day || day_at(wall) >= plan.window.end_day { continue }
