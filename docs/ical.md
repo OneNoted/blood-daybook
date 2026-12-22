@@ -30,7 +30,7 @@ Choose a separate output file. Shell redirection truncates its destination befor
 
 ## Reader boundaries
 
-The interchange subset follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html). A file must have one `VCALENDAR`, `VERSION:2.0` and Gregorian dates. The reader accepts CRLF or LF, a starting UTF-8 BOM and missing `PRODID` or `DTSTAMP`. An explicit stamp must be UTC. Supply a unique nonblank UID and a DTSTART for each event. No leap seconds. Name a system zone for every `TZID`. Embedded `VTIMEZONE` definitions are reported and superseded by local rules. Only snapshots and `METHOD:PUBLISH` are accepted. Recurring event properties are rejected in 0.3.0.
+The interchange subset follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html). A file must have one `VCALENDAR`, `VERSION:2.0` and Gregorian dates. The reader accepts CRLF or LF, a starting UTF-8 BOM and missing `PRODID` or `DTSTAMP`. An explicit stamp must be UTC. Give each master event a unique nonblank UID and a DTSTART. No leap seconds. Name a system zone for every `TZID`. Embedded `VTIMEZONE` definitions are reported and superseded by local rules. Only snapshots and `METHOD:PUBLISH` are accepted. See [recurrence and exceptions](recurrence.md) for rule support, detached changes and flattened UIDs.
 
 This is a lossy normalized export. Alarms, tasks, journals, embedded rules, URLs, attachments, access classifications, attendees, organizers and unrecognized fields are omitted. Use a separate copy for interchange. Summaries, locations and descriptions may contain sensitive text. Exporting with `--busy` still includes those fields.
 

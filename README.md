@@ -50,14 +50,24 @@ mise run run -- span 2026-03-01 2026-04-01 --work examples/press.work
 
 The print shop closes for a delivery on Friday and opens for an event on Saturday. Its next working day after Thursday is March 7. The month has 21 working days.
 
+## Recurring visits
+
+```sh
+mise run run -- agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm
+```
+
+The clinic moves a visit into April and adds a two-hour Saturday session. JSON and CSV keep each original occurrence key.
+
 ## Guides
 
+- [Series, exceptions and moved appointments](docs/recurrence.md)
 - [Reading, searching and exporting iCalendar files](docs/ical.md)
 - [Local clocks, gaps, folds and transitions](docs/zones.md)
 - [Gregorian dates, ISO weeks and working calendars](docs/calendar.md)
 
 ## Releases
 
+- [Recurring appointments and exceptions in v0.4.0](docs/releases/v0.4.0.md)
 - [Calendar snapshots and combined agendas in v0.3.0](docs/releases/v0.3.0.md)
 - [Named time zones in v0.2.0](docs/releases/v0.2.0.md)
 - [Date and deadline calculations in v0.1.0](docs/releases/v0.1.0.md)

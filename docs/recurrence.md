@@ -1,0 +1,44 @@
+# Repeating appointments
+
+```sh
+mise run run -- check examples/bindery.ics
+mise run run -- agenda 2026-03-07 2026-03-11 examples/bindery.ics --zone America/New_York
+mise run run -- agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm --json
+```
+
+The overnight humidity check runs three times. March 8 has no 02:30 in New York, so the dates are March 7, 9 and 10. The bindery equipment check uses the last weekday in each month. The clinic moves one Wednesday in March to a Thursday in April.
+
+## Selecting dates
+
+A supported master has a single `DTSTART`, at most one `RRULE`, and any number of `RDATE` and `EXDATE` lists. `check` counts master events, distinct listed additions and exclusions, and detached changes. It validates the rule and start without generating an unbounded series.
+
+| Part | Interpretation |
+| --- | --- |
+| `FREQ` | `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY` |
+| `INTERVAL` | Positive stride over complete periods, default 1 |
+| `WKST` | First day of a week, default `MO` |
+| `BYMONTH` | Calendar months 1 to 12 |
+| `BYMONTHDAY` | Days 1 to 31 or −1 to −31 from the end. Unavailable for weekly rules |
+| `BYYEARDAY` | Ordinals 1 to 366 or −1 to −366. Yearly only |
+| `BYDAY` | Weekdays `MO` through `SU`. Signed ordinals such as `2TU` or `-1FR` for monthly and yearly rules |
+| `BYSETPOS` | One-based positions in each period’s selected starts, with negative values counted from the end. Requires another BY part |
+| `COUNT` | Number of generated starts including the anchor |
+| `UNTIL` | Inclusive last permitted start. Use date for date, floating time for floating time, UTC time for UTC and named clocks |
+
+Omit both limits for an open series. Do not combine them. An ordinal weekday on a yearly rule refers to the whole year unless `BYMONTH` specifies months. Then each selected month has its own ordinal weekdays. `BYSETPOS` applies across the entire frequency period. For example, `FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1` chooses one final weekday each month, without accounting for holidays.
+
+The first period is considered in full before dropping earlier dates. The anchor must be one of the selected starts. The [iCalendar recurrence specification](https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.5.3) leaves inconsistent anchors undefined, so Daybook rejects them. Invalid calendar dates and generated wall times in clock gaps are skipped before counting. A positive duration in days and an exact elapsed duration can differ across a clock transition. See [calendar file semantics](ical.md).
+
+## Editing one instance
+
+- `RDATE` contributes starts independently of the rule limit. A `VALUE=PERIOD` can supply an end or a positive duration for a timed start. It takes precedence over the master length. Conflicting explicit lengths are rejected.
+- Duplicate starts collapse. `EXDATE` removes generated or added starts without changing what counts toward `COUNT`.
+- Another `VEVENT` with the same UID and a `RECURRENCE-ID` replaces that original start. Its position in the file is immaterial. A cancellation may omit `DTSTART` when it also omits end and duration. The original key must name a real member before exclusions. An exclusion and a detached change for the same key suppress the original once and keep the replacement.
+- Missing summary, location, description, transparency, status, sequence or length inherit from the master. An explicit period can supply the inherited length. An empty text field clears it. A cancelled master suppresses its entire series.
+- All-day and floating values must stay within their respective domains. UTC and named clocks match by instant. An unzoned floating value cannot silently replace a zoned event.
+
+JSON and CSV carry the original UID plus `recurrence_id`. This key is a compact date, floating local timestamp or UTC timestamp. It is empty for a standalone event. A moved occurrence keeps its original key even if a different query now finds it. Export writes one standalone event per result and appends `/` and the key to each series UID. No future rule survives the snapshot.
+
+## Boundaries
+
+Subdaily frequencies, `BYWEEKNO`, subdaily BY parts, `EXRULE` and `RANGE=THISANDFUTURE` are unsupported. No interpolation of multiple revisions. Use a single snapshot per calendar. The reader limits work in both validation and expansion. Open rules seek to a period near the requested dates. Counted rules can require scanning from the start to account for gaps and skipped dates. Prefer `UNTIL` when querying long-lived series with complex filters. The agenda stops on excess work instead of returning a partial schedule.
