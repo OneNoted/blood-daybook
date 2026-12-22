@@ -1,7 +1,7 @@
 namespace daybook
 
 @derive(Copy, Eq)
-enum Frequency { Daily, Weekly, Monthly, Yearly }
+enum Frequency { Secondly, Minutely, Hourly, Daily, Weekly, Monthly, Yearly }
 
 struct OrdinalWeekday {
     day: i64
@@ -25,11 +25,14 @@ struct Rule {
 }
 
 fn rule_frequency(value: str) -> Frequency fails { Invalid } {
+    if value == "SECONDLY" { return .Secondly }
+    if value == "MINUTELY" { return .Minutely }
+    if value == "HOURLY" { return .Hourly }
     if value == "DAILY" { return .Daily }
     if value == "WEEKLY" { return .Weekly }
     if value == "MONTHLY" { return .Monthly }
     if value == "YEARLY" { return .Yearly }
-    fail Invalid { why: "unsupported frequency '$value', choose DAILY, WEEKLY, MONTHLY or YEARLY" }
+    fail Invalid { why: "unsupported frequency '$value'" }
 }
 
 fn rule_counter(value: str, key: str) -> i64 fails { Invalid } {
@@ -84,8 +87,9 @@ fn clock_fields(rule: Rule) -> bool {
 }
 
 fn validate_rule(rule: Rule, form: TimeForm) fails { Invalid } {
-    if form == .WholeDay && clock_fields(rule) {
-        fail Invalid { why: "clock fields require a timed DTSTART" }
+    let subday = clock_unit(rule.frequency) != 0
+    if form == .WholeDay && (subday || clock_fields(rule)) {
+        fail Invalid { why: "subdaily rules and clock fields require a timed DTSTART" }
     }
     if rule.count is .Some { .. } && rule.until is .Some { .. } {
         fail Invalid { why: "choose COUNT or UNTIL for the rule" }
@@ -93,10 +97,10 @@ fn validate_rule(rule: Rule, form: TimeForm) fails { Invalid } {
     if rule.frequency == .Weekly && rule.month_days.len() > 0 {
         fail Invalid { why: "BYMONTHDAY cannot be used with WEEKLY" }
     }
-    if rule.frequency != .Yearly && rule.year_days.len() > 0 {
-        fail Invalid { why: "BYYEARDAY requires YEARLY" }
+    if !subday && rule.frequency != .Yearly && rule.year_days.len() > 0 {
+        fail Invalid { why: "BYYEARDAY requires a yearly or subdaily rule" }
     }
-    if rule.frequency == .Daily || rule.frequency == .Weekly {
+    if subday || rule.frequency == .Daily || rule.frequency == .Weekly {
         for entry in rule.weekdays {
             if entry.position != 0 { fail Invalid { why: "weekday ordinals require MONTHLY or YEARLY" } }
         }

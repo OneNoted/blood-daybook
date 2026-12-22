@@ -66,9 +66,8 @@ fn append_calendar(mut items: Vec<Occurrence>, calendar: Calendar, source: u64, 
     for event in calendar.events {
         if event.info.status == "CANCELLED" { continue }
         if event.pattern is .Some(pattern) {
-            let first = day_at(window.start - event.length.seconds) - event.length.days - 3
-            let last = day_at(window.end - 1) + 2
-            let starts = try { series_starts(mut work, pattern, event.start, first, last)? } catch {
+            let span = start_window(event, window)
+            let starts = try { series_starts(mut work, pattern, event.start, span)? } catch {
                 Invalid { why } => fail Invalid { why: "line ${event.line}, UID '${event.info.uid}': $why" },
             }
             for start in starts { include_generated(mut items, source, event, start, window)? }

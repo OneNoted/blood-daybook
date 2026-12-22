@@ -54,54 +54,73 @@ fn event_pattern(mut work: Expansion, start: Moment, field: Property) -> Pattern
         if bound < comparison_time(start) { fail Invalid { why: "line ${field.line}: UNTIL precedes DTSTART" } }
     }
     let pattern = date_pattern(rule, day_at(start.wall))?
-    for candidate in period_starts(mut work, pattern, start, period_range(pattern, 0))? {
+    let initial = first_period(mut work, pattern, start)?
+    for candidate in initial {
         if candidate.wall == start.wall { return pattern }
     }
     fail Invalid { why: "line ${field.line}: DTSTART does not match the first recurrence period" }
 }
 
 fn regular_utc(rule: Rule, start: Moment) -> bool {
-    if start.form != .Universal || (rule.frequency != .Daily && rule.frequency != .Weekly) { return false }
-    rule.weekdays.len() + rule.month_days.len() + rule.months.len() == 0
+    if start.form != .Universal || rule.frequency == .Monthly || rule.frequency == .Yearly { return false }
+    if rule.weekdays.len() + rule.month_days.len() + rule.year_days.len() + rule.months.len() != 0 { return false }
+    let unit = clock_unit(rule.frequency)
+    if unit == 0 { return true }
+    rule.hours.len() == 0 && (unit > 60 || rule.minutes.len() == 0) && (unit > 1 || rule.seconds.len() == 0)
 }
 
-fn series_starts(mut work: Expansion, pattern: Pattern, start: Moment, first: i64, last: i64) -> Vec<Moment> fails { Invalid } {
+fn start_window(event: Event, window: Window) -> Interval {
+    let length = event.length
+    let lookback = length.seconds + length.days * DAY_SECONDS
+    if length.days > 0 {
+        let offsets = event.start.zone.offsets
+        lookback += offsets[offsets.len() - 1] - offsets[0]
+    }
+    Interval { start: window.start - later(0, lookback - 1), end: window.end }
+}
+
+fn local_bounds(rule: Rule, anchor: Moment, span: Interval) -> Interval {
+    let offsets = anchor.zone.offsets
+    let maximum = offsets[offsets.len() - 1]
+    let end = earlier(span.end + maximum, (LAST_DAY + 1) * DAY_SECONDS)
+    if rule.until is .Some(bound) {
+        let offset = if anchor.form == .Named { maximum } else { 0i64 }
+        end = earlier(end, bound + offset + 1)
+    }
+    Interval { start: span.start + offsets[0], end }
+}
+
+fn series_starts(mut work: Expansion, pattern: Pattern, start: Moment, span: Interval) -> Vec<Moment> fails { Invalid } {
     let starts: Vec<Moment> = []
     let rule = pattern.rule
-    let final = if last > LAST_DAY { LAST_DAY } else { last }
-    if rule.until is .Some(bound) {
-        let limit = day_at(bound) + 2
-        if limit < final { final = limit }
-    }
-    if first > final || pattern.start_day > final { return starts }
-    let index = period_at(pattern, first)?
+    let bounds = local_bounds(rule, start, span)
+    if bounds.start >= bounds.end || start.wall >= bounds.end { return starts }
+    let index = initial_period(pattern, start.wall, bounds.start)?
     let accepted: i64 = 0
     if rule.count is .Some { .. } {
         if !regular_utc(rule, start) { index = 0 }
         else if index > 0 {
-            let initial = period_starts(mut work, pattern, start, period_range(pattern, 0))?
-            accepted = prior_starts(initial, index, start.wall)
+            accepted = prior_starts(first_period(mut work, pattern, start)?, index, start.wall)
         }
     }
     let total = rule.count ?? 2147483647
     while accepted < total {
-        let period = period_range(pattern, index)
-        if period.first > final { break }
-        for candidate in period_starts(mut work, pattern, start, period)? {
-            if candidate.wall < start.wall { continue }
-            let day = day_at(candidate.wall)
-            if day > final { return starts }
-            if rule.until is .Some(bound) {
-                if comparison_time(candidate) > bound { continue }
+        if series_period(mut work, pattern, start, index, bounds.end)? is .Some(batch) {
+            for candidate in batch.starts {
+                if candidate.wall < start.wall { continue }
+                if candidate.wall >= bounds.end { return starts }
+                if rule.until is .Some(bound) {
+                    if comparison_time(candidate) > bound { continue }
+                }
+                accepted += 1
+                if candidate.instant >= span.start && candidate.instant < span.end {
+                    if starts.len() >= MAX_OCCURRENCES { fail Invalid { why: "too many dates in series, shorten the range" } }
+                    starts.push(candidate)
+                }
+                if accepted == total { return starts }
             }
-            accepted += 1
-            if day >= first {
-                if starts.len() >= MAX_OCCURRENCES + 8 { fail Invalid { why: "too many dates in series, shorten the range" } }
-                starts.push(candidate)
-            }
-            if accepted == total { return starts }
-        }
-        index += 1
+            index = batch.next
+        } else { break }
     }
     starts
 }

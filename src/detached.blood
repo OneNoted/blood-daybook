@@ -15,9 +15,8 @@ fn member_length(mut work: Expansion, event: Event, original: Moment, key: str) 
     }
     if occurrence_key(event.start)? == key { return event.length }
     if event.pattern is .Some(pattern) {
-        let local = wall_in(event.start.zone, original.instant)?
-        let day = day_at(local)
-        for start in series_starts(mut work, pattern, event.start, day, day)? {
+        let span = Interval { start: original.instant, end: original.instant + 1 }
+        for start in series_starts(mut work, pattern, event.start, span)? {
             if occurrence_key(start)? == key { return event.length }
         }
     }
