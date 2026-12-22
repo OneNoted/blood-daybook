@@ -23,6 +23,7 @@ struct Event {
 struct Calendar {
     name: str
     events: Vec<Event> = []
+    report: Option<FreeBusy> = .None
     ignored: u64 = 0
     alarms: u64 = 0
     system_zones: Vec<str> = []
@@ -30,11 +31,15 @@ struct Calendar {
 
 fn single_line(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
 
-fn event_details(mut zones: ZoneBook, base: Zone, part: Component) -> EventInfo needs { std.sys.Fs } fails { Invalid } {
-    let uid = decode_text(required_property(part, "UID")?.value)?
+fn valid_uid(uid: str) -> str fails { Invalid } {
     if uid.trim() == "" || single_line(uid) != uid || uid.len() > 1024 {
         fail Invalid { why: "UID must be a nonblank single line of at most 1024 bytes" }
     }
+    uid
+}
+
+fn event_details(mut zones: ZoneBook, base: Zone, part: Component) -> EventInfo needs { std.sys.Fs } fails { Invalid } {
+    let uid = valid_uid(decode_text(required_property(part, "UID")?.value)?)?
     let status = "CONFIRMED"
     if property(part, "STATUS")? is .Some(field) {
         status = field.value.to_uppercase()
@@ -116,7 +121,8 @@ fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Compon
 
 fn calendar_data(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) -> Calendar needs { std.sys.Fs } fails { Invalid } {
     let name = if doc.name.trim() == "" { label } else { doc.name }
-    let result = Calendar { name, ignored: doc.other.len(), alarms: doc.alarms }
+    let result = Calendar { name, alarms: doc.alarms }
+    read_reports(mut result, doc)?
     for definition in doc.zones {
         let id = required_property(definition, "TZID")?.value
         get_zone(mut zones, id)?

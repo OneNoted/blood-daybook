@@ -4,6 +4,7 @@ struct CalendarCheck {
     name: str
     zone: str
     events: u64
+    freebusy: Option<FreeBusyInfo> = .None
     recurring: u64 = 0
     additions: u64 = 0
     exclusions: u64 = 0
@@ -25,6 +26,7 @@ fn check_calendar(calendar: Calendar, base: Zone) -> CalendarCheck {
         name: calendar.name, zone: base.name, events: calendar.events.len(), ignored_components: calendar.ignored,
         ignored_alarms: calendar.alarms, system_zone_overrides: calendar.system_zones,
     }
+    if calendar.report is .Some(report) { result.freebusy = .Some(report.info) }
     for item in calendar.events {
         if is_series(item) { result.recurring += 1 }
         result.additions += item.exceptions.dates.len()
@@ -59,6 +61,13 @@ fn check_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     let base = get_zone(mut zones, name ?? "UTC")?
     let result = check_calendar(load_calendar(mut zones, base, args[1])?, base)
     if json { return std.json.encode(result) }
+    if result.freebusy is .Some(report) {
+        let text = "${single_line(result.name)}  ${report.periods} free/busy periods"
+        text.push("\nCoverage ${report.start_utc} to ${report.end_utc}  as of ${report.stamp_utc}")
+        text.push("\n${elapsed_text(report.busy_seconds)} busy  ${elapsed_text(report.tentative_seconds)} tentative")
+        text.push("  ${elapsed_text(report.unavailable_seconds)} unavailable")
+        return text
+    }
     let out = "${single_line(result.name)}  ${result.events} events  default clock ${result.zone}"
     out.push("\n${result.recurring} recurring  ${result.all_day} all-day  ${result.floating} floating  ${result.points} point events")
     out.push("\n${result.additions} explicit dates  ${result.exclusions} exclusions")

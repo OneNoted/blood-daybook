@@ -60,6 +60,7 @@ fn add_occurrence(mut items: Vec<Occurrence>, source: u64, info: EventInfo, star
 }
 
 fn append_calendar(mut items: Vec<Occurrence>, calendar: Calendar, source: u64, window: Window) fails { Invalid } {
+    if calendar.report is .Some { .. } { fail Invalid { why: "VFREEBUSY describes availability and contains no events" } }
     let work = Expansion {}
     for event in calendar.events {
         if event.info.status == "CANCELLED" { continue }
