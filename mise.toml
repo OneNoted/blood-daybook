@@ -26,4 +26,5 @@ run = [
     "python3 tests/availability.py",
     "python3 tests/freebusy.py",
     "python3 tests/teams.py",
+    "python3 tests/weekly.py",
 ]
