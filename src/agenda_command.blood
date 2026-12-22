@@ -5,6 +5,8 @@ struct RangeRequest {
     end_day: i64
     zone: str = "UTC"
     files: Vec<str> = []
+    against: Vec<str> = []
+    times_only: bool = false
     busy: bool = false
     search: str = ""
     output: Output = .Text
@@ -21,17 +23,31 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
     let req = RangeRequest { first_day: date_number(args[1])?, end_day: date_number(args[2])? }
     let share = args[0] == "freebusy"
     let wire = share || args[0] == "export"
-    let planning = args[0] == "busy" || args[0] == "conflicts" || args[0] == "free" || share
+    let compare = args[0] == "changes"
+    let planning = compare || args[0] == "busy" || args[0] == "conflicts" || args[0] == "free" || share
     req.planning = planning
     let seen: Map<str, u64> = Map.new()
     let i: u64 = 3
     while i < args.len() {
         let word = args[i]
+        if compare && word == "--against" {
+            if i + 1 >= args.len() || args[i + 1].starts_with("-") || args[i + 1] == "" {
+                fail Invalid { why: "expected a reference calendar after --against" }
+            }
+            if req.against.len() >= MAX_CALENDARS { fail Invalid { why: "at most $MAX_CALENDARS reference calendars" } }
+            for path in req.against {
+                if path == args[i + 1] { fail Invalid { why: "duplicate reference calendar '$path'" } }
+            }
+            req.against.push(args[i + 1])
+            i += 2
+            continue
+        }
         if word.starts_with("--") {
             if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
             seen.insert(word, i)
         }
-        if share && word == "--keep-tentative" { req.share.keep_tentative = true }
+        if compare && word == "--times-only" { req.times_only = true }
+        else if share && word == "--keep-tentative" { req.share.keep_tentative = true }
         else if share && (word == "--uid" || word == "--round" || word == "--hide-gaps") && i + 1 < args.len() {
             i += 1
             share_option(mut req.share, word, args[i])?
@@ -60,11 +76,14 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
             fail Invalid { why: "unexpected, repeated or incomplete option '$word'" }
         } else {
             if req.files.len() >= MAX_CALENDARS { fail Invalid { why: "at most $MAX_CALENDARS calendar files" } }
-            for path in req.files { if path == word { fail Invalid { why: "duplicate calendar path '$word'" } } }
+            if !compare {
+                for path in req.files { if path == word { fail Invalid { why: "duplicate calendar path '$word'" } } }
+            }
             req.files.push(word)
         }
         i += 1
     }
+    if compare && req.files.len() != 2 { fail Invalid { why: "changes requires two calendar snapshots in order" } }
     if args[0] != "free" && req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
     req
 }

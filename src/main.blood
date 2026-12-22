@@ -15,11 +15,12 @@ fn usage() -> str {
     out.push("\ndaybook check FILE [--zone ZONE] [--json]")
     out.push("\ndaybook agenda START END FILE... [--zone ZONE] [--busy] [--find TEXT] [--json|--csv]")
     out.push("\ndaybook export START END FILE... --stamp UTC [--zone ZONE] [--busy] [--find TEXT]")
+    out.push("\ndaybook changes START END OLD NEW [--against FILE]... [--times-only] [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook busy|conflicts START END FILE... [--zone ZONE] [--json|--csv]")
     out.push("\ndaybook free START END [FILE...] [--zone ZONE] [--hours SPANS] [--work FILE] [--min MINUTES] [--json|--csv]")
     out.push("\ndaybook freebusy START END FILE... --uid PUBLIC_ID --stamp UTC [--zone ZONE]")
     out.push("\n  [--round MINUTES] [--hide-gaps MINUTES|--keep-tentative]")
-    out.push("\nOptions for busy, conflicts, free and freebusy")
+    out.push("\nOptions for changes, busy, conflicts, free and freebusy")
     out.push("\n  [--before MINUTES] [--after MINUTES] [--ignore-tentative]")
     out.push("\ndaybook roster TEAM [--json]")
     out.push("\ndaybook together START END TEAM [--zone ZONE] [--everyone] [--min MINUTES] [--json|--csv]")
@@ -88,6 +89,7 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     if args[0] == "check" { return check_command(args)? }
     if args[0] == "agenda" { return agenda_command(args)? }
     if args[0] == "export" { return export_command(args)? }
+    if args[0] == "changes" { return changes_command(args)? }
     if args[0] == "busy" { return busy_command(args)? }
     if args[0] == "conflicts" { return conflicts_command(args)? }
     if args[0] == "free" { return free_command(args)? }
