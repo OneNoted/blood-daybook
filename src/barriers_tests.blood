@@ -1,0 +1,71 @@
+namespace daybook
+
+test "coverage indexes match an explicit second grid across gaps and half-open endpoints" {
+    let spans = [Interval { start: -10, end: -4 }, Interval { start: -2, end: 3 }, Interval { start: 5, end: 12 }]
+    let index = range_index(spans)
+    for a in 0..26 {
+        let start = a.to_i64() - 13
+        for b in a..28 {
+            let end = b.to_i64() - 13
+            let expected: i64 = 0
+            let tick = start
+            while tick < end {
+                for part in spans { if tick >= part.start && tick < part.end { expected += 1 } }
+                tick += 1
+            }
+            assert covered_seconds(index, Interval { start, end }) == expected
+        }
+    }
+    assert covered_seconds(range_index([]), spans[0]) == 0
+}
+
+test "one member can be off shift and reserved without counting the same seconds twice" {
+    let plan = weekly_example("team UTC Desk\nmember a required UTC A\nhours MO 08:30-12:00", "2026-03-02", 1)?
+    let start = plan.window.start + 8 * 3600
+    plan.times[0].free = [Interval { start: start + 2700, end: start + 3600 }]
+    let counts = member_starts(plan.team)
+    let result = assess_start(plan.team, team_coverage(plan), Interval { start, end: start + 3600 }, 1, mut counts)
+    assert result.required_blocked == 1 && result.missing == 2700 && result.off_shift == 1800
+    assert result.barriers[0].reserved == 900 && result.largest == 2700
+    assert counts[0].sole_barrier == 1 && counts[0].off_shift == 1 && counts[0].reserved == 1
+}
+
+test "a blocked required person is restored before computing the remaining guest quorum" {
+    let team = "team UTC Studio\nmember a required UTC A\nhours MO 12:00-14:00\nmember b required UTC B\nhours MO 09:00-12:00\nmember r resource UTC Room\nhours MO 09:15-11:00\nmember opt optional UTC Guest\nhours MO 09:00-09:45"
+    let plan = weekly_example(team, "2026-03-02", 1)?
+    let start = plan.window.start + 9 * 3600
+    let counts = member_starts(plan.team)
+    let span = Interval { start, end: start + 3600 }
+    let result = assess_start(plan.team, team_coverage(plan), span, 2, mut counts)
+    assert result.barriers.len() == 2 && result.required_blocked == 1 && result.resources_blocked == 1
+    assert result.optional_needed == 0 && result.visit.people == 1 && result.missing == 4500
+    let all = assess_start(plan.team, team_coverage(plan), span, 3, mut counts)
+    assert all.barriers.len() == 3 && all.optional_needed == 1 && all.missing == 5400
+    for counter in counts { assert counter.sole_barrier == 0 }
+}
+
+test "guest selection minimizes missing seconds but sole remedies count every suitable guest" {
+    let team = "team UTC Desk\nmember a required UTC A\nhours MO 09:00-11:00\nmember b optional UTC B\nhours MO 09:30-12:00\nmember c optional UTC C\nhours MO 09:15-12:00"
+    let plan = weekly_example(team, "2026-03-02", 1)?
+    let start = plan.window.start + 9 * 3600
+    let counts = member_starts(plan.team)
+    let result = assess_start(plan.team, team_coverage(plan), Interval { start, end: start + 3600 }, 2, mut counts)
+    assert result.optional_needed == 1 && result.barriers[0].index == 2 && result.missing == 900
+    assert counts[0].available == 1 && counts[1].sole_barrier == 1 && counts[2].sole_barrier == 1
+}
+
+test "a feasible diagnostic agrees with the meeting evaluator for each quorum" {
+    let plan = read_plan(TeamRequest { path: "examples/workshop.team", first: date_number("2026-03-02")?, end: date_number("2026-03-04")? })?
+    let coverage = team_coverage(plan)
+    let counts = member_starts(plan.team)
+    for start in meeting_starts(plan, SearchRules { duration: 2700 }, 2)? {
+        let span = Interval { start, end: start + 2700 }
+        for quorum in 2..5 {
+            let result = assess_start(plan.team, coverage, span, quorum, mut counts)
+            if evaluate_slot(plan, span, quorum) is .Some(item) {
+                assert result.missing == 0 && result.barriers.len() == 0
+                assert std.json.encode(result.visit) == std.json.encode(item)
+            } else { assert result.missing > 0 && result.optional_needed > 0 }
+        }
+    }
+}
