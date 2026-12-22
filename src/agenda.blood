@@ -19,6 +19,7 @@ struct Occurrence {
     local_day: i64
     days: i64 = 0
     recurrence_id: str = ""
+    report_parts: Option<Vec<Interval>> = .None
 }
 
 struct Agenda {
@@ -108,11 +109,11 @@ fn filter_agenda(mut agenda: Agenda, busy: bool, search: str) {
     agenda.items = move kept
 }
 
-fn collect_agenda(mut zones: ZoneBook, base: Zone, window: Window, files: Vec<str>) -> Agenda needs { std.sys.Fs } fails { Invalid } {
+fn collect_agenda(mut zones: ZoneBook, base: Zone, window: Window, files: Vec<str>, policy: Option<BusyPolicy>) -> Agenda needs { std.sys.Fs } fails { Invalid } {
     let list = Agenda { zone: base, window }
     for file in files {
         let calendar = load_calendar(mut zones, base, file)?
-        try { append_calendar(mut list.items, calendar, list.sources.len(), window)? } catch {
+        try { append_source(mut list, calendar, policy)? } catch {
             Invalid { why } => fail Invalid { why: "$file: $why" },
         }
         list.sources.push(check_calendar(calendar, base))

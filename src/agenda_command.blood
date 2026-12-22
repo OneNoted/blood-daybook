@@ -11,6 +11,7 @@ struct RangeRequest {
     stamp: Option<i64> = .None
     policy: BusyPolicy = BusyPolicy {}
     free: FreeOptions = FreeOptions {}
+    planning: bool = false
 }
 
 fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
@@ -18,6 +19,7 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
     if args[0] != "free" && args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END FILE [FILE ...] [--zone ZONE]" } }
     let req = RangeRequest { first_day: date_number(args[1])?, end_day: date_number(args[2])? }
     let planning = args[0] == "busy" || args[0] == "conflicts" || args[0] == "free"
+    req.planning = planning
     let seen: Map<str, u64> = Map.new()
     let i: u64 = 3
     while i < args.len() {
@@ -64,8 +66,8 @@ fn read_agenda(request: RangeRequest) -> Agenda needs { std.sys.Fs } fails { Inv
     let zones = ZoneBook {}
     let zone = get_zone(mut zones, request.zone)?
     let window = date_window(zone, request.first_day, request.end_day)?
-    let list = collect_agenda(mut zones, zone, busy_window(window, request.policy), request.files)?
-    list.window = window
+    let policy: Option<BusyPolicy> = if request.planning { .Some(request.policy) } else { .None }
+    let list = collect_agenda(mut zones, zone, window, request.files, policy)?
     filter_agenda(mut list, request.busy, request.search)
     list
 }

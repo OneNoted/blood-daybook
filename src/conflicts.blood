@@ -7,6 +7,7 @@ struct BookingRef {
     recurrence_id: str
     summary: str
     tentative: bool
+    snapshot: bool
 }
 
 struct Conflict {
@@ -29,6 +30,7 @@ fn booking_index(mut view: ConflictView, mut refs: Vec<u64>, list: Agenda, index
     view.events.push(BookingRef {
         source: item.source, calendar: list.sources[item.source].name, uid: item.info.uid,
         recurrence_id: item.recurrence_id, summary: item.info.summary, tentative: item.info.status == "TENTATIVE",
+        snapshot: item.report_parts is .Some { .. },
     })
     refs[index] = view.events.len()
     refs[index] - 1
@@ -42,11 +44,10 @@ fn conflict_view(list: Agenda, policy: BusyPolicy) -> ConflictView fails { Inval
     for pair in pairs {
         let a = list.items[pair.first]
         let b = list.items[pair.second]
-        let raw = Interval { start: later(a.start, b.start), end: earlier(a.end, b.end) }
         let first = booking_index(mut view, mut refs, list, pair.first)
         let second = booking_index(mut view, mut refs, list, pair.second)
         view.conflicts.push(Conflict {
-            first, second, overlap: time_range(list.zone, pair.span)?, actual_seconds: elapsed(overlap(raw, window)),
+            first, second, overlap: time_range(list.zone, pair.span)?, actual_seconds: actual_overlap(a, b, pair.span),
         })
     }
     view

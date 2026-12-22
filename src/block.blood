@@ -56,6 +56,7 @@ fn busy_blocks(items: Vec<Occurrence>, window: Interval, policy: BusyPolicy) -> 
         let tentative = item.info.status == "TENTATIVE"
         if tentative && policy.ignore_tentative { continue }
         let padded = Interval { start: item.start - policy.before, end: item.end + policy.after }
+        if item.report_parts is .Some { .. } { padded = Interval { start: item.start, end: item.end } }
         let span = overlap(window, padded)
         if span.start < span.end { blocks.push(Block { span, item: index, tentative }) }
     }

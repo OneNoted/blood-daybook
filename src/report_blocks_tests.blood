@@ -1,0 +1,48 @@
+namespace daybook
+
+test "planning reads published reservations without counting a source twice when buffers overlap" {
+    let args = ["busy", "2026-03-07", "2026-03-08", "examples/bench.ics", "--before", "15", "--after", "30"]
+    let req = range_request(args)?
+    let list = read_agenda(req)?
+    let view = busy_view(list, req.policy)?
+    assert view.busy_seconds == 16200 && view.tentative_only_seconds == 2700
+    assert view.peak_events == 1 && view.simultaneous_seconds == 0 && view.ranges.len() == 2
+    assert view.ranges[0].start_utc == "2026-03-07T07:15:00Z" && view.ranges[1].end_utc == "2026-03-07T16:30:00Z"
+    assert conflict_view(list, req.policy)?.conflicts.len() == 0
+    args.push("--ignore-tentative")
+    assert busy_command(args)?.contains("3h45m busy")
+}
+
+test "published coverage is mandatory for every instant needed by the query" {
+    assert (try busy_command(["busy", "2026-02-28", "2026-03-02", "examples/bench.ics"])) is .Err
+    assert (try busy_command(["busy", "2026-03-01", "2026-03-02", "examples/bench.ics", "--after", "1"])) is .Err
+    assert (try free_command(["free", "2026-04-01", "2026-04-02", "examples/bench.ics", "--before", "1"])) is .Err
+    assert (try export_command(["export", "2026-03-07", "2026-03-08", "examples/bench.ics", "--stamp", "2026-03-01T10:00Z"])) is .Err
+    let clear = busy_command(["busy", "2026-03-01", "2026-03-02", "examples/bench.ics"])?
+    assert clear.contains("0s busy")
+}
+
+test "bookings and reports can be combined in one query with explicit source indices" {
+    let args = ["conflicts", "2026-03-06", "2026-03-07", "examples/press.ics", "examples/bench.ics"]
+    let req = range_request(args)?
+    let view = conflict_view(read_agenda(req)?, req.policy)?
+    assert view.conflicts.len() == 1 && view.conflicts[0].actual_seconds == 14400
+    assert view.events[1].snapshot && view.events[1].source == 1 && view.events[1].summary == "Unavailable"
+    let text = free_command(["free", "2026-03-07", "2026-03-08", "examples/bench.ics", "examples/press.ics",
+                             "--work", "examples/press.work", "--hours", "08:00-17:00"])?
+    assert text.contains("7h15m blocked") && text.contains("1h45m free")
+}
+
+test "a merged block from a report retains separate original reservations for true overlap duration" {
+    let calendar = sample_report("FREEBUSY:20260307T100000Z/PT30M,20260307T104500Z/PT15M")?
+    let first = date_number("2026-03-07")?
+    let list = Agenda { zone: utc_zone(), window: date_window(utc_zone(), first, first + 1)? }
+    list.window.start += 3600
+    list.window.end -= 3600
+    let policy = BusyPolicy { before: 600, after: 600 }
+    append_source(mut list, calendar, .Some(policy))?
+    assert list.items.len() == 1
+    let item = list.items[0]
+    assert item.end - item.start == 4800
+    assert actual_overlap(item, item, window_interval(list.window)) == 2700
+}
