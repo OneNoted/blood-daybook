@@ -1,0 +1,36 @@
+team Europe/Stockholm Portfolio reviews
+
+member tutor required Europe/Stockholm Print tutor
+hours MO,TU 14:00-17:00
+prefer MO,TU 14:00-16:00
+
+member table resource Europe/Stockholm Viewing table
+hours MO,TU 14:00-17:00
+date 2026-03-03 14:00-15:30
+
+member type optional Asia/Kolkata Type specimen
+hours MO,TU 18:30-21:30
+prefer MO,TU 18:30-19:00
+
+member box optional Europe/London Slipcase
+hours MO 13:00-13:25
+
+member plates optional America/New_York Drypoint plates
+hours MO 08:30-09:25
+
+member paper optional Europe/Stockholm Marble paper
+hours MO 15:00-15:25
+
+member ink optional UTC Ink swatches
+hours MO 14:30-16:00
+prefer MO 15:00-15:30
+
+member binding optional Europe/London Thread samples
+hours MO 15:00-16:00
+prefer MO 15:30-16:00
+
+member etch optional Europe/Stockholm Etching proofs
+hours MO,TU 14:00-14:25
+
+member poster optional Europe/London Woodcut poster
+hours TU 13:00-14:30
