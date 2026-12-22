@@ -10,6 +10,8 @@ mise run run -- suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 
 
 `roster` validates the team and its referenced files. It lists clocks, date overrides and the coverage of any reservation snapshots. `together` computes maximal shared windows. `suggest` ranks individual starts of a fixed elapsed length. They work locally and do not send invitations. See [weekly meetings and tentative holds](weekly.md) to compare a run of dates or save a selected time.
 
+Build an [offline planner](planner.md) to compare starts on a chart, adjust attendance or download a tentative hold in the browser.
+
 ## Team format
 
 The first directive is `team ZONE NAME`. Every `member ID ROLE ZONE LABEL` starts a new entry. Names and labels take the rest of the line. Identifiers start with a lowercase ASCII letter and allow up to 48 lowercase letters, digits, hyphens or underscores. The roles are `required`, `optional` and `resource`. A resource must be available but does not count as a person. At least one person is required.

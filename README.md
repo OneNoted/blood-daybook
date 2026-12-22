@@ -13,6 +13,14 @@ mise run test
 mise run run -- --help
 ```
 
+## Open a meeting planner
+
+```sh
+mise run demo
+```
+
+Open `build/daybook.html` in a browser. Explore four weeks of shifts at a fictional print shop, switch local clocks, change meeting length and download a tentative hold. The [offline planner guide](docs/planner.md) covers building a snapshot from your own team file.
+
 ## Arrange a handover
 
 ```sh
@@ -93,6 +101,7 @@ Four Monday meetings fit. The report shows the one closure and the UTC shift aft
 
 ## Guides
 
+- [Offline meeting planner](docs/planner.md)
 - [Clocks supplied by calendar files](docs/embedded.md)
 - [Weekly meetings and tentative holds](docs/weekly.md)
 - [Team schedules and ranked meetings](docs/teams.md)
@@ -105,6 +114,7 @@ Four Monday meetings fit. The report shows the one closure and the UTC shift aft
 
 ## Releases
 
+- [Offline meeting planner in v0.10.0](docs/releases/v0.10.0.md)
 - [Embedded calendar clocks in v0.9.0](docs/releases/v0.9.0.md)
 - [Weekly scheduling and calendar holds in v0.8.0](docs/releases/v0.8.0.md)
 - [Local team scheduling in v0.7.0](docs/releases/v0.7.0.md)
