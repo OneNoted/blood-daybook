@@ -1,0 +1,121 @@
+namespace daybook
+
+@derive(Copy, Eq)
+enum TimeForm { WholeDay, Floating, Named, Universal }
+
+struct Moment {
+    wall: i64
+    instant: i64
+    zone: Zone
+    form: TimeForm
+}
+
+struct Length {
+    days: i64 = 0
+    seconds: i64 = 0
+}
+
+fn basic_date(raw: str) -> i64 fails { Invalid } {
+    if raw.len() != 8 { fail Invalid { why: "expected YYYYMMDD" } }
+    unix_day(make_date(decimal(raw, 0, 4)?, decimal(raw, 4, 2)?, decimal(raw, 6, 2)?)?)
+}
+
+fn basic_stamp(raw: str) -> i64 fails { Invalid } {
+    if raw.len() != 15 || (raw.byte(8) != 'T' && raw.byte(8) != 't') {
+        fail Invalid { why: "expected YYYYMMDDTHHMMSS" }
+    }
+    let day = basic_date(raw[0..8])?
+    let seconds = clock_seconds(decimal(raw, 9, 2)?, decimal(raw, 11, 2)?, decimal(raw, 13, 2)?)?
+    day * DAY_SECONDS + seconds
+}
+
+fn day_boundary(zone: Zone, day: i64) -> i64 fails { Invalid } {
+    let wall = day * DAY_SECONDS
+    let instants = local_instants(zone, wall)?
+    if instants.len() == 0 { return gap_change(zone, wall)?.instant }
+    instants[0]
+}
+
+fn explicit_instant(zone: Zone, wall: i64) -> i64 fails { Invalid } {
+    let policy = Disambiguation { fold: .Earlier, gap: .Forward }
+    resolve_time(zone, wall, policy)?[0]
+}
+
+fn event_value(mut zones: ZoneBook, base: Zone, field: Property) -> Moment needs { std.sys.Fs } fails { Invalid } {
+    let kind = (attribute(field, "VALUE")? ?? "DATE-TIME").to_uppercase()
+    let tzid = attribute(field, "TZID")?
+    let raw = field.value
+    if kind == "DATE" {
+        if tzid is .Some { .. } { fail Invalid { why: "TZID cannot be attached to a DATE" } }
+        let day = basic_date(raw)?
+        return Moment { wall: day * DAY_SECONDS, instant: day_boundary(base, day)?, zone: base, form: .WholeDay }
+    }
+    if kind != "DATE-TIME" { fail Invalid { why: "expected VALUE=DATE or DATE-TIME" } }
+    if raw.ends_with("Z") || raw.ends_with("z") {
+        if tzid is .Some { .. } { fail Invalid { why: "UTC timestamp cannot also specify TZID" } }
+        let instant = basic_stamp(raw[0..raw.len() - 1])?
+        return Moment { wall: instant, instant, zone: utc_zone(), form: .Universal }
+    }
+    let wall = basic_stamp(raw)?
+    let zone = base
+    let form = TimeForm.Floating
+    if tzid is .Some(name) { zone = get_zone(mut zones, name)?; form = .Named }
+    Moment { wall, instant: explicit_instant(zone, wall)?, zone, form }
+}
+
+fn event_time(mut zones: ZoneBook, base: Zone, field: Property) -> Moment needs { std.sys.Fs } fails { Invalid } {
+    try { event_value(mut zones, base, field)? } catch {
+        Invalid { why } => fail Invalid { why: "line ${field.line} (${field.key}): $why" },
+    }
+}
+
+fn parse_length(text: str) -> Length fails { Invalid } {
+    let raw = text.to_uppercase()
+    let n = raw.len()
+    let i: u64 = if raw.starts_with("+") { 1u64 } else { 0u64 }
+    if i == n || raw.byte(i) != 'P' { fail Invalid { why: "expected a positive iCalendar duration" } }
+    i += 1
+    let length = Length {}
+    let time = false
+    let rank: u64 = 0
+    while i < n {
+        if raw.byte(i) == 'T' && !time {
+            i += 1
+            if i == n { fail Invalid { why: "missing duration after T" } }
+            time = true
+        }
+        let start = i
+        while i < n && std.text.is_ascii_digit(raw.byte(i)) { i += 1 }
+        if i == n || i == start { fail Invalid { why: "expected a duration number and unit" } }
+        let number = decimal(raw, start, i - start)?
+        if number > 316000000000 { fail Invalid { why: "duration exceeds the calendar range" } }
+        let unit = raw.byte(i)
+        i += 1
+        if unit == 'W' && !time && rank == 0 && i == n { length.days = number * 7 }
+        else if unit == 'D' && !time && rank == 0 { length.days = number; rank = 1 }
+        else if unit == 'H' && time && rank < 2 { length.seconds += number * 3600; rank = 2 }
+        else if unit == 'M' && time && rank < 3 { length.seconds += number * 60; rank = 3 }
+        else if unit == 'S' && time && rank != 2 && rank < 4 { length.seconds += number; rank = 4 }
+        else { fail Invalid { why: "unexpected duration unit or order in '$text'" } }
+    }
+    if length.days == 0 && length.seconds == 0 { fail Invalid { why: "duration must be positive" } }
+    if length.days > 3652059 || length.seconds > 315537897600 { fail Invalid { why: "duration exceeds the calendar range" } }
+    length
+}
+
+fn event_end(start: Moment, length: Length) -> i64 fails { Invalid } {
+    let instant = start.instant
+    if length.days > 0 {
+        if start.form == .WholeDay {
+            instant = day_boundary(start.zone, day_at(start.wall) + length.days)?
+        } else {
+            let wall = wall_in(start.zone, start.instant)? + length.days * DAY_SECONDS
+            instant = explicit_instant(start.zone, wall)?
+        }
+    }
+    let end = instant + length.seconds
+    if day_at(end) < FIRST_DAY - 2 || day_at(end) > LAST_DAY + 2 {
+        fail Invalid { why: "event end exceeds the calendar range" }
+    }
+    end
+}
