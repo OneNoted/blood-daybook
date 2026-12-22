@@ -40,9 +40,12 @@ fn read_clock(zone: Zone, instant: i64) -> ClockReading fails { Invalid } {
     }
 }
 
-fn zone_options(args: Vec<str>) -> ZoneOptions needs { std.sys.Fs } fails { Invalid } {
+fn zone_options(request: Vec<str>) -> ZoneOptions needs { std.sys.Fs } fails { Invalid } {
     let opts = ZoneOptions { policy: Disambiguation {} }
-    let names = ZoneBook {}
+    let source = clock_source(request, 2)?
+    let args = source.words
+    let names = source.zones
+    let requested: Map<str, u64> = Map.new()
     let i: u64 = 2
     while i < args.len() {
         let word = args[i]
@@ -65,7 +68,8 @@ fn zone_options(args: Vec<str>) -> ZoneOptions needs { std.sys.Fs } fails { Inva
         } else if word.starts_with("-") {
             fail Invalid { why: "unexpected, repeated or incomplete option '$word'" }
         } else {
-            if names.by_name.get_view(word) is .Some { .. } { fail Invalid { why: "duplicate zone '$word'" } }
+            if requested.get_view(word) is .Some { .. } { fail Invalid { why: "duplicate zone '$word'" } }
+            requested.insert(word, i)
             let zone = get_zone(mut names, word)?
             opts.zones.push(move zone)
         }
@@ -141,12 +145,14 @@ fn transition_year(zone: Zone, year: i64) -> YearChanges fails { Invalid } {
     report
 }
 
-fn transition_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+fn transition_command(request: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let source = clock_source(request, 3)?
+    let args = source.words
     if args.len() < 3 || args.len() > 4 || (args.len() == 4 && args[3] != "--json") || args[2].len() != 4 {
-        fail Invalid { why: "expected transitions ZONE YYYY [--json]" }
+        fail Invalid { why: "expected transitions ZONE YYYY [--calendar FILE] [--json]" }
     }
     let year = decimal(args[2], 0, 4)?
-    let report = transition_year(load_zone(args[1])?, year)?
+    let report = transition_year(get_zone(mut source.zones, args[1])?, year)?
     if args.len() == 4 { return std.json.encode(report) }
     let out = "${report.zone}  UTC year ${args[2]}"
     if report.transitions.len() == 0 { out.push("\nNo clock changes") }

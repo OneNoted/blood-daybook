@@ -17,9 +17,7 @@ fn file_zone(mut zones: ZoneBook, mut work: Expansion, part: Component) -> str f
 fn calendar_data(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) -> Calendar needs { std.sys.Fs } fails { Invalid } {
     if doc.zones.len() == 0 { return read_calendar_parts(mut zones, base, doc, label)? }
     let local = zones.clone()
-    let work = Expansion {}
-    let names: Vec<str> = []
-    for definition in doc.zones { names.push(file_zone(mut local, mut work, definition)?) }
+    let names = installed_definitions(mut local, doc)?
     let result = read_calendar_parts(mut local, base, doc, label)?
     result.embedded_zones = move names
     result
