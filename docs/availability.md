@@ -1,6 +1,6 @@
 # Occupancy and openings
 
-All three reports take a local date range `[START, END)` and a display zone, UTC by default. Floating times and whole-day dates follow the chosen zone. Name up to 32 calendar files. `free` can also list operating hours without a calendar.
+All three reports take a local date range `[START, END)` and a display zone, UTC by default. Floating times and whole-day dates follow the chosen zone. Name up to 32 calendar files, including [bounded free/busy snapshots](freebusy.md). `free` can also list operating hours without a calendar.
 
 ```sh
 mise run run -- busy 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm

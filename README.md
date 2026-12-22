@@ -66,8 +66,17 @@ mise run run -- free 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics
 
 With a quarter hour reserved on both sides of each appointment, the only continuous 90-minute opening is 15:15 to 16:45.
 
+## Share reserved times
+
+```sh
+mise run run -- freebusy 2026-03-07 2026-03-08 examples/press.ics --uid unavailable-07 --stamp 2026-03-01T09:00Z --round 30 --hide-gaps 45
+```
+
+This writes a bounded availability file to standard output. Only the reserved times and the new public metadata travel with it.
+
 ## Guides
 
+- [Exchanging free/busy files](docs/freebusy.md)
 - [Free intervals, occupancy and conflicts](docs/availability.md)
 - [Series, exceptions and moved appointments](docs/recurrence.md)
 - [Reading, searching and exporting iCalendar files](docs/ical.md)
@@ -76,6 +85,7 @@ With a quarter hour reserved on both sides of each appointment, the only continu
 
 ## Releases
 
+- [Free/busy exchange in v0.6.0](docs/releases/v0.6.0.md)
 - [Occupancy and working hours in v0.5.0](docs/releases/v0.5.0.md)
 - [Recurring appointments and exceptions in v0.4.0](docs/releases/v0.4.0.md)
 - [Calendar snapshots and combined agendas in v0.3.0](docs/releases/v0.3.0.md)
