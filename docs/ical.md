@@ -9,7 +9,7 @@ mise run run -- agenda 2026-03-01 2026-04-01 examples/press.ics --find roller --
 mise run run -- agenda 2026-11-01 2026-11-02 examples/shift.ics --zone America/New_York --csv
 ```
 
-`START` includes local midnight. `END` excludes local midnight. An event spanning the range keeps its original start and end. A point with no duration appears only at its start. The search compares lowercase substrings of summary, UID, location and description. `--busy` keeps positive-length opaque events, including tentative ones. Cancelled events only appear in the check counts. CSV quotes every field and can contain embedded line breaks. Treat imported text as data when opening CSV in a spreadsheet. Formula-like text is preserved.
+The agenda includes dates from `START` up to but excluding `END`. If an offset change takes a clock back across midnight, both parts of the repeated date are included. See the [midnight example](capacity.md#when-midnight-happens-twice). An event spanning the range keeps its original start and end. A point with no duration appears only at its start. The search compares lowercase substrings of summary, UID, location and description. `--busy` keeps positive-length opaque events, including tentative ones. Cancelled events only appear in the check counts. CSV quotes every field and can contain embedded line breaks. Treat imported text as data when opening CSV in a spreadsheet. Formula-like text is preserved.
 
 To search, browse and print a day in a browser, build an [offline agenda](visual-agenda.md) with `--html FILE`.
 

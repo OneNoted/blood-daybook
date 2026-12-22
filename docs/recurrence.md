@@ -18,6 +18,7 @@ A supported master has a single `DTSTART`, at most one `RRULE`, and any number o
 | `INTERVAL` | Positive stride over complete periods, default 1 |
 | `WKST` | First day of a week, default `MO` |
 | `BYMONTH` | Calendar months 1 to 12 |
+| `BYWEEKNO` | Weeks 1 through 53 or −1 through −53. Yearly only |
 | `BYMONTHDAY` | Days 1 to 31 or −1 to −31 from the end. Unavailable for weekly rules |
 | `BYYEARDAY` | Ordinals 1 to 366 or −1 to −366. Yearly or subdaily |
 | `BYDAY` | Weekdays `MO` through `SU`. Signed ordinals such as `2TU` or `-1FR` for monthly and yearly rules |
@@ -30,6 +31,16 @@ A supported master has a single `DTSTART`, at most one `RRULE`, and any number o
 Omit both limits for an open series. Do not combine them. An ordinal weekday on a yearly rule refers to the whole year unless `BYMONTH` specifies months. Then each selected month has its own ordinal weekdays. `BYSETPOS` applies across the entire frequency period. For example, `FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1` chooses one final weekday each month, without accounting for holidays.
 
 The first period is considered in full before dropping earlier dates. The anchor must be one of the selected starts. The [iCalendar recurrence specification](https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.5.3) leaves inconsistent anchors undefined, so Daybook rejects them. Invalid calendar dates and generated wall times in clock gaps are skipped before counting. A positive duration in days and an exact elapsed duration can differ across a clock transition. See [calendar file semantics](ical.md).
+
+## Numbered weeks
+
+```sh
+mise run run -- agenda 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm
+```
+
+A yearly rule with `BYWEEKNO` uses complete week years. The first week starts on `WKST` and contains January 4. For a Monday start this gives ISO weeks. A selected week can include dates from two calendar years. Daybook anchors the interval to the week year of `DTSTART` and applies set positions across the whole week year. Month, day-of-month and day-of-year filters inspect each actual civil date. A bare week number selects every day of that week. Use `BYDAY=MO` for Mondays alone. Numeric weekdays such as `1MO` are invalid with numbered weeks.
+
+Week −1 is the last week even when there are only 52 weeks. Selecting both `53` and `-1` in a 53-week year still gives one final week. Week 53 by itself selects nothing in a shorter year. The [capacity report](capacity.md) uses the same week boundaries and accepts a custom first weekday.
 
 ## Repeating within a day
 
@@ -56,4 +67,4 @@ JSON and CSV carry the original UID plus `recurrence_id`. This key is a compact 
 
 ## Boundaries
 
-`BYWEEKNO`, `EXRULE` and `RANGE=THISANDFUTURE` are unsupported. The reader rejects subdaily frequencies and clock selectors for whole-day events. It uses the observance start time for embedded transitions and rejects clock selectors on those rules. There is no leap second support. Each period may produce up to 25,000 clock candidates before applying gap and position filters. No interpolation of multiple revisions. Use a single snapshot per calendar. The reader limits work in both validation and expansion. Open rules seek to a period near the requested dates. Counted rules can require scanning from the start to account for gaps and skipped dates. Prefer `UNTIL` when querying long-lived series with complex filters. The agenda stops on excess work instead of returning a partial schedule.
+`EXRULE` and `RANGE=THISANDFUTURE` are unsupported. The reader rejects subdaily frequencies and clock selectors for whole-day events. It uses the observance start time for embedded transitions and rejects both clock selectors and numbered weeks on those rules. There is no leap second support. Each period may produce up to 25,000 clock candidates before applying gap and position filters. No interpolation of multiple revisions. Use a single snapshot per calendar. The reader limits work in both validation and expansion. Open rules seek to a period near the requested dates. Counted rules can require scanning from the start to account for gaps and skipped dates. Prefer `UNTIL` when querying long-lived series with complex filters. The agenda stops on excess work instead of returning a partial schedule.

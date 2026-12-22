@@ -134,8 +134,17 @@ mise run run -- appointments 2026-03-02 2026-03-04 examples/consult.team --durat
 
 The print tutor can see all eight guests in two days. The report gives each visitor’s local time and accounts for the shared viewing table.
 
+## Measure the working week
+
+```sh
+mise run run -- capacity 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm --min 90
+```
+
+Monday’s two inventory checks overlap by half an hour. Week 53 has 37 hours and 45 minutes of usable shift time left.
+
 ## Guides
 
+- [Daily, weekly and monthly capacity](docs/capacity.md)
 - [Visual agendas and printable daily schedules](docs/visual-agenda.md)
 - [Separate guest appointments and capacity](docs/appointments.md)
 - [Calendar revision and conflict changes](docs/changes.md)
@@ -154,6 +163,7 @@ The print tutor can see all eight guests in two days. The report gives each visi
 
 ## Releases
 
+- [Capacity and numbered weeks in v0.17.0](docs/releases/v0.17.0.md)
 - [Intraday recurrences in v0.16.0](docs/releases/v0.16.0.md)
 - [Offline visual agendas in v0.15.0](docs/releases/v0.15.0.md)
 - [One-to-one appointments in v0.14.0](docs/releases/v0.14.0.md)

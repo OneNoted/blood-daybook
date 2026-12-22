@@ -18,6 +18,8 @@ A confirmed or tentative opaque event with positive duration blocks time. Use `-
 
 ## Work rules
 
+For a breakdown of open time, overlaps, after-hours reservations and usable intervals by day, week or month, use [capacity](capacity.md).
+
 By default `free` uses 09:00–17:00 Monday through Friday. Supply a [work calendar](calendar.md) to change weekdays and open or close individual dates. `--hours` accepts up to 16 comma-separated ranges of `HH:MM[:SS]-HH:MM[:SS]`. Split a day for a lunch break. Use `00:00-24:00` for a full day. Closing earlier than opening ends the shift on the following date. The opening date decides whether the whole shift runs. Closing Friday cancels the shift starting Friday, while the end of Thursday night’s shift still counts.
 
 The result gives the available intervals after subtracting the union of blocked time. `--min` selects continuous windows of 1 through 10,080 minutes. By default every positive opening appears. `open_seconds` counts time on shift. `blocked_seconds` covers only the busy portion of those shifts. `free_seconds` includes short gaps. `usable_seconds` counts just the returned windows. These calculations cover up to ten years.
