@@ -8,6 +8,7 @@ struct TeamRequest {
     output: Output = .Text
     everyone: bool = false
     minimum: i64 = 1
+    search: SearchRules = SearchRules {}
 }
 
 struct TimeTotals {
@@ -33,6 +34,7 @@ struct SharedTime {
 fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
     if args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END TEAM [--zone ZONE]" } }
     let req = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3] }
+    let search = args[0] == "suggest"
     let i: u64 = 4
     let seen: Map<str, u64> = Map.new()
     while i < args.len() {
@@ -43,12 +45,18 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
         else if word == "--json" && req.output == .Text { req.output = .Json }
         else if word == "--csv" && req.output == .Text { req.output = .Csv }
         else if word == "--zone" && i + 1 < args.len() { i += 1; req.zone = .Some(zone_name(args[i])?) }
-        else if word == "--min" && i + 1 < args.len() {
+        else if search && word == "--overlap" { req.search.allow_overlap = true }
+        else if search && word == "--distinct-days" { req.search.distinct_days = true }
+        else if search && i + 1 < args.len() {
+            i += 1
+            search_option(mut req.search, word, args[i])?
+        } else if !search && word == "--min" && i + 1 < args.len() {
             i += 1
             req.minimum = signed_number(args[i], 1, 10080, "minimum minutes")? * 60
         } else { fail Invalid { why: "unexpected or incomplete option '$word'" } }
         i += 1
     }
+    if search && req.search.duration == 0 { fail Invalid { why: "suggest requires --duration MINUTES" } }
     req
 }
 
