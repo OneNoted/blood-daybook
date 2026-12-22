@@ -1,6 +1,6 @@
 # Daybook
 
-A calendar and availability planner in Blood. Read actual time zone data, expand recurring series, compare schedules and share a local calendar file.
+Daybook is a local calendar planner written in Blood. Check an ISO week, count working days or find the next deadline on a custom schedule.
 
 ## Build
 
@@ -21,3 +21,23 @@ mise run run -- date 2024-03-01 --add -1
 ```
 
 The first day of 2021 belonged to ISO week 53 of 2020. Subtracting a day from the first of March in 2024 yields Thursday, February 29. The calculator uses the proleptic Gregorian calendar from 0001 through 9999. Unix day zero is 1970-01-01.
+
+## Plan a deadline
+
+```sh
+mise run run -- month 2026-03 --work examples/press.work
+mise run run -- move 2026-03-05 1 --work examples/press.work
+mise run run -- span 2026-03-01 2026-04-01 --work examples/press.work
+```
+
+The print shop closes for a delivery on Friday and opens for an event on Saturday. Its next working day after Thursday is March 7. The month has 21 working days.
+
+## Guides
+
+- [Gregorian dates, ISO weeks and working calendars](docs/calendar.md)
+
+## Releases
+
+- [Date and deadline calculations in v0.1.0](docs/releases/v0.1.0.md)
+
+Run `mise run test` for the native suite or `mise run verify` to include independent Python 3.10+ checks.
