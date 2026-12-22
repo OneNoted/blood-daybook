@@ -10,6 +10,8 @@ struct Exceptions {
     dates: Vec<ExtraDate> = []
     by_key: Map<str, u64> = Map.new()
     excluded: Map<str, u64> = Map.new()
+    changes: Vec<Detached> = []
+    changed: Map<str, u64> = Map.new()
 }
 
 fn is_series(event: Event) -> bool {
@@ -92,13 +94,13 @@ fn exception_field(mut zones: ZoneBook, base: Zone, mut event: Event, field: Pro
 
 fn include_generated(mut items: Vec<Occurrence>, source: u64, event: Event, start: Moment, window: Window) fails { Invalid } {
     let key = occurrence_key(start)?
-    if event.exceptions.excluded.get_view(key) is .Some { .. } || event.exceptions.by_key.get_view(key) is .Some { .. } { return }
+    if superseded(event.exceptions, key) || event.exceptions.by_key.get_view(key) is .Some { .. } { return }
     add_occurrence(mut items, source, event.info, start, event.length, key, window)?
 }
 
 fn include_additions(mut items: Vec<Occurrence>, source: u64, event: Event, window: Window) fails { Invalid } {
     for date in event.exceptions.dates {
-        if event.exceptions.excluded.get_view(date.key) is .Some { .. } { continue }
+        if superseded(event.exceptions, date.key) { continue }
         add_occurrence(mut items, source, event.info, date.start, date.length ?? event.length, date.key, window)?
     }
 }

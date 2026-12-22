@@ -7,6 +7,8 @@ struct CalendarCheck {
     recurring: u64 = 0
     additions: u64 = 0
     exclusions: u64 = 0
+    detached: u64 = 0
+    cancelled_instances: u64 = 0
     all_day: u64 = 0
     floating: u64 = 0
     cancelled: u64 = 0
@@ -27,6 +29,10 @@ fn check_calendar(calendar: Calendar, base: Zone) -> CalendarCheck {
         if is_series(item) { result.recurring += 1 }
         result.additions += item.exceptions.dates.len()
         result.exclusions += item.exceptions.excluded.len()
+        result.detached += item.exceptions.changes.len()
+        for change in item.exceptions.changes {
+            if change.info.status == "CANCELLED" { result.cancelled_instances += 1 }
+        }
         if item.start.form == .WholeDay { result.all_day += 1 }
         if item.start.form == .Floating { result.floating += 1 }
         if item.info.status == "CANCELLED" { result.cancelled += 1 }
@@ -56,6 +62,7 @@ fn check_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     let out = "${single_line(result.name)}  ${result.events} events  default clock ${result.zone}"
     out.push("\n${result.recurring} recurring  ${result.all_day} all-day  ${result.floating} floating  ${result.points} point events")
     out.push("\n${result.additions} explicit dates  ${result.exclusions} exclusions")
+    out.push("\n${result.detached} detached changes  ${result.cancelled_instances} cancelled instances")
     out.push("\n${result.tentative} tentative  ${result.cancelled} cancelled  ${result.transparent} transparent")
     out.push("\nIgnored ${result.ignored_alarms} alarms and ${result.ignored_components} other components")
     for id in result.system_zone_overrides { out.push("\nUsing system rules for embedded zone $id") }

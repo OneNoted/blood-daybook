@@ -76,6 +76,7 @@ fn append_calendar(mut items: Vec<Occurrence>, calendar: Calendar, source: u64, 
             add_occurrence(mut items, source, event.info, event.start, event.length, "", window)?
         }
         include_additions(mut items, source, event, window)?
+        include_changes(mut items, source, event, window)?
     }
 }
 
@@ -84,7 +85,8 @@ fn order_items(mut items: Vec<Occurrence>) {
         if a.start < b.start { .Less } else if a.start > b.start { .Greater }
         else if a.days > 0 && b.days == 0 { .Less } else if b.days > 0 && a.days == 0 { .Greater }
         else if a.source < b.source { .Less } else if a.source > b.source { .Greater }
-        else { std.Ord.cmp(a.info.uid, b.info.uid) }
+        else if a.info.uid != b.info.uid { std.Ord.cmp(a.info.uid, b.info.uid) }
+        else { std.Ord.cmp(a.recurrence_id, b.recurrence_id) }
     })
 }
 

@@ -92,7 +92,7 @@ fn event_length(mut zones: ZoneBook, base: Zone, part: Component, start: Moment)
 
 fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Component) -> Event needs { std.sys.Fs } fails { Invalid } {
     for field in part.fields {
-        if field.key == "EXRULE" || field.key == "RECURRENCE-ID" {
+        if field.key == "EXRULE" {
             fail Invalid { why: "line ${field.line}: unsupported recurrence property ${field.key}" }
         }
     }
@@ -124,16 +124,23 @@ fn calendar_data(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) 
     }
     let found: Map<str, u64> = Map.new()
     let work = Expansion {}
+    let detached: Vec<Component> = []
     for part in doc.events {
+        if property(part, "RECURRENCE-ID")? is .Some { .. } { detached.push(part); continue }
         let event = try { read_event(mut zones, mut work, base, part)? } catch {
             Invalid { why } => fail Invalid { why: "VEVENT at line ${part.line}: $why" },
         }
         let uid = event.info.uid
         if found.get_view(uid) is .Some(previous) {
-            fail Invalid { why: "line ${part.line}: duplicate UID '$uid' (first on line $previous)" }
+            fail Invalid { why: "line ${part.line}: duplicate UID '$uid' (first on line ${result.events[previous].line})" }
         }
-        found.insert(uid, part.line)
+        found.insert(uid, result.events.len())
         result.events.push(move event)
+    }
+    for part in detached {
+        try { attach_change(mut zones, mut work, base, mut result.events, found, part)? } catch {
+            Invalid { why } => fail Invalid { why: "detached VEVENT at line ${part.line}: $why" },
+        }
     }
     result
 }
