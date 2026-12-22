@@ -6,7 +6,9 @@ struct Expansion {
 
 fn charge_period(mut work: Expansion, rule: Rule, period: DayRange) fails { Invalid } {
     let cost: i64 = 1
-    if rule.weekdays.len() + rule.month_days.len() + rule.year_days.len() > 0 {
+    if rule.weeks.len() > 0 {
+        cost += 53 + 7 * rule.weeks.len().to_i64() * (1 + rule.weekdays.len().to_i64() / 4)
+    } else if rule.weekdays.len() + rule.month_days.len() + rule.year_days.len() > 0 {
         cost += (period.limit - period.first) * (1 + rule.weekdays.len().to_i64() / 4)
     }
     work.remaining -= cost

@@ -6,6 +6,7 @@ struct Pattern {
     start_day: i64
     week: i64
     month: i64
+    year: i64
 }
 
 struct DayRange {
@@ -17,8 +18,9 @@ fn month_index(date: Date) -> i64 { (date.year - 1) * 12 + date.month - 1 }
 
 fn date_pattern(rule: Rule, day: i64) -> Pattern fails { Invalid } {
     let anchor = civil_day(day)?
-    let week = day - floor_mod(weekday(day) - rule.week_start, 7)
-    Pattern { rule, anchor, start_day: day, week, month: month_index(anchor) }
+    let week = aligned_week(day, rule.week_start)
+    let year = if rule.weeks.len() == 0 { anchor.year } else { numbered_year(day, anchor.year, rule.week_start) }
+    Pattern { rule, anchor, start_day: day, week, month: month_index(anchor), year }
 }
 
 fn period_at(pattern: Pattern, day: i64) -> i64 fails { Invalid } {
@@ -28,7 +30,8 @@ fn period_at(pattern: Pattern, day: i64) -> i64 fails { Invalid } {
     if rule.frequency == .Weekly { return (day - pattern.week) / (7 * rule.interval) }
     let date = civil_day(day)?
     if rule.frequency == .Monthly { return (month_index(date) - pattern.month) / rule.interval }
-    (date.year - pattern.anchor.year) / rule.interval
+    let year = if rule.weeks.len() == 0 { date.year } else { numbered_year(day, date.year, rule.week_start) }
+    (year - pattern.year) / rule.interval
 }
 
 fn period_range(pattern: Pattern, index: i64) -> DayRange {
@@ -48,7 +51,10 @@ fn period_range(pattern: Pattern, index: i64) -> DayRange {
         let first = unix_day(date)
         return DayRange { first, limit: first + month_days(date.year, date.month) }
     }
-    let year = pattern.anchor.year + shift
+    let year = pattern.year + shift
+    if rule.weeks.len() > 0 {
+        return DayRange { first: first_numbered_week(year, rule.week_start), limit: first_numbered_week(year + 1, rule.week_start) }
+    }
     DayRange { first: before_year(year) - EPOCH_DAYS, limit: before_year(year + 1) - EPOCH_DAYS }
 }
 
@@ -106,10 +112,26 @@ fn default_dates(pattern: Pattern, first: i64) -> Vec<i64> fails { Invalid } {
     dates
 }
 
+fn numbered_dates(rule: Rule, period: DayRange) -> Vec<i64> fails { Invalid } {
+    let result: Vec<i64> = []
+    let size = (period.limit - period.first) / 7
+    for i in 0..size.to_u64() {
+        let week = i.to_i64()
+        if !selected_position(rule.weeks, week + 1, size) { continue }
+        for j in 0..7 {
+            let day = period.first + week * 7 + j.to_i64()
+            if day < FIRST_DAY || day > LAST_DAY { continue }
+            if matches_selectors(rule, civil_day(day)?, day) { result.push(day) }
+        }
+    }
+    result
+}
+
 fn period_dates(pattern: Pattern, period: DayRange) -> Vec<i64> fails { Invalid } {
     let result: Vec<i64> = []
     if period.first > LAST_DAY { return result }
     let rule = pattern.rule
+    if rule.weeks.len() > 0 { return numbered_dates(rule, period)? }
     if rule.weekdays.len() + rule.month_days.len() + rule.year_days.len() == 0 {
         if rule.frequency == .Monthly || rule.frequency == .Yearly { return default_dates(pattern, period.first)? }
         let day = if rule.frequency == .Weekly { period.first + pattern.start_day - pattern.week } else { period.first }

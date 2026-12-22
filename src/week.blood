@@ -1,9 +1,20 @@
 namespace daybook
 
-fn week_one(year: i64) -> i64 {
-    let fourth = before_year(year) - EPOCH_DAYS + 3
-    fourth - weekday(fourth) + 1
+fn aligned_week(day: i64, first: i64) -> i64 {
+    day - floor_mod(weekday(day) - first, 7)
 }
+
+fn first_numbered_week(year: i64, first: i64) -> i64 {
+    aligned_week(before_year(year) - EPOCH_DAYS + 3, first)
+}
+
+fn numbered_year(day: i64, year: i64, first: i64) -> i64 {
+    if day < first_numbered_week(year, first) { return year - 1 }
+    if day >= first_numbered_week(year + 1, first) { return year + 1 }
+    year
+}
+
+fn week_one(year: i64) -> i64 { first_numbered_week(year, 1) }
 
 fn week_start(raw: str) -> i64 fails { Invalid } {
     if raw.len() != 8 || raw.byte(4) != '-' || raw.byte(5) != 'W' {

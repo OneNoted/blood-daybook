@@ -75,7 +75,7 @@ fn parse_date(raw: str) -> Date fails { Invalid } {
 
 fn before_year(year: i64) -> i64 {
     let n = year - 1
-    n * 365 + n / 4 - n / 100 + n / 400
+    n * 365 + floor_div(n, 4) - floor_div(n, 100) + floor_div(n, 400)
 }
 
 fn ordinal(date: Date) -> i64 {

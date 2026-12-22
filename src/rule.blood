@@ -15,6 +15,7 @@ struct Rule {
     until: Option<i64> = .None
     week_start: i64 = 1
     months: Vec<i64> = []
+    weeks: Vec<i64> = []
     month_days: Vec<i64> = []
     year_days: Vec<i64> = []
     weekdays: Vec<OrdinalWeekday> = []
@@ -100,12 +101,16 @@ fn validate_rule(rule: Rule, form: TimeForm) fails { Invalid } {
     if !subday && rule.frequency != .Yearly && rule.year_days.len() > 0 {
         fail Invalid { why: "BYYEARDAY requires a yearly or subdaily rule" }
     }
-    if subday || rule.frequency == .Daily || rule.frequency == .Weekly {
+    if rule.weeks.len() > 0 && rule.frequency != .Yearly {
+        fail Invalid { why: "BYWEEKNO requires a yearly rule" }
+    }
+    if subday || rule.frequency == .Daily || rule.frequency == .Weekly || rule.weeks.len() > 0 {
         for entry in rule.weekdays {
-            if entry.position != 0 { fail Invalid { why: "weekday ordinals require MONTHLY or YEARLY" } }
+            if entry.position != 0 { fail Invalid { why: "weekday ordinals require MONTHLY or YEARLY without BYWEEKNO" } }
         }
     }
-    if rule.positions.len() > 0 && !clock_fields(rule) && rule.months.len() + rule.month_days.len() + rule.year_days.len() + rule.weekdays.len() == 0 {
+    let selectors = rule.months.len() + rule.weeks.len() + rule.month_days.len() + rule.year_days.len() + rule.weekdays.len()
+    if rule.positions.len() > 0 && !clock_fields(rule) && selectors == 0 {
         fail Invalid { why: "BYSETPOS requires another BY part" }
     }
 }
@@ -130,6 +135,7 @@ fn parse_rule(raw: str, form: TimeForm) -> Rule fails { Invalid } {
         else if key == "WKST" { rule.week_start = weekday_index(value)? }
         else if key == "BYDAY" { rule.weekdays = rule_weekdays(value)? }
         else if key == "BYMONTH" { rule.months = rule_numbers(value, key, 1, 12)? }
+        else if key == "BYWEEKNO" { rule.weeks = rule_numbers(value, key, -53, 53)? }
         else if key == "BYMONTHDAY" { rule.month_days = rule_numbers(value, key, -31, 31)? }
         else if key == "BYYEARDAY" { rule.year_days = rule_numbers(value, key, -366, 366)? }
         else if key == "BYHOUR" { rule.hours = rule_numbers(value, key, 0, 23)? }
