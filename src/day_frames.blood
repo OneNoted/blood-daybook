@@ -1,0 +1,110 @@
+namespace daybook
+
+const MAX_BOARD_DAYS: i64 = 366
+const MAX_BOARD_PARTS: u64 = 20000
+
+struct DayFrame {
+    day: u64
+    span: Interval
+    origin: i64
+}
+
+struct DayPart {
+    event: u64
+    span: Interval
+    position: Interval
+    before: bool
+    after: bool
+    lane: u64 = 0
+    conflict_seconds: i64 = 0
+}
+
+struct BoardDay {
+    date: str
+    weekday: i64
+    seconds: i64 = 0
+    busy_seconds: i64 = 0
+    conflict_seconds: i64 = 0
+    lanes: u64 = 0
+    sections: Vec<ClockSection> = []
+    parts: Vec<DayPart> = []
+}
+
+struct DayFrames {
+    days: Vec<BoardDay> = []
+    frames: Vec<DayFrame> = []
+}
+
+fn day_frames(zone: Zone, window: Window) -> DayFrames fails { Invalid } {
+    let count = window.end_day - window.first_day
+    if count <= 0 || count > MAX_BOARD_DAYS { fail Invalid { why: "choose 1 through $MAX_BOARD_DAYS dates for a visual agenda" } }
+    let book = DayFrames {}
+    for i in 0..count.to_u64() {
+        let n = window.first_day + i.to_i64()
+        book.days.push(BoardDay { date: iso_date(civil_day(n)?), weekday: weekday(n) })
+    }
+    for section in clock_sections(zone, window_interval(window))? {
+        let start = section.span.start
+        while start < section.span.end {
+            let day = day_at(start + section.offset)
+            let end = earlier(section.span.end, (day + 1) * DAY_SECONDS - section.offset)
+            if day >= window.first_day && day < window.end_day {
+                let i = (day - window.first_day).to_u64()
+                let span = Interval { start, end }
+                book.frames.push(DayFrame { day: i, span, origin: book.days[i].seconds })
+                book.days[i].sections.push(ClockSection { span, offset: section.offset })
+                book.days[i].seconds += elapsed(span)
+            }
+            start = end
+        }
+    }
+    book
+}
+
+fn next_frame(frames: Vec<DayFrame>, instant: i64) -> u64 {
+    let lo: u64 = 0
+    let hi = frames.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if frames[mid].span.end <= instant { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+fn add_day_part(mut day: BoardDay, frame: DayFrame, item: Occurrence, index: u64, mut count: u64) fails { Invalid } {
+    let span = overlap(frame.span, Interval { start: item.start, end: item.end })
+    let start = frame.origin + span.start - frame.span.start
+    let position = Interval { start, end: start + elapsed(span) }
+    let length = day.parts.len()
+    if length > 0 && day.parts[length - 1].event == index && day.parts[length - 1].span.end == span.start {
+        day.parts[length - 1].span.end = span.end
+        day.parts[length - 1].position.end = position.end
+        day.parts[length - 1].after = item.end > span.end
+        return
+    }
+    if count >= MAX_BOARD_PARTS { fail Invalid { why: "more than $MAX_BOARD_PARTS daily entries, shorten the agenda" } }
+    count += 1
+    day.parts.push(DayPart {
+        event: index, span, position, before: item.start < span.start, after: item.end > span.end,
+    })
+}
+
+fn split_visits(list: Agenda) -> Vec<BoardDay> fails { Invalid } {
+    let book = day_frames(list.zone, list.window)?
+    let count: u64 = 0
+    for i in 0..list.items.len() {
+        let item = list.items[i]
+        let j = next_frame(book.frames, item.start)
+        while j < book.frames.len() {
+            let frame = book.frames[j]
+            if item.start == item.end {
+                if item.start >= frame.span.start { add_day_part(mut book.days[frame.day], frame, item, i, mut count)? }
+                break
+            }
+            if frame.span.start >= item.end { break }
+            add_day_part(mut book.days[frame.day], frame, item, i, mut count)?
+            j += 1
+        }
+    }
+    book.days
+}
