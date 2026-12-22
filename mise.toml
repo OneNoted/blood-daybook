@@ -15,3 +15,9 @@ run = "transfusion test"
 
 [tasks.run]
 run = "transfusion run --"
+
+[tasks.verify]
+depends = ["test"]
+run = [
+    "python3 tests/dates.py",
+]
