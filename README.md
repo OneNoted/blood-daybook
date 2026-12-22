@@ -83,8 +83,17 @@ mise run run -- freebusy 2026-03-07 2026-03-08 examples/press.ics --uid unavaila
 
 This writes a bounded availability file to standard output. Only the reserved times and the new public metadata travel with it.
 
+## Plan several weeks
+
+```sh
+mise run run -- weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --max-missed 1 --limit 1
+```
+
+Four Monday meetings fit. The report shows the one closure and the UTC shift after the European clock change.
+
 ## Guides
 
+- [Weekly meetings and tentative holds](docs/weekly.md)
 - [Team schedules and ranked meetings](docs/teams.md)
 - [Exchanging free/busy files](docs/freebusy.md)
 - [Free intervals, occupancy and conflicts](docs/availability.md)
@@ -95,6 +104,7 @@ This writes a bounded availability file to standard output. Only the reserved ti
 
 ## Releases
 
+- [Weekly scheduling and calendar holds in v0.8.0](docs/releases/v0.8.0.md)
 - [Local team scheduling in v0.7.0](docs/releases/v0.7.0.md)
 - [Free/busy exchange in v0.6.0](docs/releases/v0.6.0.md)
 - [Occupancy and working hours in v0.5.0](docs/releases/v0.5.0.md)
