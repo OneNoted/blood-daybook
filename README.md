@@ -76,7 +76,7 @@ The print shop closes for a delivery on Friday and opens for an event on Saturda
 mise run run -- agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm
 ```
 
-The clinic moves a visit into April and adds a two-hour Saturday session. JSON and CSV keep each original occurrence key.
+The clinic moves a visit into April and adds a two-hour Saturday session. JSON and CSV keep each original occurrence key. The [stewards’ schedule](examples/stewards.ics) shows how to repeat visits within an hour.
 
 ## Find a free interval
 
@@ -154,6 +154,7 @@ The print tutor can see all eight guests in two days. The report gives each visi
 
 ## Releases
 
+- [Intraday recurrences in v0.16.0](docs/releases/v0.16.0.md)
 - [Offline visual agendas in v0.15.0](docs/releases/v0.15.0.md)
 - [One-to-one appointments in v0.14.0](docs/releases/v0.14.0.md)
 - [Calendar comparison in v0.13.0](docs/releases/v0.13.0.md)

@@ -14,13 +14,15 @@ A supported master has a single `DTSTART`, at most one `RRULE`, and any number o
 
 | Part | Interpretation |
 | --- | --- |
-| `FREQ` | `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY` |
+| `FREQ` | `SECONDLY`, `MINUTELY`, `HOURLY`, `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY` |
 | `INTERVAL` | Positive stride over complete periods, default 1 |
 | `WKST` | First day of a week, default `MO` |
 | `BYMONTH` | Calendar months 1 to 12 |
 | `BYMONTHDAY` | Days 1 to 31 or −1 to −31 from the end. Unavailable for weekly rules |
-| `BYYEARDAY` | Ordinals 1 to 366 or −1 to −366. Yearly only |
+| `BYYEARDAY` | Ordinals 1 to 366 or −1 to −366. Yearly or subdaily |
 | `BYDAY` | Weekdays `MO` through `SU`. Signed ordinals such as `2TU` or `-1FR` for monthly and yearly rules |
+| `BYHOUR` | Local hours 0 through 23 |
+| `BYMINUTE`, `BYSECOND` | Minutes and seconds 0 through 59 |
 | `BYSETPOS` | One-based positions in each period’s selected starts, with negative values counted from the end. Requires another BY part |
 | `COUNT` | Number of generated starts including the anchor |
 | `UNTIL` | Inclusive last permitted start. Use date for date, floating time for floating time, UTC time for UTC and named clocks |
@@ -28,6 +30,19 @@ A supported master has a single `DTSTART`, at most one `RRULE`, and any number o
 Omit both limits for an open series. Do not combine them. An ordinal weekday on a yearly rule refers to the whole year unless `BYMONTH` specifies months. Then each selected month has its own ordinal weekdays. `BYSETPOS` applies across the entire frequency period. For example, `FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1` chooses one final weekday each month, without accounting for holidays.
 
 The first period is considered in full before dropping earlier dates. The anchor must be one of the selected starts. The [iCalendar recurrence specification](https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.5.3) leaves inconsistent anchors undefined, so Daybook rejects them. Invalid calendar dates and generated wall times in clock gaps are skipped before counting. A positive duration in days and an exact elapsed duration can differ across a clock transition. See [calendar file semantics](ical.md).
+
+## Repeating within a day
+
+```sh
+mise run run -- agenda 2026-03-29 2026-03-30 examples/stewards.ics --zone Europe/Stockholm --find floor
+mise run run -- agenda 2026-03-28 2026-03-29 examples/stewards.ics --zone Europe/Stockholm --find lamps
+```
+
+The first command shows six floor walks across a clock change, including the walk moved to 03:20. The second shows five short lamp checks seven minutes apart. The grid stays aligned to the starting local clock even if the stride does not divide an hour or a day. Missing local times are skipped. A repeated hour uses the earlier reading. Use UTC starts for a uniform elapsed cadence.
+
+For timed events, clock selectors finer than the frequency generate the listed values. Coarser or equal fields filter periods. Omitted finer fields take their values from `DTSTART`. For example, `FREQ=HOURLY;BYHOUR=10,14;BYMINUTE=15,45` limits the eligible hours and then creates starts at minutes 15 and 45 of each. With a daily frequency all four combinations fall into the same period. Adding `BYSETPOS=-1` then selects only 14:45 each day.
+
+A rule anchored at minute 45 may also select minute 15. The first minute 15 is earlier than the anchor and contributes nothing to the count. Invalid generated times disappear before the positions are evaluated. An explicitly supplied start in a gap follows the [calendar reader’s offset policy](ical.md). For named clocks an explicit shifted start and a generated visit at that same instant count once.
 
 ## Editing one instance
 
@@ -41,4 +56,4 @@ JSON and CSV carry the original UID plus `recurrence_id`. This key is a compact 
 
 ## Boundaries
 
-Subdaily frequencies, `BYWEEKNO`, subdaily BY parts, `EXRULE` and `RANGE=THISANDFUTURE` are unsupported. No interpolation of multiple revisions. Use a single snapshot per calendar. The reader limits work in both validation and expansion. Open rules seek to a period near the requested dates. Counted rules can require scanning from the start to account for gaps and skipped dates. Prefer `UNTIL` when querying long-lived series with complex filters. The agenda stops on excess work instead of returning a partial schedule.
+`BYWEEKNO`, `EXRULE` and `RANGE=THISANDFUTURE` are unsupported. The reader rejects subdaily frequencies and clock selectors for whole-day events. It uses the observance start time for embedded transitions and rejects clock selectors on those rules. There is no leap second support. Each period may produce up to 25,000 clock candidates before applying gap and position filters. No interpolation of multiple revisions. Use a single snapshot per calendar. The reader limits work in both validation and expansion. Open rules seek to a period near the requested dates. Counted rules can require scanning from the start to account for gaps and skipped dates. Prefer `UNTIL` when querying long-lived series with complex filters. The agenda stops on excess work instead of returning a partial schedule.
