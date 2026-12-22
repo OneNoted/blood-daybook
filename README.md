@@ -13,13 +13,16 @@ mise run test
 mise run run -- --help
 ```
 
-## Open a meeting planner
+## Try the offline calendars
 
 ```sh
 mise run demo
 ```
 
-Open `build/daybook.html` in a browser. Explore four weeks of shifts at a fictional print shop, switch local clocks, change meeting length and download a tentative hold. The [offline planner guide](docs/planner.md) covers building a snapshot from your own team file.
+Open either file in a browser. Each works offline, and the demo command replaces both files on each run.
+
+- `build/reading-room.html` shows a [spring print fair](docs/visual-agenda.md). Search workshops, check overlapping bookings and print a daily program.
+- `build/daybook.html` is a [meeting planner](docs/planner.md) for four weeks of print shop shifts. Switch local clocks, change the meeting length and download a tentative hold.
 
 ## Arrange a handover
 
@@ -133,6 +136,7 @@ The print tutor can see all eight guests in two days. The report gives each visi
 
 ## Guides
 
+- [Visual agendas and printable daily schedules](docs/visual-agenda.md)
 - [Separate guest appointments and capacity](docs/appointments.md)
 - [Calendar revision and conflict changes](docs/changes.md)
 - [Diagnosing unavailable meeting times](docs/diagnostics.md)
@@ -150,6 +154,7 @@ The print tutor can see all eight guests in two days. The report gives each visi
 
 ## Releases
 
+- [Offline visual agendas in v0.15.0](docs/releases/v0.15.0.md)
 - [One-to-one appointments in v0.14.0](docs/releases/v0.14.0.md)
 - [Calendar comparison in v0.13.0](docs/releases/v0.13.0.md)
 - [Meeting diagnostics in v0.12.0](docs/releases/v0.12.0.md)
@@ -165,4 +170,4 @@ The print tutor can see all eight guests in two days. The report gives each visi
 - [Named time zones in v0.2.0](docs/releases/v0.2.0.md)
 - [Date and deadline calculations in v0.1.0](docs/releases/v0.1.0.md)
 
-Run `mise run test` for the native suite or `mise run verify` to include independent Python 3.10+ checks.
+Run `mise run test` for the native suite or `mise run verify` to include independent Python 3.10+ checks. The optional `mise run test-demo` adds Node.js and Chromium checks for the two offline pages.

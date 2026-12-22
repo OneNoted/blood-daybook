@@ -11,6 +11,8 @@ mise run run -- agenda 2026-11-01 2026-11-02 examples/shift.ics --zone America/N
 
 `START` includes local midnight. `END` excludes local midnight. An event spanning the range keeps its original start and end. A point with no duration appears only at its start. The search compares lowercase substrings of summary, UID, location and description. `--busy` keeps positive-length opaque events, including tentative ones. Cancelled events only appear in the check counts. CSV quotes every field and can contain embedded line breaks. Treat imported text as data when opening CSV in a spreadsheet. Formula-like text is preserved.
 
+To search, browse and print a day in a browser, build an [offline agenda](visual-agenda.md) with `--html FILE`.
+
 ## Reading times
 
 - A `DATE` blocks whole days in the selected zone, by default UTC. The end date is exclusive. With no end it lasts one day.

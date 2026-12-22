@@ -7,7 +7,7 @@ mise run demo
 mise run run -- planner 2026-03-02 2026-03-09 examples/workshop.team --durations 30,60 --step 10 --json
 ```
 
-Open `build/daybook.html`. The demo command replaces that file each time. The schedule belongs to a fictional printing cooperative. It combines split shifts, a work calendar, appointment buffers, a room and guest preferences across the March clock changes.
+Open `build/daybook.html`. The demo command replaces it and the [visual agenda](visual-agenda.md) example each time. The schedule belongs to a fictional printing cooperative. It combines split shifts, a work calendar, appointment buffers, a room and guest preferences across the March clock changes.
 
 ## Plan a handover
 
