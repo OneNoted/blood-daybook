@@ -12,13 +12,16 @@ struct RangeRequest {
     policy: BusyPolicy = BusyPolicy {}
     free: FreeOptions = FreeOptions {}
     planning: bool = false
+    share: ShareOptions = ShareOptions {}
 }
 
 fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
     if args[0] == "free" && args.len() < 3 { fail Invalid { why: "expected free START END [FILE ...]" } }
     if args[0] != "free" && args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END FILE [FILE ...] [--zone ZONE]" } }
     let req = RangeRequest { first_day: date_number(args[1])?, end_day: date_number(args[2])? }
-    let planning = args[0] == "busy" || args[0] == "conflicts" || args[0] == "free"
+    let share = args[0] == "freebusy"
+    let wire = share || args[0] == "export"
+    let planning = args[0] == "busy" || args[0] == "conflicts" || args[0] == "free" || share
     req.planning = planning
     let seen: Map<str, u64> = Map.new()
     let i: u64 = 3
@@ -28,7 +31,11 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
             if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
             seen.insert(word, i)
         }
-        if args[0] == "free" && (word == "--min" || word == "--hours" || word == "--work") && i + 1 < args.len() {
+        if share && word == "--keep-tentative" { req.share.keep_tentative = true }
+        else if share && (word == "--uid" || word == "--round" || word == "--hide-gaps") && i + 1 < args.len() {
+            i += 1
+            share_option(mut req.share, word, args[i])?
+        } else if args[0] == "free" && (word == "--min" || word == "--hours" || word == "--work") && i + 1 < args.len() {
             i += 1
             free_option(mut req.free, word, args[i])?
         } else if planning && word == "--ignore-tentative" { req.policy.ignore_tentative = true }
@@ -36,11 +43,11 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
             i += 1
             let seconds = signed_number(args[i], 0, 1440, "$word minutes")? * 60
             if word == "--before" { req.policy.before = seconds } else { req.policy.after = seconds }
-        } else if word == "--stamp" && args[0] == "export" && i + 1 < args.len() {
+        } else if word == "--stamp" && wire && i + 1 < args.len() {
             i += 1
             req.stamp = .Some(revision_stamp(args[i])?)
-        } else if word == "--json" && args[0] != "export" && req.output == .Text { req.output = .Json }
-        else if word == "--csv" && args[0] != "export" && req.output == .Text { req.output = .Csv }
+        } else if word == "--json" && !wire && req.output == .Text { req.output = .Json }
+        else if word == "--csv" && !wire && req.output == .Text { req.output = .Csv }
         else if word == "--busy" && !planning { req.busy = true }
         else if word == "--find" && !planning && i + 1 < args.len() {
             i += 1
