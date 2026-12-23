@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct WeeklyDate {
     intended_local: str
     status: str
@@ -7,12 +8,14 @@ struct WeeklyDate {
     unavailable: Vec<str> = []
 }
 
+@derive(std.Json)
 struct PreferenceTotal {
     member: MemberIdentity
     visits: u64
     outside_seconds: i64
 }
 
+@derive(std.Json)
 struct WeeklyChoice {
     weekday: str
     clock: str
@@ -25,6 +28,7 @@ struct WeeklyChoice {
     dates: Vec<WeeklyDate> = []
 }
 
+@derive(std.Json)
 struct WeeklyView {
     team: str
     zone: str
@@ -89,7 +93,7 @@ fn weekly_choice(plan: TeamPlan, pattern: WeeklyTime, weeks: u64, duration: i64)
 
 fn weekly_view(plan: TeamPlan, result: WeeklySearch, duration: i64) -> WeeklyView fails { Invalid } {
     let view = WeeklyView {
-        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        team: plan.team.name.clone(), zone: plan.zone.name.clone(), window: time_range(plan.zone, window_interval(plan.window))?,
         weeks: result.weeks, quorum: result.quorum, people: plan.team.people, duration_seconds: duration, eligible: result.eligible,
     }
     for pattern in result.choices { view.choices.push(weekly_choice(plan, pattern, view.weeks, duration)?) }

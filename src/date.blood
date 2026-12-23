@@ -118,7 +118,7 @@ fn weekday(number: i64) -> i64 { floor_mod(number + 3, 7) + 1 }
 
 fn weekday_name(index: i64) -> str {
     let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    names[(index - 1).to_u64()]
+    names[(index - 1).to_u64()].clone()
 }
 
 struct IsoWeek { year: i64, week: i64, weekday: i64 }

@@ -44,6 +44,7 @@ fn usage() -> str {
     out
 }
 
+@derive(std.Json)
 struct DayInfo {
     date: str
     weekday: str
@@ -111,19 +112,14 @@ fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
 }
 
-pub fn main() -> u8 {
-    provide { std.sys.SystemStdio, std.sys.SystemEnv, std.sys.SystemFs } {
-        let args: Vec<str> = []
-        loop {
-            let item = std.sys.Env.arg(args.len()) ?? break
-            args.push(move item)
-        }
-        try {
-            let output = command(args)?
-            if output.ends_with("\n") { std.sys.Stdio.print(output) } else { std.sys.Stdio.println(output) }
-            0u8
-        } catch {
-            Invalid { why } => { std.sys.Stdio.eprintln("daybook: $why"); 2u8 },
-        }
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    try {
+        let output = command(std.os.args())?
+        std.sys.Stdio.write_out(output)?
+        if !output.ends_with("\n") { std.sys.Stdio.write_out("\n")? }
+        0
+    } catch {
+        Invalid { why } => { std.sys.Stdio.eprintln("daybook: $why"); 2 },
+        std.sys.IoError { .. } => 1,
     }
 }

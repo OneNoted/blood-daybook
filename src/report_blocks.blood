@@ -30,13 +30,13 @@ fn actual_overlap(a: Occurrence, b: Occurrence, span: Interval) -> i64 {
 }
 
 fn report_category(mut list: Agenda, report: FreeBusy, ranges: Vec<Interval>, raw: Vec<Interval>, title: str, status: str) fails { Invalid } {
-    let info = EventInfo { uid: report.uid, summary: title, location: "", description: "", status, transparent: false }
+    let info = EventInfo { uid: report.uid.clone(), summary: title.clone(), location: "", description: "", status: status.clone(), transparent: false }
     for span in ranges {
         let covered = overlap(window_interval(list.window), span)
         if covered.start >= covered.end { continue }
         if list.items.len() >= MAX_OCCURRENCES { fail Invalid { why: "too many occupied intervals, shorten the range" } }
         list.items.push(Occurrence {
-            source: list.sources.len(), info, start: covered.start, end: covered.end, zone: "UTC", local_day: day_at(covered.start),
+            source: list.sources.len(), info: info.clone(), start: covered.start, end: covered.end, zone: "UTC", local_day: day_at(covered.start),
             recurrence_id: compact_utc(span.start)?, report_parts: .Some(within_ranges(raw, covered)),
         })
     }
@@ -47,13 +47,13 @@ fn append_report(mut list: Agenda, report: FreeBusy, policy: BusyPolicy) fails {
     if needed.start < report.coverage.start || needed.end > report.coverage.end {
         fail Invalid { why: "query with buffers exceeds VFREEBUSY coverage from ${report.info.start_utc} to ${report.info.end_utc}" }
     }
-    let physical = report.busy
+    let physical = report.busy.clone()
     for span in report.unavailable { physical.push(span) }
     if !policy.ignore_tentative {
         for span in report.tentative { physical.push(span) }
     }
     let raw = union_ranges(physical)
-    let effective = FreeBusy { uid: report.uid, coverage: report.coverage, info: report.info }
+    let effective = FreeBusy { uid: report.uid.clone(), coverage: report.coverage, info: report.info.clone() }
     effective.busy = padded_ranges(report.busy, policy)
     effective.unavailable = padded_ranges(report.unavailable, policy)
     if !policy.ignore_tentative { effective.tentative = padded_ranges(report.tentative, policy) }
@@ -64,7 +64,7 @@ fn append_report(mut list: Agenda, report: FreeBusy, policy: BusyPolicy) fails {
 }
 
 fn append_source(mut list: Agenda, calendar: Calendar, policy: Option<BusyPolicy>) fails { Invalid } {
-    let window = list.window
+    let window = list.window.clone()
     if policy is .Some(buffers) {
         if calendar.report is .Some(report) {
             append_report(mut list, report, buffers)?

@@ -6,40 +6,46 @@ fn sample_team(text: str) -> Team needs { std.sys.Fs } fails { Invalid } {
 }
 
 test "team input keeps participant clocks, differing work rules and file locations separate" {
-    let book = ZoneBook {}
-    let team = load_team(mut book, "examples/press.team")?
-    assert team.name == "Press and courier handover" && team.zone.name == "Europe/Stockholm"
-    assert team.members.len() == 4 && team.people == 3 && team.required == 2 && team.files == 4
-    let studio = team.members[0]
-    assert studio.label == "Riverbend studio" && studio.files[0] == "examples/press.ics"
-    assert studio.policy.before == 600 && studio.policy.after == 300
-    assert day_shifts(studio.hours, date_number("2026-03-07")?).ranges.len() == 2
-    let relay = team.members[1]
-    assert relay.zone.name == "America/New_York" && relay.preferred is .Some { .. }
-    assert day_shifts(relay.hours, date_number("2026-03-10")?).ranges[0] == span(34200, 43200)
-    assert team.members[2].role == .Optional && team.members[3].role == .Resource
+    provide { std.sys.Host } {
+        let book = ZoneBook {}
+        let team = load_team(mut book, "examples/press.team")?
+        assert team.name == "Press and courier handover" && team.zone.name == "Europe/Stockholm"
+        assert team.members.len() == 4 && team.people == 3 && team.required == 2 && team.files == 4
+        let studio = team.members[0]
+        assert studio.label == "Riverbend studio" && studio.files[0] == "examples/press.ics"
+        assert studio.policy.before == 600 && studio.policy.after == 300
+        assert day_shifts(studio.hours, date_number("2026-03-07")?).ranges.len() == 2
+        let relay = team.members[1]
+        assert relay.zone.name == "America/New_York" && relay.preferred is .Some { .. }
+        assert day_shifts(relay.hours, date_number("2026-03-10")?).ranges[0] == span(34200, 43200)
+        assert team.members[2].role == .Optional && team.members[3].role == .Resource
+    }
 }
 
 test "weekly schedules can differ by day and accept local files with spaces" {
-    let raw = "team UTC Sample\nmember west required America/Phoenix West gate\nhours FR,SA 22:00-03:00\nhours MO 10:00-15:00\ncalendar days off.ics\ntentative ignore"
-    let person = sample_team(raw)?.members[0]
-    assert person.files[0] == "examples/days off.ics" && person.policy.ignore_tentative
-    assert person.hours.weekdays[4].ranges[0] == span(79200, 97200)
-    assert person.hours.weekdays[0].ranges[0] == span(36000, 54000)
-    assert relative_file("staff.team", "days.ics")? == "days.ics"
+    provide { std.sys.Host } {
+        let raw = "team UTC Sample\nmember west required America/Phoenix West gate\nhours FR,SA 22:00-03:00\nhours MO 10:00-15:00\ncalendar days off.ics\ntentative ignore"
+        let person = sample_team(raw)?.members[0]
+        assert person.files[0] == "examples/days off.ics" && person.policy.ignore_tentative
+        assert person.hours.weekdays[4].ranges[0] == span(79200, 97200)
+        assert person.hours.weekdays[0].ranges[0] == span(36000, 54000)
+        assert relative_file("staff.team", "days.ics")? == "days.ics"
+    }
 }
 
 test "ambiguous and incomplete team descriptions fail while parsing" {
-    let header = "team UTC Press\n"
-    let person = "member a required UTC A\nhours MO 09:00-17:00\n"
-    for extra in ["member a required UTC A\nhours MO 12:00-21:00", "member B required UTC B", "member b optional UTC B",
-                  "member b wrong UTC B", "member b resource UTC Bench\nhours MO 10:00-12:00\nprefer MO 10:00-11:00",
-                  "date 2026-04-04 closed\ndate 2026-04-04 10:00-12:00", "hours MO 09:00-17:00",
-                  "calendar no.ics\ncalendar no.ics", "calendar", "buffer 5 10\nbuffer 0 0", "buffer 0 -7",
-                  "tentative unknown", "work 12:00-19:00 press.work", "team UTC Second title", "hours SA,SA 05:00-08:00"] {
-        assert (try sample_team("$header$person$extra")) is .Err
+    provide { std.sys.Host } {
+        let header = "team UTC Press\n"
+        let person = "member a required UTC A\nhours MO 09:00-17:00\n"
+        for extra in ["member a required UTC A\nhours MO 12:00-21:00", "member B required UTC B", "member b optional UTC B",
+                      "member b wrong UTC B", "member b resource UTC Bench\nhours MO 10:00-12:00\nprefer MO 10:00-11:00",
+                      "date 2026-04-04 closed\ndate 2026-04-04 10:00-12:00", "hours MO 09:00-17:00",
+                      "calendar no.ics\ncalendar no.ics", "calendar", "buffer 5 10\nbuffer 0 0", "buffer 0 -7",
+                      "tentative unknown", "work 12:00-19:00 press.work", "team UTC Second title", "hours SA,SA 05:00-08:00"] {
+            assert (try sample_team("$header$person$extra")) is .Err
+        }
+        assert (try sample_team("member a required UTC A")) is .Err
+        assert (try sample_team("${header}hours WE 08:00-17:00")) is .Err
+        assert (try sample_team("${header}member a optional UTC A\nhours MO 08:00-10:00")) is .Err
     }
-    assert (try sample_team("member a required UTC A")) is .Err
-    assert (try sample_team("${header}hours WE 08:00-17:00")) is .Err
-    assert (try sample_team("${header}member a optional UTC A\nhours MO 08:00-10:00")) is .Err
 }

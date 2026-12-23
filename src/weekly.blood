@@ -33,7 +33,7 @@ fn weekly_key(first_day: i64, wall: i64) -> i64 {
 }
 
 fn add_visit(mut item: WeeklyTime, plan: TeamPlan, visit: Candidate) {
-    item.visits.push(visit)
+    item.visits.push(visit.clone())
     if visit.people < item.min_people { item.min_people = visit.people }
     item.sum_people += visit.people
     item.total += visit.total
@@ -58,7 +58,7 @@ fn weekly_times(plan: TeamPlan, rules: SearchRules, quorum: u64) -> Vec<WeeklyTi
         let span = Interval { start, end: start + rules.duration }
         let visit = evaluate_slot(plan, span, quorum) ?? continue
         let first = weekly_key(plan.window.first_day, wall)
-        let index = positions.get_view("$first") ?? groups.len()
+        let index = positions.get_cloned("$first") ?? groups.len()
         if index == groups.len() {
             positions.insert("$first", index)
             groups.push(WeeklyTime {
@@ -76,7 +76,7 @@ fn search_weeks(plan: TeamPlan, rules: SearchRules, everyone: bool, allowed_miss
     let quorum = people_quorum(plan.team, rules, everyone)?
     let eligible: Vec<WeeklyTime> = []
     for group in weekly_times(plan, rules, quorum)? {
-        if group.visits.len() >= weeks - allowed_misses { eligible.push(group) }
+        if group.visits.len() >= weeks - allowed_misses { eligible.push(group.clone()) }
     }
     rank_weeks(mut eligible)
     WeeklySearch { weeks, quorum, eligible: eligible.len(), choices: choose_weeks(eligible, rules) }

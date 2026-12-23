@@ -4,7 +4,7 @@ fn appointment_hold(view: AppointmentSchedule, hold: Hold, guest: str) -> str fa
     if hold.rank != 1 { fail Invalid { why: "appointments returns one schedule, choose --hold 1" } }
     let visits: Vec<TimeRange> = []
     for item in view.appointments {
-        if guest == "" || guest == item.guest.member.id { visits.push(item.slot) }
+        if guest == "" || guest == item.guest.member.id { visits.push(item.slot.clone()) }
     }
     if guest != "" && visits.len() == 0 {
         for row in view.waiting {
@@ -50,14 +50,14 @@ fn appointments_csv(view: AppointmentSchedule) -> str {
     for row in view.appointments {
         let guest = row.guest
         let cells = csv_row([
-            guest.member.id, guest.member.label, guest.member.zone, "scheduled", "${row.eligible}", "${row.position}",
-            row.slot.start_utc, row.slot.end_utc, guest.local_start, guest.local_end, "${row.outside_seconds}", "", "",
+            guest.member.id.clone(), guest.member.label.clone(), guest.member.zone.clone(), "scheduled", "${row.eligible}", "${row.position}",
+            row.slot.start_utc.clone(), row.slot.end_utc.clone(), guest.local_start.clone(), guest.local_end.clone(), "${row.outside_seconds}", "", "",
         ])
         text.push("\n$cells")
     }
     for row in view.waiting {
         let cells = csv_row([
-            row.guest.id, row.guest.label, row.guest.zone, row.reason, "${row.eligible}", "", "", "", "", "", "",
+            row.guest.id.clone(), row.guest.label.clone(), row.guest.zone.clone(), row.reason.clone(), "${row.eligible}", "", "", "", "", "", "",
             guest_ids(row.competing), "${row.slots.len()}",
         ])
         text.push("\n$cells")

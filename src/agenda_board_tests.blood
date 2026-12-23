@@ -6,40 +6,46 @@ fn fair_agenda() -> RangeRequest fails { Invalid } {
 }
 
 test "visual agendas preserve local spans and titles but omit instance keys and descriptions" {
-    let req = fair_agenda()?
-    let view = agenda_board(read_agenda(req)?, req.files, "Spring program", false)?
-    assert view.sources[0] == "Print floor" && view.sources.len() == 4 && view.days.len() == 43
-    assert view.days[27].parts.len() == 7 && view.days[27].lanes == 2 && view.days[27].conflict_seconds == 5400
-    assert view.days[28].seconds == 82800 && view.days[28].sections.len() == 2
-    let json = std.json.encode(view)
-    assert json.contains("Marbled paper") && json.contains("Wash room") && json.contains("Gallery, door 2")
-    for secret in ["midnight-colours", "Enter at the gallery", "Use the garden exit", "20260328T090000Z", ".ics"] {
-        assert !json.contains(secret)
+    provide { std.sys.Host } {
+        let req = fair_agenda()?
+        let view = agenda_board(read_agenda(req)?, req.files, "Spring program", false)?
+        assert view.sources[0] == "Print floor" && view.sources.len() == 4 && view.days.len() == 43
+        assert view.days[27].parts.len() == 7 && view.days[27].lanes == 2 && view.days[27].conflict_seconds == 5400
+        assert view.days[28].seconds == 82800 && view.days[28].sections.len() == 2
+        let json = std.json.encode(view)
+        assert json.contains("Marbled paper") && json.contains("Wash room") && json.contains("Gallery, door 2")
+        for secret in ["midnight-colours", "Enter at the gallery", "Use the garden exit", "20260328T090000Z", ".ics"] {
+            assert !json.contains(secret)
+        }
     }
 }
 
 test "masked agenda data removes source labels, locations and appointment titles" {
-    let req = fair_agenda()?
-    let list = read_agenda(req)?
-    let view = agenda_board(list, req.files, "Hours", true)?
-    assert view.sources[0] == "Calendar 1" && view.sources[3] == "Calendar 4"
-    assert view.events.len() == list.items.len()
-    let text = std.json.encode(view)
-    for private in ["Reading room", "Woodcut", "Studio A", "Door desk", "Gallery", "tour", "workshops.ics"] {
-        assert !text.contains(private)
-    }
-    for event in view.events {
-        assert event.location == ""
-        if event.busy { assert event.title == "Reserved" }
+    provide { std.sys.Host } {
+        let req = fair_agenda()?
+        let list = read_agenda(req)?
+        let view = agenda_board(list, req.files, "Hours", true)?
+        assert view.sources[0] == "Calendar 1" && view.sources[3] == "Calendar 4"
+        assert view.events.len() == list.items.len()
+        let text = std.json.encode(view)
+        for private in ["Reading room", "Woodcut", "Studio A", "Door desk", "Gallery", "tour", "workshops.ics"] {
+            assert !text.contains(private)
+        }
+        for event in view.events {
+            assert event.location == ""
+            if event.busy { assert event.title == "Reserved" }
+        }
     }
 }
 
 test "a filename fallback never appears in an agenda source label" {
-    let list = reading_program(false)?
-    list.sources[0].name = "local-name.ics"
-    let page = agenda_board(list, ["examples/local-name.ics"], "Program", false)?
-    assert page.sources[0] == "Calendar 1"
-    list.items = []
-    let empty = agenda_board(list, [], "Empty", true)?
-    assert empty.events.len() == 0 && empty.days.len() == 4 && empty.days[0].busy_seconds == 0
+    provide { std.sys.Host } {
+        let list = reading_program(false)?
+        list.sources[0].name = "local-name.ics"
+        let page = agenda_board(list, ["examples/local-name.ics"], "Program", false)?
+        assert page.sources[0] == "Calendar 1"
+        list.items = []
+        let empty = agenda_board(list, [], "Empty", true)?
+        assert empty.events.len() == 0 && empty.days.len() == 4 && empty.days[0].busy_seconds == 0
+    }
 }

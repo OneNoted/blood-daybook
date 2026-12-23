@@ -14,14 +14,14 @@ fn take_lane(mut heap: Vec<LaneEnd>, span: Interval) -> u64 {
     if heap.len() == 0 || heap[0].end > span.start {
         let index = heap.len()
         let entry = LaneEnd { end: span.end, number: index + 1 }
-        heap.push(entry)
+        heap.push(entry.clone())
         while index > 0 {
             let parent = (index - 1) / 2
             if !finishes_first(entry, heap[parent]) { break }
             heap[index] = heap[parent]
             index = parent
         }
-        heap[index] = entry
+        heap[index] = entry.clone()
         return entry.number
     }
     let entry = LaneEnd { end: span.end, number: heap[0].number }
@@ -33,8 +33,9 @@ fn take_lane(mut heap: Vec<LaneEnd>, span: Interval) -> u64 {
         heap[index] = heap[child]
         index = child
     }
+    let number = entry.number
     heap[index] = entry
-    entry.number
+    number
 }
 
 fn arrange_day(mut day: BoardDay, items: Vec<Occurrence>) fails { Invalid } {

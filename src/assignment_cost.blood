@@ -1,6 +1,6 @@
 namespace daybook
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 struct AssignmentCost {
     unplaced: i64 = 0
     outside: i64 = 0

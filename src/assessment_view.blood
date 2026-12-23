@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct MissingTime {
     member: MemberIdentity
     missing_seconds: i64
@@ -9,6 +10,7 @@ struct MissingTime {
     reserved: Vec<TimeRange>
 }
 
+@derive(std.Json)
 struct ProposedTime {
     fit: bool
     slot: TimeRange
@@ -21,6 +23,7 @@ struct ProposedTime {
     barriers: Vec<MissingTime> = []
 }
 
+@derive(std.Json)
 struct Diagnosis {
     team: str
     zone: str
@@ -57,7 +60,7 @@ fn diagnosis(plan: TeamPlan, rules: SearchRules, everyone: bool, at: Option<i64>
     let quorum = people_quorum(plan.team, rules, everyone)?
     let search = search_assessments(plan, rules, quorum, at)?
     let result = Diagnosis {
-        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        team: plan.team.name.clone(), zone: plan.zone.name.clone(), window: time_range(plan.zone, window_interval(plan.window))?,
         duration_seconds: rules.duration, quorum, people: plan.team.people, considered: search.considered,
         feasible: search.feasible, required_blocked: search.required_blocked, resources_blocked: search.resources_blocked,
         insufficient_guests: search.insufficient_guests, clock_gaps: search.gaps, outside_window: search.outside, members: search.members,

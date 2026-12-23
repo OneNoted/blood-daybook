@@ -49,6 +49,7 @@ fn date_number(raw: str) -> i64 fails { Invalid } {
     unix_day(parse_date(raw)?)
 }
 
+@derive(std.Json)
 struct WeekView {
     week: str
     days: Vec<DayInfo> = []
@@ -57,7 +58,7 @@ struct WeekView {
 
 fn week_view(raw: str) -> WeekView fails { Invalid } {
     let start = week_start(raw)?
-    let result = WeekView { week: raw }
+    let result = WeekView { week: raw.clone() }
     for i in 0..7 {
         let number = start + i.to_i64()
         if number > LAST_DAY { result.clipped = true; break }

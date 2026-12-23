@@ -18,7 +18,7 @@ fn distinct_choices(slots: Vec<Candidate>, zone: Zone, rules: SearchRules) -> Ve
         let day = ""
         if rules.distinct_days {
             day = "${day_at(wall_in(zone, slot.span.start)?)}"
-            if days.get_view(day) is .Some { .. } { continue }
+            if days.get_cloned(day) is .Some { .. } { continue }
         }
         let usable = true
         if !rules.allow_overlap {
@@ -28,7 +28,7 @@ fn distinct_choices(slots: Vec<Candidate>, zone: Zone, rules: SearchRules) -> Ve
         }
         if !usable { continue }
         if rules.distinct_days { days.insert(day, result.len()) }
-        result.push(slot)
+        result.push(slot.clone())
         if result.len() >= rules.limit { break }
     }
     result

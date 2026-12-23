@@ -9,6 +9,7 @@ struct DayFrame {
     origin: i64
 }
 
+@derive(std.Json)
 struct DayPart {
     event: u64
     span: Interval
@@ -19,6 +20,7 @@ struct DayPart {
     conflict_seconds: i64 = 0
 }
 
+@derive(std.Json)
 struct BoardDay {
     date: str
     weekday: i64

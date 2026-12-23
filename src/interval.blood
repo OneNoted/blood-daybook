@@ -1,6 +1,6 @@
 namespace daybook
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 struct Interval { start: i64, end: i64 }
 
 fn earlier(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
@@ -23,7 +23,7 @@ fn append_interval(mut result: Vec<Interval>, range: Interval) {
 }
 
 fn union_ranges(ranges: Vec<Interval>) -> Vec<Interval> {
-    let ordered = ranges
+    let ordered = ranges.clone()
     ordered.sort_by_key(|range: Interval| -> i64 { range.start })
     let result: Vec<Interval> = []
     for span in ordered { append_interval(mut result, span) }

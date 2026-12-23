@@ -26,29 +26,29 @@ fn parse_shifts(raw: str) -> Shifts fails { Invalid } {
 }
 
 fn override_hours(mut hours: OpeningHours, day: i64, shifts: Shifts) fails { Invalid } {
-    if hours.by_day.get_view("$day") is .Some { .. } {
+    if hours.by_day.get_cloned("$day") is .Some { .. } {
         fail Invalid { why: "duplicate shift override for ${iso_date(civil_day(day)?)}" }
     }
     if hours.exceptions.len() >= 4096 { fail Invalid { why: "at most 4096 shift overrides" } }
     hours.by_day.insert("$day", hours.exceptions.len())
-    hours.exceptions.push(shifts)
+    hours.exceptions.push(shifts.clone())
 }
 
 fn weekly_hours(week: WorkWeek, shifts: Shifts) -> OpeningHours fails { Invalid } {
     let hours = OpeningHours {}
     for i in 0..7 {
-        if week.days[i] { hours.weekdays[i] = shifts }
+        if week.days[i] { hours.weekdays[i] = shifts.clone() }
     }
     for exception in week.decisions {
-        let day = if exception.open { shifts } else { Shifts {} }
+        let day = if exception.open { shifts.clone() } else { Shifts {} }
         override_hours(mut hours, exception.day, day)?
     }
     hours
 }
 
 fn day_shifts(hours: OpeningHours, day: i64) -> Shifts {
-    if hours.by_day.get_view("$day") is .Some(index) { return hours.exceptions[index] }
-    hours.weekdays[(weekday(day) - 1).to_u64()]
+    if hours.by_day.get_cloned("$day") is .Some(index) { return hours.exceptions[index].clone() }
+    hours.weekdays[(weekday(day) - 1).to_u64()].clone()
 }
 
 fn local_openings(hours: OpeningHours, first: i64, last: i64) -> Vec<Interval> fails { Invalid } {

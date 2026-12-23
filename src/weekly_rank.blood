@@ -32,7 +32,7 @@ fn choose_weeks(series: Vec<WeeklyTime>, rules: SearchRules) -> Vec<WeeklyTime> 
             if rules.distinct_days && day_at(item.first_wall) == day_at(other.first_wall) { keep = false; break }
             if !rules.allow_overlap && visits_intersect(item.visits, other.visits) { keep = false; break }
         }
-        if keep { result.push(item) }
+        if keep { result.push(item.clone()) }
         if result.len() >= rules.limit { break }
     }
     result

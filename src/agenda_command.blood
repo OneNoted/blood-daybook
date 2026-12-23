@@ -47,13 +47,13 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
             for path in req.against {
                 if path == args[i + 1] { fail Invalid { why: "duplicate reference calendar '$path'" } }
             }
-            req.against.push(args[i + 1])
+            req.against.push(args[i + 1].clone())
             i += 2
             continue
         }
         if word.starts_with("--") {
-            if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
-            seen.insert(word, i)
+            if seen.get_cloned(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
+            seen.insert(word.clone(), i)
         }
         if args[0] == "agenda" && word == "--html" && i + 1 < args.len() {
             i += 1
@@ -91,7 +91,7 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
         else if word == "--busy" && !planning { req.busy = true }
         else if word == "--find" && !planning && i + 1 < args.len() {
             i += 1
-            req.search = args[i].trim().to_lowercase()
+            req.search = args[i].trim().lower()
             if req.search == "" { fail Invalid { why: "expected a nonempty search term" } }
         } else if word == "--zone" && i + 1 < args.len() {
             i += 1
@@ -103,7 +103,7 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
             if !compare {
                 for path in req.files { if path == word { fail Invalid { why: "duplicate calendar path '$word'" } } }
             }
-            req.files.push(word)
+            req.files.push(word.clone())
         }
         i += 1
     }
@@ -112,15 +112,15 @@ fn range_request(args: Vec<str>) -> RangeRequest fails { Invalid } {
         if req.end_day <= req.first_day || req.end_day - req.first_day > MAX_BOARD_DAYS {
             fail Invalid { why: "choose 1 through $MAX_BOARD_DAYS dates for a visual agenda" }
         }
-    } else if req.mask || req.replace || seen.get_view("--title") is .Some { .. } {
+    } else if req.mask || req.replace || seen.get_cloned("--title") is .Some { .. } {
         fail Invalid { why: "--mask, --replace and --title require --html FILE" }
     }
     if compare && req.files.len() != 2 { fail Invalid { why: "changes requires two calendar snapshots in order" } }
-    if req.grouping.by != "week" && seen.get_view("--week-start") is .Some { .. } {
+    if req.grouping.by != "week" && seen.get_cloned("--week-start") is .Some { .. } {
         fail Invalid { why: "--week-start requires a weekly capacity report" }
     }
     if !openings && req.files.len() == 0 { fail Invalid { why: "supply at least one calendar file" } }
-    req
+    req.clone()
 }
 
 fn read_agenda(request: RangeRequest) -> Agenda needs { std.sys.Fs } fails { Invalid } {
@@ -128,7 +128,7 @@ fn read_agenda(request: RangeRequest) -> Agenda needs { std.sys.Fs } fails { Inv
     let zone = get_zone(mut zones, request.zone)?
     let window = if request.calendar_dates { calendar_window(zone, request.first_day, request.end_day)? }
         else { date_window(zone, request.first_day, request.end_day)? }
-    let policy: Option<BusyPolicy> = if request.planning { .Some(request.policy) } else { .None }
+    let policy: Option<BusyPolicy> = if request.planning { .Some(request.policy.clone()) } else { .None }
     let list = collect_agenda(mut zones, zone, window, request.files, policy)?
     filter_agenda(mut list, request.busy, request.search)
     list

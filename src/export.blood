@@ -29,11 +29,11 @@ fn event_snapshot(list: Agenda, stamp: i64) -> str fails { Invalid } {
     let seen: Map<str, u64> = Map.new()
     let revision = compact_utc(stamp)?
     for item in list.items {
-        let uid = item.info.uid
+        let uid = item.info.uid.clone()
         if item.recurrence_id != "" { uid.push("/${item.recurrence_id}") }
         if uid.len() > 1024 { fail Invalid { why: "output UID exceeds 1024 bytes" } }
-        if seen.get_view(uid) is .Some { .. } { fail Invalid { why: "duplicate output UID '$uid', export sources separately" } }
-        seen.insert(uid, item.source)
+        if seen.get_cloned(uid) is .Some { .. } { fail Invalid { why: "duplicate output UID '$uid', export sources separately" } }
+        seen.insert(uid.clone(), item.source)
         write_event(mut writer, item, revision, uid)?
     }
     finish_calendar(mut writer)?

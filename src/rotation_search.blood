@@ -21,7 +21,7 @@ fn preferred_options(options: Vec<WeekOption>) -> Vec<u64> {
     let indices: Vec<u64> = []
     for i in 0..options.len() {
         let item = options[i]
-        if item.visit.total != 0 && ideal.get_view(std.json.encode(item.costs.missed)) is .Some { .. } { continue }
+        if item.visit.total != 0 && ideal.get_cloned(std.json.encode(item.costs.missed)) is .Some { .. } { continue }
         indices.push(i)
     }
     indices
@@ -38,7 +38,7 @@ fn next_rotations(paths: Vec<RotationPath>, options: Vec<WeekOption>, mut transi
         for index in keep {
             let item = extend_rotation(path, options[index], index)
             let key = std.json.encode(item.costs)
-            if positions.get_view(key) is .Some(position) {
+            if positions.get_cloned(key) is .Some(position) {
                 if fairer_path(item, result[position]) { result[position] = move item }
             } else {
                 if result.len() >= limits.states { fail Invalid { why: message } }
@@ -51,13 +51,13 @@ fn next_rotations(paths: Vec<RotationPath>, options: Vec<WeekOption>, mut transi
 }
 
 fn balance_weeks(weeks: Vec<RotationWeek>, people: u64, misses: u64, limits: RotationLimits) -> Rotation fails { Invalid } {
-    let result = Rotation { weeks }
+    let result = Rotation { weeks: weeks.clone() }
     for week in weeks {
         if week.options.len() == 0 { result.skipped += 1 }
         result.attendance += week.best_people
     }
     if result.skipped > misses { return result }
-    let states = [empty_rotation(people)]
+    let states: Vec<RotationPath> = [empty_rotation(people)]
     for week in weeks {
         if week.options.len() == 0 { continue }
         states = next_rotations(states, week.options, mut result.transitions, limits)?

@@ -48,7 +48,7 @@ fn rule_numbers(value: str, key: str, low: i64, high: i64) -> Vec<i64> fails { I
     for word in value.split(",") {
         let n = if low < 0 { signed_number(word, low, high, key)? } else { decimal(word, 0, word.len())? }
         if (n == 0 && low != 0) || n > high { fail Invalid { why: "invalid $key value '$word'" } }
-        if found.get_view("$n") is .Some { .. } { continue }
+        if found.get_cloned("$n") is .Some { .. } { continue }
         found.insert("$n", list.len())
         list.push(n)
     }
@@ -69,7 +69,7 @@ fn rule_weekdays(value: str) -> Vec<OrdinalWeekday> fails { Invalid } {
             if position == 0 { fail Invalid { why: "weekday positions cannot be zero" } }
         }
         let key = "$position/$day"
-        if found.get_view(key) is .Some { .. } { continue }
+        if found.get_cloned(key) is .Some { .. } { continue }
         found.insert(key, list.len())
         list.push(OrdinalWeekday { day, position })
     }
@@ -121,13 +121,13 @@ fn parse_rule(raw: str, form: TimeForm) -> Rule fails { Invalid } {
     }
     let rule = Rule { frequency: .Daily }
     let found: Map<str, u64> = Map.new()
-    for part in raw.to_uppercase().split(";") {
+    for part in raw.upper().split(";") {
         let pair = part.split("=")
         if pair.len() != 2 || pair[0] == "" || pair[1] == "" { fail Invalid { why: "expected a rule part NAME=VALUE" } }
         let key = pair[0]
         let value = pair[1]
-        if found.get_view(key) is .Some { .. } { fail Invalid { why: "repeated rule part $key" } }
-        found.insert(key, 1)
+        if found.get_cloned(key) is .Some { .. } { fail Invalid { why: "repeated rule part $key" } }
+        found.insert(key.clone(), 1)
         if key == "FREQ" { rule.frequency = rule_frequency(value)? }
         else if key == "COUNT" { rule.count = .Some(rule_counter(value, key)?) }
         else if key == "INTERVAL" { rule.interval = rule_counter(value, key)? }
@@ -144,7 +144,7 @@ fn parse_rule(raw: str, form: TimeForm) -> Rule fails { Invalid } {
         else if key == "BYSETPOS" { rule.positions = rule_numbers(value, key, -366, 366)? }
         else { fail Invalid { why: "unsupported rule part $key" } }
     }
-    if found.get_view("FREQ") is .None { fail Invalid { why: "missing rule frequency FREQ" } }
+    if found.get_cloned("FREQ") is .None { fail Invalid { why: "missing rule frequency FREQ" } }
     validate_rule(rule, form)?
     rule
 }

@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct MeetingCosts {
     missed: Vec<u64> = []
     outside: Vec<i64> = []
@@ -56,9 +57,9 @@ fn add_week_option(mut week: RotationWeek, mut seen: Map<str, u64>, plan: TeamPl
     }
     let costs = meeting_costs(plan, visit)
     let key = std.json.encode(costs)
-    if seen.get_view(key) is .Some { .. } { return }
+    if seen.get_cloned(key) is .Some { .. } { return }
     seen.insert(key, week.options.len())
-    week.options.push(WeekOption { visit, costs })
+    week.options.push(WeekOption { visit: visit.clone(), costs })
 }
 
 fn rotation_weeks(plan: TeamPlan, rules: SearchRules, quorum: u64, misses: u64) -> Vec<RotationWeek> fails { Invalid } {

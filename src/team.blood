@@ -41,7 +41,7 @@ fn role_text(role: Role) -> str {
 
 fn relative_file(owner: str, path: str) -> str fails { Invalid } {
     if path == "" || path.len() > 4096 { fail Invalid { why: "expected a local file path" } }
-    if path.starts_with("/") { return path }
+    if path.starts_with("/") { return path.clone() }
     let i = owner.len()
     while i > 0 && owner.byte(i - 1) != '/' { i -= 1 }
     "${owner[0..i]}$path"
@@ -55,11 +55,11 @@ fn member_key(raw: str) -> str fails { Invalid } {
         if i > 0 && (std.text.is_ascii_digit(c) || c == '-' || c == '_') { continue }
         fail Invalid { why: "use a lowercase letter followed by letters, digits, hyphens or underscores for '$raw'" }
     }
-    raw
+    raw.clone()
 }
 
 fn remaining_text(line: str, words: Vec<str>, skip: u64) -> str {
-    let tail = line
+    let tail = line.clone()
     for i in 0..skip { tail = trim_head(tail, words[i]) }
     tail
 }
@@ -94,6 +94,6 @@ fn set_shifts(mut hours: OpeningHours, words: Vec<str>) fails { Invalid } {
         if hours.weekdays[i].ranges.len() > 0 {
             fail Invalid { why: "duplicate ${words[0]} for ${weekday_code(i.to_i64() + 1)}" }
         }
-        hours.weekdays[i] = shifts
+        hours.weekdays[i] = shifts.clone()
     }
 }

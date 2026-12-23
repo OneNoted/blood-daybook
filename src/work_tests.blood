@@ -1,42 +1,50 @@
 namespace daybook
 
 test "work calendars can close weekdays and open weekends in any input order" {
-    let week = parse_work("week we TH fr sa\r\nclosed 2026-03-05 Lunch   service\r\nopen 2026-03-02\n")?
-    assert week.count == 4 && week.decisions[0].label == "Lunch   service"
-    assert works_on(week, date_number("2026-03-02")?)
-    assert !works_on(week, date_number("2026-03-05")?)
-    assert works_on(week, date_number("2026-03-07")?)
-    assert !works_on(week, date_number("2026-03-08")?)
-    assert count_workdays(week, date_number("2026-03-02")?, date_number("2026-03-09")?) == 4
+    provide { std.sys.Host } {
+        let week = parse_work("week we TH fr sa\r\nclosed 2026-03-05 Lunch   service\r\nopen 2026-03-02\n")?
+        assert week.count == 4 && week.decisions[0].label == "Lunch   service"
+        assert works_on(week, date_number("2026-03-02")?)
+        assert !works_on(week, date_number("2026-03-05")?)
+        assert works_on(week, date_number("2026-03-07")?)
+        assert !works_on(week, date_number("2026-03-08")?)
+        assert count_workdays(week, date_number("2026-03-02")?, date_number("2026-03-09")?) == 4
+    }
 }
 
 test "half-open workday counts handle redundant overrides and leap years" {
-    let first = date_number("1999-12-31")?
-    let week = parse_work("week MO TU WE TH FR\nclosed 2000-01-02\nopen 2000-01-03\nclosed 2000-02-29 Maintenance")?
-    assert count_workdays(week, first, first) == 0
-    assert count_workdays(week, first, first + 1) == 1
-    assert count_workdays(week, first, first + 7) == 5
-    let slow: i64 = 0
-    for i in 0..400 {
-        let today = first + i.to_i64()
-        if works_on(week, today) { slow += 1 }
-        assert count_workdays(week, first, today + 1) == slow
+    provide { std.sys.Host } {
+        let first = date_number("1999-12-31")?
+        let week = parse_work("week MO TU WE TH FR\nclosed 2000-01-02\nopen 2000-01-03\nclosed 2000-02-29 Maintenance")?
+        assert count_workdays(week, first, first) == 0
+        assert count_workdays(week, first, first + 1) == 1
+        assert count_workdays(week, first, first + 7) == 5
+        let slow: i64 = 0
+        for i in 0..400 {
+            let today = first + i.to_i64()
+            if works_on(week, today) { slow += 1 }
+            assert count_workdays(week, first, today + 1) == slow
+        }
+        assert count_workdays(office_week(), FIRST_DAY, FIRST_DAY + 146097) == 104355
     }
-    assert count_workdays(office_week(), FIRST_DAY, FIRST_DAY + 146097) == 104355
 }
 
 test "a press calendar includes named weekend events" {
-    let week = read_work("examples/press.work")?
-    let choice = work_decision(week, date_number("2026-03-22")?) ?? fail Invalid { why: "missing print fair" }
-    assert choice.label == "Print fair" && choice.open
-    assert count_workdays(week, date_number("2026-03-01")?, date_number("2026-04-01")?) == 21
+    provide { std.sys.Host } {
+        let week = read_work("examples/press.work")?
+        let choice = work_decision(week, date_number("2026-03-22")?) ?? fail Invalid { why: "missing print fair" }
+        assert choice.label == "Print fair" && choice.open
+        assert count_workdays(week, date_number("2026-03-01")?, date_number("2026-04-01")?) == 21
+    }
 }
 
 test "work calendar diagnostics locate duplicate and malformed dates" {
-    for raw in ["", "week", "week MO mo", "week MON", "open 2022-01-01", "week MO\nclosed 2024-04-31",
-                "week MO TU\nweek MO", "week TU\npaused 2024-01-10", "week MO\nopen"] {
-        assert (try parse_work(raw)) is .Err
+    provide { std.sys.Host } {
+        for raw in ["", "week", "week MO mo", "week MON", "open 2022-01-01", "week MO\nclosed 2024-04-31",
+                    "week MO TU\nweek MO", "week TU\npaused 2024-01-10", "week MO\nopen"] {
+            assert (try parse_work(raw)) is .Err
+        }
+        let message = try { parse_work("week MO\nopen 2025-01-01\n\nclosed 2025-01-01")?; "" } catch { Invalid { why } => why }
+        assert message.contains("line 4") && message.contains("duplicate")
     }
-    let message = try { parse_work("week MO\nopen 2025-01-01\n\nclosed 2025-01-01")?; "" } catch { Invalid { why } => why }
-    assert message.contains("line 4") && message.contains("duplicate")
 }

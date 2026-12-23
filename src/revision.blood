@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct RevisionCounts {
     entered: u64 = 0
     left: u64 = 0
@@ -27,7 +28,7 @@ struct RevisionSet {
 }
 
 fn revision_key(item: Occurrence) -> str {
-    std.json.encode([item.info.uid, item.recurrence_id])
+    "${std.text.fmt_quoted(item.info.uid)}${std.text.fmt_quoted(item.recurrence_id)}"
 }
 
 fn revision_index(list: Agenda) -> Map<str, u64> fails { Invalid } {
@@ -36,7 +37,7 @@ fn revision_index(list: Agenda) -> Map<str, u64> fails { Invalid } {
         let item = list.items[i]
         if !within_window(list.window, item.start, item.end) { continue }
         let key = revision_key(item)
-        if index.get_view(key) is .Some { .. } { fail Invalid { why: "duplicate occurrence of '${item.info.uid}' in one snapshot" } }
+        if index.get_cloned(key) is .Some { .. } { fail Invalid { why: "duplicate occurrence of '${item.info.uid}' in one snapshot" } }
         index.insert(key, i)
     }
     index
@@ -72,7 +73,7 @@ fn changed_occurrence(mut result: RevisionSet, old: u64, new: u64, a: Occurrence
         action = "resized"
     } else { result.counts.edited += 1 }
     result.changes.push(Revision {
-        action, uid: a.info.uid, recurrence_id: a.recurrence_id,
+        action, uid: a.info.uid.clone(), recurrence_id: a.recurrence_id.clone(),
         old: .Some(old), new: .Some(new), instant: earlier(a.start, b.start), fields,
     })
 }
@@ -84,7 +85,7 @@ fn compare_occurrences(a: Agenda, b: Agenda) -> RevisionSet fails { Invalid } {
     for i in 0..a.items.len() {
         let item = a.items[i]
         if !within_window(a.window, item.start, item.end) { continue }
-        if right.get_view(revision_key(item)) is .Some(j) {
+        if right.get_cloned(revision_key(item)) is .Some(j) {
             changed_occurrence(mut result, i, j, item, b.items[j])
         } else {
             result.counts.left += 1
@@ -96,7 +97,7 @@ fn compare_occurrences(a: Agenda, b: Agenda) -> RevisionSet fails { Invalid } {
     for j in 0..b.items.len() {
         let item = b.items[j]
         if !within_window(b.window, item.start, item.end) { continue }
-        if left.get_view(revision_key(item)) is .Some { .. } { continue }
+        if left.get_cloned(revision_key(item)) is .Some { .. } { continue }
         result.counts.entered += 1
         result.changes.push(Revision {
             action: "entered", uid: item.info.uid, recurrence_id: item.recurrence_id, new: .Some(j), instant: item.start,

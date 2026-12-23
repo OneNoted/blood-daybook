@@ -25,7 +25,7 @@ fn compatible_time(anchor: Moment, other: Moment) -> bool {
 }
 
 fn period_length(mut zones: ZoneBook, base: Zone, field: Property, start: Moment) -> Length needs { std.sys.Fs } fails { Invalid } {
-    let value = field.value.to_uppercase()
+    let value = field.value.upper()
     if value.starts_with("P") || value.starts_with("+P") {
         let length = parse_length(value)?
         if event_end(start, length)? <= start.instant { fail Invalid { why: "empty period" } }
@@ -37,50 +37,50 @@ fn period_length(mut zones: ZoneBook, base: Zone, field: Property, start: Moment
 }
 
 fn extra_date(mut zones: ZoneBook, base: Zone, anchor: Moment, field: Property, raw: str, period: bool) -> ExtraDate needs { std.sys.Fs } fails { Invalid } {
-    let value = Property { line: field.line, key: field.key, value: raw }
+    let value = Property { line: field.line, key: field.key.clone(), value: raw.clone() }
     for attr in field.attributes {
         if period && attr.name == "VALUE" { continue }
-        value.attributes.push(attr)
+        value.attributes.push(attr.clone())
     }
     let suffix = ""
     if period {
         let parts = raw.split("/")
         if parts.len() != 2 || parts[1] == "" { fail Invalid { why: "expected PERIOD start/end or start/duration" } }
-        value.value = parts[0]
-        suffix = parts[1]
+        value.value = parts[0].clone()
+        suffix = parts[1].clone()
     }
     let start = event_value(mut zones, base, value)?
     if !compatible_time(anchor, start) { fail Invalid { why: "value type or floating clock differs from DTSTART" } }
-    let result = ExtraDate { key: occurrence_key(start)?, start }
+    let result = ExtraDate { key: occurrence_key(start)?, start: start.clone() }
     if period {
         value.value = suffix
         result.length = .Some(period_length(mut zones, base, value, start)?)
     } else if start.zone.name != anchor.zone.name {
         result.start = Moment {
-            wall: wall_in(anchor.zone, start.instant)?, instant: start.instant, zone: anchor.zone, form: anchor.form,
+            wall: wall_in(anchor.zone, start.instant)?, instant: start.instant, zone: anchor.zone.clone(), form: anchor.form,
         }
     }
     result
 }
 
 fn add_date(mut exceptions: Exceptions, date: ExtraDate) fails { Invalid } {
-    if exceptions.by_key.get_view(date.key) is .Some(index) {
+    if exceptions.by_key.get_cloned(date.key) is .Some(index) {
         if date.length is .Some(length) {
             let previous = exceptions.dates[index]
             if previous.length is .Some(old) {
                 if event_end(previous.start, old)? != event_end(date.start, length)? {
                     fail Invalid { why: "conflicting periods for ${date.key}" }
                 }
-            } else { exceptions.dates[index] = date }
+            } else { exceptions.dates[index] = date.clone() }
         }
         return
     }
-    exceptions.by_key.insert(date.key, exceptions.dates.len())
-    exceptions.dates.push(date)
+    exceptions.by_key.insert(date.key.clone(), exceptions.dates.len())
+    exceptions.dates.push(date.clone())
 }
 
 fn exception_field(mut zones: ZoneBook, base: Zone, mut event: Event, field: Property) needs { std.sys.Fs } fails { Invalid } {
-    let period = (attribute(field, "VALUE")? ?? "DATE-TIME").to_uppercase() == "PERIOD"
+    let period = (attribute(field, "VALUE")? ?? "DATE-TIME").upper() == "PERIOD"
     if period && field.key != "RDATE" { fail Invalid { why: "PERIOD is only valid on RDATE" } }
     for raw in field.value.split(",") {
         let date = extra_date(mut zones, base, event.start, field, raw, period)?
@@ -94,7 +94,7 @@ fn exception_field(mut zones: ZoneBook, base: Zone, mut event: Event, field: Pro
 
 fn include_generated(mut items: Vec<Occurrence>, source: u64, event: Event, start: Moment, window: Window) fails { Invalid } {
     let key = occurrence_key(start)?
-    if superseded(event.exceptions, key) || event.exceptions.by_key.get_view(key) is .Some { .. } { return }
+    if superseded(event.exceptions, key) || event.exceptions.by_key.get_cloned(key) is .Some { .. } { return }
     add_occurrence(mut items, source, event.info, start, event.length, key, window)?
 }
 

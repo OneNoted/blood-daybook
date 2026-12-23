@@ -14,7 +14,7 @@ fn calendar_options(args: Vec<str>, start: u64) -> CalendarOptions needs { std.s
         if word == "--json" && !opts.json { opts.json = true }
         else if word == "--work" && path is .None && i + 1 < args.len() {
             i += 1
-            path = .Some(args[i])
+            path = .Some(args[i].clone())
         } else { fail Invalid { why: "unexpected, repeated or incomplete option '$word'" } }
         i += 1
     }
@@ -49,6 +49,7 @@ fn move_workdays(week: WorkWeek, start: i64, steps: i64) -> i64 fails { Invalid 
     if forward { start + low } else { start - low }
 }
 
+@derive(std.Json)
 struct DateSpan {
     start: str
     end_exclusive: str
@@ -66,6 +67,7 @@ fn date_span(week: WorkWeek, start: i64, end: i64) -> DateSpan fails { Invalid }
     }
 }
 
+@derive(std.Json)
 struct Deadline {
     start: str
     workdays: i64

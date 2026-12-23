@@ -1,48 +1,59 @@
 namespace daybook
 
 test "organizer days and hours require a continuous opening for the whole appointment" {
-    let args = ["suggest", "2026-03-02", "2026-03-16", "examples/workshop.team", "--duration", "45", "--days", "MO",
-                "--hours", "15:00-15:50,16:15-16:45", "--overlap"]
-    let req = team_request(args)?
-    let view = suggestions(read_plan(req)?, req.search, false)?
-    assert view.eligible == 1
-    assert view.choices[0].slot.start == "2026-03-02T15:00:00+01:00"
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["suggest", "2026-03-02", "2026-03-16", "examples/workshop.team", "--duration", "45", "--days", "MO",
+                    "--hours", "15:00-15:50,16:15-16:45", "--overlap"]
+        let req = team_request(args)?
+        let view = suggestions(read_plan(req)?, req.search, false)?
+        assert view.eligible == 1
+        assert view.choices[0].slot.start == "2026-03-02T15:00:00+01:00"
+    }
 }
 
 test "meeting hours follow the organizing clock when it differs from the roster clock" {
-    let args = ["suggest", "2026-03-02", "2026-03-09", "examples/workshop.team", "--duration", "30",
-                "--zone", "America/New_York", "--days", "TU", "--hours", "10:00-10:30"]
-    let req = team_request(args)?
-    let view = suggestions(read_plan(req)?, req.search, false)?
-    assert view.eligible == 1 && view.choices[0].slot.start == "2026-03-03T10:00:00-05:00"
-    assert view.choices[0].attendance[0].local_start == "2026-03-03T16:00:00+01:00"
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["suggest", "2026-03-02", "2026-03-09", "examples/workshop.team", "--duration", "30",
+                    "--zone", "America/New_York", "--days", "TU", "--hours", "10:00-10:30"]
+        let req = team_request(args)?
+        let view = suggestions(read_plan(req)?, req.search, false)?
+        assert view.eligible == 1 && view.choices[0].slot.start == "2026-03-03T10:00:00-05:00"
+        assert view.choices[0].attendance[0].local_start == "2026-03-03T16:00:00+01:00"
+    }
 }
 
 test "a shift anchored on the previous date can contain both readings of a repeated hour" {
-    let args = ["suggest", "2026-11-01", "2026-11-02", "examples/overnight.team", "--days", "SA", "--hours", "23:00-02:00",
-                "--duration", "30", "--step", "30", "--overlap", "--limit", "10"]
-    let req = team_request(args)?
-    let view = suggestions(read_plan(req)?, req.search, false)?
-    assert view.eligible == 6
-    let repeated: u64 = 0
-    for item in view.choices {
-        if item.slot.start.starts_with("2026-11-01T01:00") { repeated += 1 }
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["suggest", "2026-11-01", "2026-11-02", "examples/overnight.team", "--days", "SA", "--hours", "23:00-02:00",
+                    "--duration", "30", "--step", "30", "--overlap", "--limit", "10"]
+        let req = team_request(args)?
+        let view = suggestions(read_plan(req)?, req.search, false)?
+        assert view.eligible == 6
+        let repeated: u64 = 0
+        for item in view.choices {
+            if item.slot.start.starts_with("2026-11-01T01:00") { repeated += 1 }
+        }
+        assert repeated == 2
     }
-    assert repeated == 2
 }
 
 test "weekly searches use the same local hours and selected weekdays" {
-    let args = ["weekly", "2026-03-02", "2026-04-06", "examples/edition.team", "--duration", "45",
-                "--days", "MO,WE", "--hours", "15:00-15:45", "--max-missed", "1"]
-    let req = team_request(args)?
-    let result = search_weeks(read_plan(req)?, req.search, false, 1)?
-    assert result.eligible == 1 && result.choices[0].visits.len() == 4
-    args[7] = "WE"
-    assert weekly_command(args)?.contains("No repeating time")
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["weekly", "2026-03-02", "2026-04-06", "examples/edition.team", "--duration", "45",
+                    "--days", "MO,WE", "--hours", "15:00-15:45", "--max-missed", "1"]
+        let req = team_request(args)?
+        let result = search_weeks(read_plan(req)?, req.search, false, 1)?
+        assert result.eligible == 1 && result.choices[0].visits.len() == 4
+        args[7] = "WE"
+        assert weekly_command(args)?.contains("No repeating time")
+    }
 }
 
 test "reject malformed organizer restrictions and repeated masks" {
-    for pair in [["--days", "MO,MO"], ["--days", "X"], ["--hours", "12:00-12:00"], ["--hours", "24:00-08:00"]] {
-        assert (try team_request(["suggest", "2026-03-01", "2026-03-02", "x", "--duration", "45", pair[0], pair[1]])) is .Err
+    provide { std.sys.Host } {
+        let cases1: Vec<Vec<str>> = [["--days", "MO,MO"], ["--days", "X"], ["--hours", "12:00-12:00"], ["--hours", "24:00-08:00"]]
+        for pair in cases1 {
+            assert (try team_request(["suggest", "2026-03-01", "2026-03-02", "x", "--duration", "45", pair[0].clone(), pair[1].clone()])) is .Err
+        }
     }
 }

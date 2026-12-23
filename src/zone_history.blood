@@ -45,7 +45,7 @@ fn finite_onsets(mut history: ZoneHistory, mut work: Expansion, index: u64, patt
 
 fn add_observance(mut history: ZoneHistory, mut work: Expansion, obs: Observance) fails { Invalid } {
     let index = history.clocks.len()
-    history.clocks.push(obs)
+    history.clocks.push(obs.clone())
     add_onset(mut history, index, obs.start)?
     for wall in obs.extra { add_onset(mut history, index, wall)? }
     if open_observance(obs) {
@@ -88,8 +88,8 @@ fn transition_data(mut history: ZoneHistory) -> ZoneData fails { Invalid } {
     let head = history.clocks[history.changes[0].observance]
     let initial = ZoneType { offset: head.prior, name: "UTC${offset_text(head.prior)}", dst: false }
     let data = ZoneData { types: [initial] }
-    for obs in history.clocks { data.types.push(obs.clock) }
-    let last = initial
+    for obs in history.clocks { data.types.push(obs.clock.clone()) }
+    let last = data.types[0].clone()
     let previous = head.prior
     for change in history.changes {
         let obs = history.clocks[change.observance]
@@ -105,7 +105,7 @@ fn transition_data(mut history: ZoneHistory) -> ZoneData fails { Invalid } {
         data.times.push(change.instant)
         data.indices.push(change.observance + 1)
         previous = obs.prior
-        last = obs.clock
+        last = obs.clock.clone()
     }
     data
 }
@@ -129,7 +129,7 @@ fn embedded_clock(mut work: Expansion, part: Component) -> Zone fails { Invalid 
     let data = transition_data(mut history)?
     let zone = zone_table(name, data)?
     let last = data.types[data.indices[data.indices.len() - 1]]
-    let future = continuation ?? ZoneRule { standard: last }
+    let future = continuation ?? ZoneRule { standard: last.clone() }
     let probe = recurring_clock(future, data.times[data.times.len() - 1] + 1)?
     if probe.offset != last.offset { fail Invalid { why: "the final recorded offset does not match the continuing clock rule" } }
     zone.future = .Some(future)

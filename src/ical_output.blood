@@ -45,7 +45,7 @@ fn open_calendar(name: str) -> CalendarWriter fails { Invalid } {
 
 fn finish_calendar(mut writer: CalendarWriter) -> str fails { Invalid } {
     write_line(mut writer, "END:VCALENDAR")?
-    writer.text
+    writer.text.clone()
 }
 
 fn compact_date(day: i64) -> str fails { Invalid } {

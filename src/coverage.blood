@@ -12,7 +12,7 @@ struct MemberCoverage {
 }
 
 fn range_index(ranges: Vec<Interval>) -> RangeIndex {
-    let index = RangeIndex { ranges }
+    let index = RangeIndex { ranges: ranges.clone() }
     let sum: i64 = 0
     for part in ranges {
         sum += elapsed(part)

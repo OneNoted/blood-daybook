@@ -21,7 +21,7 @@ fn calendar_offset(raw: str) -> i64 fails { Invalid } {
 
 fn observance_offset(part: Component, name: str) -> i64 fails { Invalid } {
     let field = required_property(part, name)?
-    if (attribute(field, "VALUE")? ?? "UTC-OFFSET").to_uppercase() != "UTC-OFFSET" {
+    if (attribute(field, "VALUE")? ?? "UTC-OFFSET").upper() != "UTC-OFFSET" {
         fail Invalid { why: "line ${field.line}: expected a UTC-OFFSET for $name" }
     }
     try { calendar_offset(field.value)? } catch {
@@ -30,7 +30,7 @@ fn observance_offset(part: Component, name: str) -> i64 fails { Invalid } {
 }
 
 fn require_observance_clock(field: Property) fails { Invalid } {
-    if attribute(field, "TZID")? is .Some { .. } || (attribute(field, "VALUE")? ?? "DATE-TIME").to_uppercase() != "DATE-TIME" {
+    if attribute(field, "TZID")? is .Some { .. } || (attribute(field, "VALUE")? ?? "DATE-TIME").upper() != "DATE-TIME" {
         fail Invalid { why: "line ${field.line}: expected a local onset without TZID" }
     }
 }

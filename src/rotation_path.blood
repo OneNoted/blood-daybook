@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct RotationScore {
     max_missed: u64 = 0
     worst_outside: i64 = 0
@@ -8,6 +9,7 @@ struct RotationScore {
     running_outside: i64 = 0
 }
 
+@derive(std.Json)
 struct RotationPath {
     costs: MeetingCosts
     score: RotationScore = RotationScore {}
@@ -20,7 +22,7 @@ fn empty_rotation(people: u64) -> RotationPath {
 }
 
 fn extend_rotation(path: RotationPath, option: WeekOption, index: u64) -> RotationPath {
-    let next = path
+    let next = path.clone()
     next.picks.push(index)
     next.score.total_outside += option.visit.total
     for i in 0..option.costs.missed.len() {
@@ -53,5 +55,5 @@ fn best_rotation(paths: Vec<RotationPath>) -> RotationPath {
     for i in 1..paths.len() {
         if fairer_path(paths[i], best) { best = paths[i] }
     }
-    best
+    best.clone()
 }

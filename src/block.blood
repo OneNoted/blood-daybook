@@ -2,6 +2,7 @@ namespace daybook
 
 const MAX_COLLISIONS: u64 = 10000
 
+@derive(std.Json)
 struct BusyPolicy {
     before: i64 = 0
     after: i64 = 0

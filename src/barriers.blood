@@ -7,6 +7,7 @@ struct Barrier {
     reserved: i64
 }
 
+@derive(std.Json)
 struct MemberStarts {
     member: MemberIdentity
     available: u64 = 0
@@ -36,12 +37,12 @@ fn add_barrier(mut report: Assessment, gap: Barrier) {
     report.missing += gap.missing
     report.largest = later(report.largest, gap.missing)
     report.off_shift += gap.off_shift
-    report.barriers.push(gap)
+    report.barriers.push(gap.clone())
 }
 
 fn choose_guests(mut report: Assessment, options: Vec<Barrier>, needed: u64) {
     if needed == 0 { return }
-    let order = options
+    let order = options.clone()
     order.sort_by(|a: Barrier, b: Barrier| -> std.Ordering {
         if a.missing != b.missing { std.Ord.cmp(a.missing, b.missing) }
         else if a.off_shift != b.off_shift { std.Ord.cmp(a.off_shift, b.off_shift) }

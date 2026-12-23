@@ -1,42 +1,51 @@
 namespace daybook
 
 test "Gregorian leap centuries and exact ISO fields" {
-    assert leap_year(2000) && !leap_year(1900) && !leap_year(2100)
-    assert ordinal(parse_date("2024-12-31")?) == 366
-    assert ordinal(parse_date("1900-03-01")?) == 60
-    for raw in ["1900-02-29", "2001-02-29", "2000-00-01", "0000-01-01", "2000-04-31",
-                "2000-13-01", "2000-01-00", "20000101", "2000-1-01", " 001-01-01", "20ø-03-01"] {
-        assert (try parse_date(raw)) is .Err
+    provide { std.sys.Host } {
+        assert leap_year(2000) && !leap_year(1900) && !leap_year(2100)
+        assert ordinal(parse_date("2024-12-31")?) == 366
+        assert ordinal(parse_date("1900-03-01")?) == 60
+        for raw in ["1900-02-29", "2001-02-29", "2000-00-01", "0000-01-01", "2000-04-31",
+                    "2000-13-01", "2000-01-00", "20000101", "2000-1-01", " 001-01-01", "20ø-03-01"] {
+            assert (try parse_date(raw)) is .Err
+        }
     }
 }
 
 test "day numbers are reversible across epoch, leap days and terminal cycle days" {
-    assert unix_day(parse_date("0001-01-01")?) == FIRST_DAY
-    assert unix_day(parse_date("9999-12-31")?) == LAST_DAY
-    assert unix_day(parse_date("1970-01-01")?) == 0
-    for raw in ["0001-01-01", "0099-12-31", "0100-12-31", "0400-12-31", "0401-01-01",
-                "1600-02-29", "1900-03-01", "1969-12-31", "2000-12-31", "2400-02-29", "9999-12-31"] {
-        let day = unix_day(parse_date(raw)?)
-        assert iso_date(civil_day(day)?) == raw
+    provide { std.sys.Host } {
+        assert unix_day(parse_date("0001-01-01")?) == FIRST_DAY
+        assert unix_day(parse_date("9999-12-31")?) == LAST_DAY
+        assert unix_day(parse_date("1970-01-01")?) == 0
+        for raw in ["0001-01-01", "0099-12-31", "0100-12-31", "0400-12-31", "0401-01-01",
+                    "1600-02-29", "1900-03-01", "1969-12-31", "2000-12-31", "2400-02-29", "9999-12-31"] {
+            let day = unix_day(parse_date(raw)?)
+            assert iso_date(civil_day(day)?) == raw
+        }
+        assert (try civil_day(LAST_DAY + 1)) is .Err
+        assert (try civil_day(FIRST_DAY - 1)) is .Err
     }
-    assert (try civil_day(LAST_DAY + 1)) is .Err
-    assert (try civil_day(FIRST_DAY - 1)) is .Err
 }
 
 test "the ISO week year follows Thursday even across calendar boundaries" {
-    assert day_info(FIRST_DAY)?.iso_week == "0001-W01-1"
-    assert day_info(LAST_DAY)?.iso_week == "9999-W52-5"
-    assert day_info(-1)?.weekday == "Wednesday" && day_info(-5)?.weekday == "Saturday"
-    assert day_info(unix_day(parse_date("2019-12-30")?))?.iso_week == "2020-W01-1"
-    assert day_info(unix_day(parse_date("2021-01-03")?))?.iso_week == "2020-W53-7"
+    provide { std.sys.Host } {
+        assert day_info(FIRST_DAY)?.iso_week == "0001-W01-1"
+        assert day_info(LAST_DAY)?.iso_week == "9999-W52-5"
+        assert day_info(-1)?.weekday == "Wednesday" && day_info(-5)?.weekday == "Saturday"
+        assert day_info(unix_day(parse_date("2019-12-30")?))?.iso_week == "2020-W01-1"
+        assert day_info(unix_day(parse_date("2021-01-03")?))?.iso_week == "2020-W53-7"
+    }
 }
 
 test "adding signed days checks syntax, bounds and duplicate options" {
-    assert date_command(["date", "2024-03-01", "--add", "-1"])?.starts_with("2024-02-29  Thursday")
-    assert date_command(["date", "1999-12-31", "--json", "--add", "+1"])?.contains("2000-01-01")
-    for args in [["date"], ["date", "9999-12-31", "--add", "1"], ["date", "2024-01-01", "--add", ""],
-                 ["date", "2024-01-01", "--add", "--1"], ["date", "2024-01-01", "--json", "--json"],
-                 ["date", "2000-01-01", "--add"], ["date", "2000-01-01", "--add", "1", "--add", "2"]] {
-        assert (try date_command(args)) is .Err
+    provide { std.sys.Host } {
+        assert date_command(["date", "2024-03-01", "--add", "-1"])?.starts_with("2024-02-29  Thursday")
+        assert date_command(["date", "1999-12-31", "--json", "--add", "+1"])?.contains("2000-01-01")
+        let cases1: Vec<Vec<str>> = [["date"], ["date", "9999-12-31", "--add", "1"], ["date", "2024-01-01", "--add", ""],
+                     ["date", "2024-01-01", "--add", "--1"], ["date", "2024-01-01", "--json", "--json"],
+                     ["date", "2000-01-01", "--add"], ["date", "2000-01-01", "--add", "1", "--add", "2"]]
+        for args in cases1 {
+            assert (try date_command(args)) is .Err
+        }
     }
 }

@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct MonthTotals {
     month: str
     name: str
@@ -8,6 +9,7 @@ struct MonthTotals {
     days_off: i64
 }
 
+@derive(std.Json)
 struct YearTotals {
     year: i64
     months: Vec<MonthTotals> = []
@@ -16,6 +18,7 @@ struct YearTotals {
     days_off: i64 = 0
 }
 
+@derive(std.Json)
 struct MonthCell {
     date: str
     day: i64
@@ -24,11 +27,13 @@ struct MonthCell {
     label: str = ""
 }
 
+@derive(std.Json)
 struct MonthRow {
     iso_week: str
     days: Vec<Option<MonthCell>> = []
 }
 
+@derive(std.Json)
 struct MonthView {
     totals: MonthTotals
     rows: Vec<MonthRow> = []
@@ -37,7 +42,7 @@ struct MonthView {
 fn month_name(month: i64) -> str {
     let names = ["January", "February", "March", "April", "May", "June", "July",
                  "August", "September", "October", "November", "December"]
-    names[(month - 1).to_u64()]
+    names[(month - 1).to_u64()].clone()
 }
 
 fn month_start(raw: str) -> Date fails { Invalid } {
@@ -99,7 +104,7 @@ fn render_month(page: MonthView) -> str {
     out.push("\nISO week  Mo  Tu  We  Th  Fr  Sa  Su")
     let notes = ""
     for row in page.rows {
-        let line = row.iso_week
+        let line = row.iso_week.clone()
         for day in row.days {
             if day is .Some(cell) {
                 let mark = if cell.open { " " } else { "." }

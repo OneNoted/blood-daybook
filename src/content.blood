@@ -23,7 +23,7 @@ fn property_name(text: str, from: u64, to: u64) -> str fails { Invalid } {
         if c == '-' || std.text.is_ascii_digit(c) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') { continue }
         fail Invalid { why: "invalid property or parameter name" }
     }
-    text[from..to].to_uppercase()
+    text[from..to].upper()
 }
 
 fn attribute_value(text: str, mut at: u64) -> str fails { Invalid } {
@@ -35,7 +35,7 @@ fn attribute_value(text: str, mut at: u64) -> str fails { Invalid } {
         let c = text.byte(at)
         if c == 34 {
             if !quoted { fail Invalid { why: "unexpected quote inside parameter" } }
-            let value = text[start..at]
+            let value = text[start..at].clone()
             at += 1
             return value
         }
@@ -44,7 +44,7 @@ fn attribute_value(text: str, mut at: u64) -> str fails { Invalid } {
     }
     if quoted { fail Invalid { why: "unterminated quoted parameter" } }
     if at == start { fail Invalid { why: "empty parameter value" } }
-    text[start..at]
+    text[start..at].clone()
 }
 
 fn content_line(text: str, number: u64) -> Property fails { Invalid } {
@@ -56,7 +56,7 @@ fn content_line(text: str, number: u64) -> Property fails { Invalid } {
     let at: u64 = 0
     while at < n && text.byte(at) != ':' && text.byte(at) != ';' { at += 1 }
     let key = property_name(text, 0, at)?
-    let field = Property { line: number, key }
+    let field = Property { line: number, key: key.clone() }
     while at < n && text.byte(at) == ';' {
         at += 1
         let first = at
@@ -78,8 +78,8 @@ fn content_line(text: str, number: u64) -> Property fails { Invalid } {
         field.attributes.push(move attr)
     }
     if at == n || text.byte(at) != ':' { fail Invalid { why: "expected ':' before $key value" } }
-    field.value = text[at + 1..n]
-    field
+    field.value = text[at + 1..n].clone()
+    field.clone()
 }
 
 fn attribute(field: Property, name: str) -> Option<str> fails { Invalid } {
@@ -88,13 +88,13 @@ fn attribute(field: Property, name: str) -> Option<str> fails { Invalid } {
         if item.values.len() != 1 || item.values[0] == "" {
             fail Invalid { why: "expected one $name parameter value for ${field.key}" }
         }
-        return .Some(item.values[0])
+        return .Some(item.values[0].clone())
     }
     .None
 }
 
 fn decode_text(raw: str) -> str fails { Invalid } {
-    if !raw.contains("\\") { return raw }
+    if !raw.contains("\\") { return raw.clone() }
     let result = ""
     let start: u64 = 0
     let at: u64 = 0
@@ -129,7 +129,7 @@ fn calendar_lines(data: [u8]) -> Vec<Property> fails { Invalid } {
             let end = newline
             if end > pos && newline < data.len() && data[end - 1] == 13 { end -= 1 }
             if unfolded.len() + end - pos > PROPERTY_BYTES { fail Invalid { why: "line $first exceeds 32 KiB" } }
-            unfolded.extend_from_slice(data[pos..end])
+            unfolded.push_bytes(data[pos..end])
             pos = newline
             if pos == data.len() { break }
             pos += 1
@@ -149,4 +149,4 @@ fn calendar_lines(data: [u8]) -> Vec<Property> fails { Invalid } {
     result
 }
 
-fn text_lines(text: str) -> Vec<Property> fails { Invalid } { calendar_lines(text.view_of())? }
+fn text_lines(text: str) -> Vec<Property> fails { Invalid } { calendar_lines(text)? }

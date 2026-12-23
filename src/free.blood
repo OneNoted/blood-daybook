@@ -6,6 +6,7 @@ struct FreeOptions {
     minimum: i64 = 1
 }
 
+@derive(std.Json)
 struct FreeView {
     zone: str
     window: TimeRange
@@ -19,10 +20,10 @@ struct FreeView {
 
 fn free_option(mut options: FreeOptions, name: str, value: str) fails { Invalid } {
     if name == "--min" { options.minimum = signed_number(value, 1, 10080, "minimum minutes")? * 60 }
-    else if name == "--hours" { options.hours = value }
+    else if name == "--hours" { options.hours = value.clone() }
     else {
         if value == "" || value.starts_with("-") { fail Invalid { why: "expected a work calendar path after --work" } }
-        options.work = .Some(value)
+        options.work = .Some(value.clone())
     }
 }
 
@@ -63,7 +64,7 @@ fn free_view(list: Agenda, hours: OpeningHours, policy: BusyPolicy, minimum: i64
     let open_seconds = total_seconds(plan.open)
     let free_seconds = total_seconds(plan.free)
     FreeView {
-        zone: list.zone.name, window: time_range(list.zone, window)?, open_seconds,
+        zone: list.zone.name.clone(), window: time_range(list.zone, window)?, open_seconds,
         blocked_seconds: open_seconds - free_seconds, free_seconds, minimum_seconds: minimum,
         usable_seconds: total_seconds(plan.usable), ranges: describe_ranges(list.zone, plan.usable)?,
     }

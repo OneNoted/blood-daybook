@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct ClockReading {
     zone: str
     local: str
@@ -10,6 +11,7 @@ struct ClockReading {
     weekday: str
 }
 
+@derive(std.Json)
 struct InstantView {
     unix_seconds: i64
     utc: str
@@ -17,6 +19,7 @@ struct InstantView {
     clocks: Vec<ClockReading> = []
 }
 
+@derive(std.Json)
 struct Conversion {
     requested: str
     instants: Vec<InstantView> = []
@@ -35,7 +38,7 @@ fn read_clock(zone: Zone, instant: i64) -> ClockReading fails { Invalid } {
         Invalid { why } => fail Invalid { why: "${zone.name}: $why" },
     }
     ClockReading {
-        zone: zone.name, local, offset: offset_text(kind.offset), offset_seconds: kind.offset,
+        zone: zone.name.clone(), local, offset: offset_text(kind.offset), offset_seconds: kind.offset,
         abbreviation: kind.name, daylight: kind.dst, weekday: weekday_name(weekday(day_at(seconds))),
     }
 }
@@ -68,8 +71,8 @@ fn zone_options(request: Vec<str>) -> ZoneOptions needs { std.sys.Fs } fails { I
         } else if word.starts_with("-") {
             fail Invalid { why: "unexpected, repeated or incomplete option '$word'" }
         } else {
-            if requested.get_view(word) is .Some { .. } { fail Invalid { why: "duplicate zone '$word'" } }
-            requested.insert(word, i)
+            if requested.get_cloned(word) is .Some { .. } { fail Invalid { why: "duplicate zone '$word'" } }
+            requested.insert(word.clone(), i)
             let zone = get_zone(mut names, word)?
             opts.zones.push(move zone)
         }
@@ -88,7 +91,7 @@ fn convert_clocks(raw: str, options: ZoneOptions, from_unix: bool) -> Conversion
         wall = parse_wall(raw)?
         seconds = resolve_time(options.zones[0], wall, options.policy)?
     }
-    let result = Conversion { requested: raw }
+    let result = Conversion { requested: raw.clone() }
     for instant in seconds {
         let shift = if from_unix { 0i64 } else { wall_in(options.zones[0], instant)? - wall }
         let item = InstantView { unix_seconds: instant, utc: utc_text(instant)?, shifted_seconds: shift }
@@ -115,6 +118,7 @@ fn conversion_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invali
     out
 }
 
+@derive(std.Json)
 struct TransitionView {
     utc: str
     unix_seconds: i64
@@ -124,6 +128,7 @@ struct TransitionView {
     after: ClockReading
 }
 
+@derive(std.Json)
 struct YearChanges {
     zone: str
     utc_year: i64
@@ -133,7 +138,7 @@ struct YearChanges {
 fn transition_year(zone: Zone, year: i64) -> YearChanges fails { Invalid } {
     let start = unix_day(make_date(year, 1, 1)?) * DAY_SECONDS
     let end = (before_year(year + 1) - EPOCH_DAYS) * DAY_SECONDS
-    let report = YearChanges { zone: zone.name, utc_year: year }
+    let report = YearChanges { zone: zone.name.clone(), utc_year: year }
     for edge in clock_changes(zone, start, end)? {
         let delta = edge.after.offset - edge.before.offset
         let kind = if delta > 0 { "gap" } else if delta < 0 { "fold" } else { "label" }

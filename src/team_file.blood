@@ -27,7 +27,7 @@ fn member_line(mut member: Member, mut seen: MemberLines, owner: str, line: str,
         seen.work = true
     } else if key == "prefer" {
         if member.role == .Resource { fail Invalid { why: "resources cannot express time preferences" } }
-        let hours = member.preferred ?? OpeningHours {}
+        let hours = member.preferred.clone() ?? OpeningHours {}
         set_shifts(mut hours, words)?
         member.preferred = .Some(hours)
     } else if key == "date" && words.len() == 3 {

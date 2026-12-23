@@ -56,7 +56,7 @@ fn rule_label(mut cur: RuleCursor) -> str fails { Invalid } {
         if !letter && !(quoted && (c == '-' || c == '+' || std.text.is_ascii_digit(c))) { break }
         cur.pos += 1
     }
-    let value = cur.text[first..cur.pos]
+    let value = cur.text[first..cur.pos].clone()
     if value.len() < 3 || (quoted && !take_rule(mut cur, '>')) {
         fail Invalid { why: "invalid time zone abbreviation in TZ rule" }
     }
@@ -100,7 +100,7 @@ fn change_rule(mut cur: RuleCursor) -> ChangeRule fails { Invalid } {
 
 fn parse_zone_rule(text: str) -> ZoneRule fails { Invalid } {
     if text.len() > 1024 { fail Invalid { why: "TZ rule exceeds 1024 bytes" } }
-    let cur = RuleCursor { text }
+    let cur = RuleCursor { text: text.clone() }
     let label = rule_label(mut cur)?
     let offset = -rule_hms(mut cur, 24)?
     let result = ZoneRule { standard: ZoneType { name: label, offset, dst: false } }
@@ -153,7 +153,7 @@ fn recurring_clock(rule: ZoneRule, instant: i64) -> ZoneType fails { Invalid } {
             if start <= instant && start >= latest { latest = start; daylight = true }
             if finish <= instant && finish > latest { latest = finish; daylight = false }
         }
-        if daylight { return season.clock }
+        if daylight { return season.clock.clone() }
     }
-    rule.standard
+    rule.standard.clone()
 }

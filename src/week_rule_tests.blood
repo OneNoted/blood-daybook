@@ -1,53 +1,63 @@
 namespace daybook
 
 test "week years include late December and early January with the requested week start" {
-    let first = period_example("2019-12-30", "FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO,FR", 0)?
-    assert first.len() == 2 && first[0] == "2019-12-30" && first[1] == "2020-01-03"
-    let last = period_example("2021-01-01", "FREQ=YEARLY;BYWEEKNO=-1,53;BYDAY=MO,FR", 0)?
-    assert last.len() == 2 && last[0] == "2020-12-28" && last[1] == "2021-01-01"
-    let sunday = period_example("2019-12-29", "FREQ=YEARLY;WKST=SU;BYWEEKNO=1", 0)?
-    assert sunday.len() == 7 && sunday[0] == "2019-12-29" && sunday[6] == "2020-01-04"
+    provide { std.sys.Host } {
+        let first = period_example("2019-12-30", "FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO,FR", 0)?
+        assert first.len() == 2 && first[0] == "2019-12-30" && first[1] == "2020-01-03"
+        let last = period_example("2021-01-01", "FREQ=YEARLY;BYWEEKNO=-1,53;BYDAY=MO,FR", 0)?
+        assert last.len() == 2 && last[0] == "2020-12-28" && last[1] == "2021-01-01"
+        let sunday = period_example("2019-12-29", "FREQ=YEARLY;WKST=SU;BYWEEKNO=1", 0)?
+        assert sunday.len() == 7 && sunday[0] == "2019-12-29" && sunday[6] == "2020-01-04"
+    }
 }
 
 test "missing week 53 never consumes a start and an open schedule seeks into the previous December" {
-    let dates = sample_series("DTSTART;VALUE=DATE:20151228\nRRULE:FREQ=YEARLY;BYWEEKNO=53;BYDAY=MO;COUNT=3", "2015-01-01", "2029-01-01")?
-    assert dates.len() == 3 && dates[0].recurrence_id == "20151228"
-    assert dates[1].recurrence_id == "20201228" && dates[2].recurrence_id == "20261228"
-    let spec = "DTSTART:20191230T103000Z\nRRULE:FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO;INTERVAL=2"
-    let near = sample_series(spec, "2025-12-27", "2026-01-02")?
-    assert near.len() == 1 && near[0].recurrence_id == "20251229T103000Z"
-    assert sample_series(spec, "2024-12-29", "2025-01-03")?.len() == 0
+    provide { std.sys.Host } {
+        let dates = sample_series("DTSTART;VALUE=DATE:20151228\nRRULE:FREQ=YEARLY;BYWEEKNO=53;BYDAY=MO;COUNT=3", "2015-01-01", "2029-01-01")?
+        assert dates.len() == 3 && dates[0].recurrence_id == "20151228"
+        assert dates[1].recurrence_id == "20201228" && dates[2].recurrence_id == "20261228"
+        let spec = "DTSTART:20191230T103000Z\nRRULE:FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO;INTERVAL=2"
+        let near = sample_series(spec, "2025-12-27", "2026-01-02")?
+        assert near.len() == 1 && near[0].recurrence_id == "20251229T103000Z"
+        assert sample_series(spec, "2024-12-29", "2025-01-03")?.len() == 0
+    }
 }
 
 test "month and date filters use the civil date and positions cover the full week year" {
-    let dates = period_example("2019-12-30", "FREQ=YEARLY;BYWEEKNO=1,-1;BYMONTH=12;BYDAY=MO,TU;BYSETPOS=1,-1", 0)?
-    assert dates.len() == 2 && dates[0] == "2019-12-30" && dates[1] == "2020-12-29"
-    let first = period_example("2020-01-01", "FREQ=YEARLY;BYWEEKNO=1;BYYEARDAY=1", 0)?
-    assert first.len() == 1 && first[0] == "2020-01-01"
-    let last = period_example("2020-12-31", "FREQ=YEARLY;BYWEEKNO=-1;BYMONTHDAY=-1", 0)?
-    assert last.len() == 1 && last[0] == "2020-12-31"
+    provide { std.sys.Host } {
+        let dates = period_example("2019-12-30", "FREQ=YEARLY;BYWEEKNO=1,-1;BYMONTH=12;BYDAY=MO,TU;BYSETPOS=1,-1", 0)?
+        assert dates.len() == 2 && dates[0] == "2019-12-30" && dates[1] == "2020-12-29"
+        let first = period_example("2020-01-01", "FREQ=YEARLY;BYWEEKNO=1;BYYEARDAY=1", 0)?
+        assert first.len() == 1 && first[0] == "2020-01-01"
+        let last = period_example("2020-12-31", "FREQ=YEARLY;BYWEEKNO=-1;BYMONTHDAY=-1", 0)?
+        assert last.len() == 1 && last[0] == "2020-12-31"
+    }
 }
 
 test "every fourth day of a week falls in its assigned year" {
-    for year in 1990..2030 {
-        for start in 1..8 {
-            let y = year.to_i64()
-            let key = start.to_i64()
-            let first = first_numbered_week(y, key)
-            let next = first_numbered_week(y + 1, key)
-            assert weekday(first) == key && (next - first == 364 || next - first == 371)
-            assert civil_day(first + 3)?.year == y && civil_day(next - 4)?.year == y
-            assert numbered_year(first - 1, civil_day(first - 1)?.year, key) == y - 1
-            assert numbered_year(first, civil_day(first)?.year, key) == y
+    provide { std.sys.Host } {
+        for year in 1990..2030 {
+            for start in 1..8 {
+                let y = year.to_i64()
+                let key = start.to_i64()
+                let first = first_numbered_week(y, key)
+                let next = first_numbered_week(y + 1, key)
+                assert weekday(first) == key && (next - first == 364 || next - first == 371)
+                assert civil_day(first + 3)?.year == y && civil_day(next - 4)?.year == y
+                assert numbered_year(first - 1, civil_day(first - 1)?.year, key) == y - 1
+                assert numbered_year(first, civil_day(first)?.year, key) == y
+            }
         }
     }
 }
 
 test "week numbers exclude invalid frequencies, ordinal weekdays and clock observances" {
-    for rule in ["FREQ=MONTHLY;BYWEEKNO=1", "FREQ=YEARLY;BYWEEKNO=0", "FREQ=YEARLY;BYWEEKNO=54",
-                 "FREQ=YEARLY;BYWEEKNO=-54", "FREQ=YEARLY;BYWEEKNO=2;BYDAY=1MO", "FREQ=HOURLY;BYWEEKNO=-1"] {
-        assert (try parse_rule(rule, .Universal)) is .Err
+    provide { std.sys.Host } {
+        for rule in ["FREQ=MONTHLY;BYWEEKNO=1", "FREQ=YEARLY;BYWEEKNO=0", "FREQ=YEARLY;BYWEEKNO=54",
+                     "FREQ=YEARLY;BYWEEKNO=-54", "FREQ=YEARLY;BYWEEKNO=2;BYDAY=1MO", "FREQ=HOURLY;BYWEEKNO=-1"] {
+            assert (try parse_rule(rule, .Universal)) is .Err
+        }
+        let base = "TZOFFSETFROM:+0530\nTZOFFSETTO:+0600\nDTSTART:20260101T020000"
+        assert (try example_observance("DAYLIGHT", "$base\nRRULE:FREQ=YEARLY;BYWEEKNO=1;BYDAY=TH")) is .Err
     }
-    let base = "TZOFFSETFROM:+0530\nTZOFFSETTO:+0600\nDTSTART:20260101T020000"
-    assert (try example_observance("DAYLIGHT", "$base\nRRULE:FREQ=YEARLY;BYWEEKNO=1;BYDAY=TH")) is .Err
 }

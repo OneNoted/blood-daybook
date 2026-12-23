@@ -44,7 +44,7 @@ fn delta_rows(mut text: str, effect: str, delta: TimeDelta) {
 fn version_cells(version: Option<VisitVersion>) -> str {
     if version is .Some(value) {
         let item = value.event
-        return csv_row([item.start_utc, item.end_utc, item.summary, item.location, item.status, "${value.sequence}"])
+        return csv_row([item.start_utc.clone(), item.end_utc.clone(), item.summary.clone(), item.location.clone(), item.status.clone(), "${value.sequence}"])
     }
     ",,,,,"
 }
@@ -65,7 +65,7 @@ fn changes_csv(report: ChangeReport) -> str {
             if fields != "" { fields.push(" ") }
             fields.push(field)
         }
-        let prefix = csv_row([row.action, row.uid, row.recurrence_id, fields])
+        let prefix = csv_row([row.action.clone(), row.uid.clone(), row.recurrence_id.clone(), fields])
         text.push("\n$prefix,${version_cells(row.before)},${version_cells(row.after)}")
     }
     text

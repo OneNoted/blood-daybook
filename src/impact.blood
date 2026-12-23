@@ -7,6 +7,7 @@ struct ComparedCalendars {
     policy: BusyPolicy
 }
 
+@derive(std.Json)
 struct TimeDelta {
     before_seconds: i64
     after_seconds: i64
@@ -16,6 +17,7 @@ struct TimeDelta {
     lost: Vec<TimeRange>
 }
 
+@derive(std.Json)
 struct CalendarImpact {
     reserved: TimeDelta
     simultaneous: TimeDelta
@@ -26,10 +28,10 @@ fn read_versions(first: i64, end: i64, clock: str, old: str, new: str, against: 
     let zones = ZoneBook {}
     let zone = get_zone(mut zones, clock)?
     let window = date_window(zone, first, end)?
-    let before = collect_agenda(mut zones, zone, window, [old], .Some(policy))?
-    let after = collect_agenda(mut zones, zone, window, [new], .Some(policy))?
-    let context = collect_agenda(mut zones, zone, window, against, .Some(policy))?
-    ComparedCalendars { old: before, new: after, context, policy }
+    let before = collect_agenda(mut zones, zone, window, [old.clone()], .Some(policy.clone()))?
+    let after = collect_agenda(mut zones, zone, window, [new.clone()], .Some(policy.clone()))?
+    let context = collect_agenda(mut zones, zone, window, against, .Some(policy.clone()))?
+    ComparedCalendars { old: before, new: after, context, policy: policy.clone() }
 }
 
 fn double_booked(load: Occupancy) -> Vec<Interval> {

@@ -1,74 +1,90 @@
 namespace daybook
 
 test "hourly rules filter the hour and expand minutes and seconds in each selected interval" {
-    let spec = "DTSTART:20260306T091500Z\nRRULE:FREQ=HOURLY;INTERVAL=2;BYHOUR=9,13,16;BYMINUTE=15,45;BYSECOND=0,30;BYSETPOS=1,-1;COUNT=5"
-    let items = sample_series(spec, "2026-03-06", "2026-03-10")?
-    assert items.len() == 5 && items[0].recurrence_id == "20260306T091500Z"
-    assert items[1].recurrence_id == "20260306T094530Z" && items[2].recurrence_id == "20260306T131500Z"
-    assert items[3].recurrence_id == "20260306T134530Z" && items[4].recurrence_id == "20260307T091500Z"
+    provide { std.sys.Host } {
+        let spec = "DTSTART:20260306T091500Z\nRRULE:FREQ=HOURLY;INTERVAL=2;BYHOUR=9,13,16;BYMINUTE=15,45;BYSECOND=0,30;BYSETPOS=1,-1;COUNT=5"
+        let items = sample_series(spec, "2026-03-06", "2026-03-10")?
+        assert items.len() == 5 && items[0].recurrence_id == "20260306T091500Z"
+        assert items[1].recurrence_id == "20260306T094530Z" && items[2].recurrence_id == "20260306T131500Z"
+        assert items[3].recurrence_id == "20260306T134530Z" && items[4].recurrence_id == "20260307T091500Z"
+    }
 }
 
 test "minute and second filters retain the alignment of the anchor across midnight" {
-    let minutes = "DTSTART:19691231T235742Z\nRRULE:FREQ=MINUTELY;INTERVAL=7;BYMINUTE=57,4,18;COUNT=3"
-    let rows = sample_series(minutes, "1969-12-31", "1970-01-02")?
-    assert rows.len() == 3 && rows[1].recurrence_id == "19700101T000442Z" && rows[2].recurrence_id == "19700101T001842Z"
-    let seconds = "DTSTART:19691231T235957Z\nRRULE:FREQ=SECONDLY;INTERVAL=7;BYSECOND=57,4,18;UNTIL=19700101T000018Z"
-    let ticks = sample_series(seconds, "1969-12-31", "1970-01-02")?
-    assert ticks.len() == 3 && ticks[1].recurrence_id == "19700101T000004Z" && ticks[2].recurrence_id == "19700101T000018Z"
+    provide { std.sys.Host } {
+        let minutes = "DTSTART:19691231T235742Z\nRRULE:FREQ=MINUTELY;INTERVAL=7;BYMINUTE=57,4,18;COUNT=3"
+        let rows = sample_series(minutes, "1969-12-31", "1970-01-02")?
+        assert rows.len() == 3 && rows[1].recurrence_id == "19700101T000442Z" && rows[2].recurrence_id == "19700101T001842Z"
+        let seconds = "DTSTART:19691231T235957Z\nRRULE:FREQ=SECONDLY;INTERVAL=7;BYSECOND=57,4,18;UNTIL=19700101T000018Z"
+        let ticks = sample_series(seconds, "1969-12-31", "1970-01-02")?
+        assert ticks.len() == 3 && ticks[1].recurrence_id == "19700101T000004Z" && ticks[2].recurrence_id == "19700101T000018Z"
+    }
 }
 
 test "subday calendar filters include leap days and ignore later starts past the UTC bound" {
-    let yearly = "DTSTART:20240229T100000Z\nRRULE:FREQ=HOURLY;BYYEARDAY=60;BYHOUR=10,14;UNTIL=20250301T100000Z"
-    let days = sample_series(yearly, "2024-01-01", "2025-03-03")?
-    assert days.len() == 3 && days[1].recurrence_id == "20240229T140000Z" && days[2].recurrence_id == "20250301T100000Z"
-    let end = "DTSTART:20260331T140000Z\nRRULE:FREQ=MINUTELY;BYMONTHDAY=-1;BYHOUR=14;BYMINUTE=0;BYDAY=TU,TH;COUNT=2"
-    assert sample_series(end, "2026-03-01", "2026-05-01")?[1].recurrence_id == "20260430T140000Z"
+    provide { std.sys.Host } {
+        let yearly = "DTSTART:20240229T100000Z\nRRULE:FREQ=HOURLY;BYYEARDAY=60;BYHOUR=10,14;UNTIL=20250301T100000Z"
+        let days = sample_series(yearly, "2024-01-01", "2025-03-03")?
+        assert days.len() == 3 && days[1].recurrence_id == "20240229T140000Z" && days[2].recurrence_id == "20250301T100000Z"
+        let end = "DTSTART:20260331T140000Z\nRRULE:FREQ=MINUTELY;BYMONTHDAY=-1;BYHOUR=14;BYMINUTE=0;BYDAY=TU,TH;COUNT=2"
+        assert sample_series(end, "2026-03-01", "2026-05-01")?[1].recurrence_id == "20260430T140000Z"
+    }
 }
 
 test "hourly wall periods skip a spring gap and choose the first reading of a repeated hour" {
-    let gap = "DTSTART;TZID=America/New_York:20260308T013000\nRRULE:FREQ=HOURLY;COUNT=3"
-    let items = sample_series(gap, "2026-03-08", "2026-03-09")?
-    assert items.len() == 3 && items[0].recurrence_id == "20260308T063000Z"
-    assert items[1].recurrence_id == "20260308T073000Z" && items[2].recurrence_id == "20260308T083000Z"
-    let fold = "DTSTART;TZID=America/New_York:20261101T003000\nRRULE:FREQ=HOURLY;COUNT=3"
-    let later = sample_series(fold, "2026-11-01", "2026-11-02")?
-    assert later.len() == 3 && later[1].recurrence_id == "20261101T053000Z" && later[2].recurrence_id == "20261101T073000Z"
+    provide { std.sys.Host } {
+        let gap = "DTSTART;TZID=America/New_York:20260308T013000\nRRULE:FREQ=HOURLY;COUNT=3"
+        let items = sample_series(gap, "2026-03-08", "2026-03-09")?
+        assert items.len() == 3 && items[0].recurrence_id == "20260308T063000Z"
+        assert items[1].recurrence_id == "20260308T073000Z" && items[2].recurrence_id == "20260308T083000Z"
+        let fold = "DTSTART;TZID=America/New_York:20261101T003000\nRRULE:FREQ=HOURLY;COUNT=3"
+        let later = sample_series(fold, "2026-11-01", "2026-11-02")?
+        assert later.len() == 3 && later[1].recurrence_id == "20261101T053000Z" && later[2].recurrence_id == "20261101T073000Z"
+    }
 }
 
 test "minute visits preserve a moved instance, exclusion and independent addition" {
-    let spec = "DTSTART:20260306T235900Z\nDURATION:PT2M\nRRULE:FREQ=MINUTELY;COUNT=4\nEXDATE:20260307T000000Z\nRDATE:20260307T003004Z"
-    let change = "RECURRENCE-ID:20260307T000100Z\nDTSTART:20260307T003000Z"
-    let rows = sample_series("$spec\nEND:VEVENT\nBEGIN:VEVENT\nUID:study\n$change", "2026-03-07", "2026-03-08")?
-    assert rows.len() == 4 && rows[0].recurrence_id == "20260306T235900Z"
-    assert rows[1].recurrence_id == "20260307T000200Z"
-    assert rows[2].recurrence_id == "20260307T000100Z" && rows[2].start == parse_wall("2026-03-07T00:30")?
-    assert rows[3].recurrence_id == "20260307T003004Z"
+    provide { std.sys.Host } {
+        let spec = "DTSTART:20260306T235900Z\nDURATION:PT2M\nRRULE:FREQ=MINUTELY;COUNT=4\nEXDATE:20260307T000000Z\nRDATE:20260307T003004Z"
+        let change = "RECURRENCE-ID:20260307T000100Z\nDTSTART:20260307T003000Z"
+        let rows = sample_series("$spec\nEND:VEVENT\nBEGIN:VEVENT\nUID:study\n$change", "2026-03-07", "2026-03-08")?
+        assert rows.len() == 4 && rows[0].recurrence_id == "20260306T235900Z"
+        assert rows[1].recurrence_id == "20260307T000200Z"
+        assert rows[2].recurrence_id == "20260307T000100Z" && rows[2].start == parse_wall("2026-03-07T00:30")?
+        assert rows[3].recurrence_id == "20260307T003004Z"
+    }
 }
 
 test "open and counted fixed clock series seek across centuries without replaying minutes" {
-    let open = "DTSTART:00010101T000017Z\nRRULE:FREQ=MINUTELY;INTERVAL=30"
-    let last = sample_series(open, "9999-12-30", "9999-12-31")?
-    assert last.len() == 48 && last[47].recurrence_id == "99991230T233017Z"
-    let counted = "DTSTART:00010101T004500Z\nRRULE:FREQ=HOURLY;BYMINUTE=15,45;COUNT=175298736"
-    let day = sample_series(counted, "9999-12-30", "9999-12-31")?
-    assert day.len() == 1 && day[0].recurrence_id == "99991230T001500Z"
-    assert sample_series("$open;COUNT=600000", "9999-12-30", "9999-12-31")?.len() == 0
+    provide { std.sys.Host } {
+        let open = "DTSTART:00010101T000017Z\nRRULE:FREQ=MINUTELY;INTERVAL=30"
+        let last = sample_series(open, "9999-12-30", "9999-12-31")?
+        assert last.len() == 48 && last[47].recurrence_id == "99991230T233017Z"
+        let counted = "DTSTART:00010101T004500Z\nRRULE:FREQ=HOURLY;BYMINUTE=15,45;COUNT=175298736"
+        let day = sample_series(counted, "9999-12-30", "9999-12-31")?
+        assert day.len() == 1 && day[0].recurrence_id == "99991230T001500Z"
+        assert sample_series("$open;COUNT=600000", "9999-12-30", "9999-12-31")?.len() == 0
+    }
 }
 
 test "sparse second filters skip entire days without leaving the original interval grid" {
-    let spec = "DTSTART:20260101T070501Z\nRRULE:FREQ=SECONDLY;BYHOUR=7,19;BYMINUTE=5;BYSECOND=1;COUNT=90"
-    let items = sample_series(spec, "2026-02-14", "2026-02-20")?
-    assert items.len() == 2 && items[0].recurrence_id == "20260214T070501Z"
-    assert items[1].recurrence_id == "20260214T190501Z"
-    let sparse = "DTSTART:20260310T080002Z\nRRULE:FREQ=SECONDLY;INTERVAL=7;BYSECOND=2;COUNT=4"
-    assert sample_series(sparse, "2026-03-10", "2026-03-11")?[3].recurrence_id == "20260310T082102Z"
+    provide { std.sys.Host } {
+        let spec = "DTSTART:20260101T070501Z\nRRULE:FREQ=SECONDLY;BYHOUR=7,19;BYMINUTE=5;BYSECOND=1;COUNT=90"
+        let items = sample_series(spec, "2026-02-14", "2026-02-20")?
+        assert items.len() == 2 && items[0].recurrence_id == "20260214T070501Z"
+        assert items[1].recurrence_id == "20260214T190501Z"
+        let sparse = "DTSTART:20260310T080002Z\nRRULE:FREQ=SECONDLY;INTERVAL=7;BYSECOND=2;COUNT=4"
+        assert sample_series(sparse, "2026-03-10", "2026-03-11")?[3].recurrence_id == "20260310T082102Z"
+    }
 }
 
 test "date-only subday rules, ordinal limits and inconsistent clock anchors are rejected" {
-    for name in ["HOURLY", "MINUTELY", "SECONDLY"] {
-        assert (try parse_rule("FREQ=$name", .WholeDay)) is .Err
-        assert (try parse_rule("FREQ=$name;BYDAY=-1MO", .Named)) is .Err
-        let spec = "DTSTART:20260306T080000Z\nRRULE:FREQ=$name;BYHOUR=9;COUNT=3"
-        assert (try sample_series(spec, "2026-03-06", "2026-03-07")) is .Err
+    provide { std.sys.Host } {
+        for name in ["HOURLY", "MINUTELY", "SECONDLY"] {
+            assert (try parse_rule("FREQ=$name", .WholeDay)) is .Err
+            assert (try parse_rule("FREQ=$name;BYDAY=-1MO", .Named)) is .Err
+            let spec = "DTSTART:20260306T080000Z\nRRULE:FREQ=$name;BYHOUR=9;COUNT=3"
+            assert (try sample_series(spec, "2026-03-06", "2026-03-07")) is .Err
+        }
     }
 }

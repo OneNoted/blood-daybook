@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct FreeBusyInfo {
     start_utc: str
     end_utc: str
@@ -26,7 +27,7 @@ fn utc_value(raw: str) -> i64 fails { Invalid } {
 
 fn required_utc(part: Component, name: str) -> i64 fails { Invalid } {
     let field = required_property(part, name)?
-    if attribute(field, "TZID")? is .Some { .. } || (attribute(field, "VALUE")? ?? "DATE-TIME").to_uppercase() != "DATE-TIME" {
+    if attribute(field, "TZID")? is .Some { .. } || (attribute(field, "VALUE")? ?? "DATE-TIME").upper() != "DATE-TIME" {
         fail Invalid { why: "line ${field.line}: $name must be a UTC date-time" }
     }
     try { utc_value(field.value)? } catch {
@@ -35,7 +36,7 @@ fn required_utc(part: Component, name: str) -> i64 fails { Invalid } {
 }
 
 fn utc_period(raw: str) -> Interval fails { Invalid } {
-    let parts = raw.to_uppercase().split("/")
+    let parts = raw.upper().split("/")
     if parts.len() != 2 { fail Invalid { why: "expected start/end or start/duration" } }
     let start = utc_value(parts[0])?
     let finish = parts[1]
@@ -49,10 +50,10 @@ fn utc_period(raw: str) -> Interval fails { Invalid } {
 }
 
 fn read_busy_field(mut report: FreeBusy, field: Property) fails { Invalid } {
-    if attribute(field, "TZID")? is .Some { .. } || (attribute(field, "VALUE")? ?? "PERIOD").to_uppercase() != "PERIOD" {
+    if attribute(field, "TZID")? is .Some { .. } || (attribute(field, "VALUE")? ?? "PERIOD").upper() != "PERIOD" {
         fail Invalid { why: "expected UTC PERIOD values" }
     }
-    let kind = (attribute(field, "FBTYPE")? ?? "BUSY").to_uppercase()
+    let kind = (attribute(field, "FBTYPE")? ?? "BUSY").upper()
     property_name(kind, 0, kind.len())?
     for entry in field.value.split(",") {
         let span = utc_period(entry)?

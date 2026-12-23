@@ -3,6 +3,7 @@ namespace daybook
 const PLANNER_STARTS: u64 = 12000
 const PLANNER_INTERVALS: u64 = 25000
 
+@derive(std.Json)
 struct PlannerDay {
     date: str
     weekday: i64
@@ -10,12 +11,14 @@ struct PlannerDay {
     end: i64
 }
 
+@derive(std.Json)
 struct PlannerClock {
     name: str
     sections: Vec<ClockSection>
     days: Vec<PlannerDay> = []
 }
 
+@derive(std.Json)
 struct PlannerRow {
     member: MemberIdentity
     open: Vec<Interval>
@@ -23,11 +26,13 @@ struct PlannerRow {
     preferred: Vec<Interval>
 }
 
+@derive(std.Json)
 struct PlannerSlots {
     duration: i64
     choices: Vec<Candidate>
 }
 
+@derive(std.Json)
 struct Planner {
     team: str
     zone: str
@@ -44,7 +49,7 @@ struct Planner {
 
 fn planner_clock(zone: Zone, window: Interval) -> PlannerClock fails { Invalid } {
     let sections = clock_sections(zone, Interval { start: window.start, end: window.end + 1 })?
-    let result = PlannerClock { name: zone.name, sections }
+    let result = PlannerClock { name: zone.name.clone(), sections }
     let day = day_at(wall_in(zone, window.start)?)
     let last = day_at(wall_in(zone, window.end - 1)?)
     let start = day_boundary(zone, day)?
@@ -67,8 +72,8 @@ fn add_planner_clock(mut planner: Planner, zone: Zone) fails { Invalid } {
 fn make_planner(plan: TeamPlan, durations: Vec<i64>, step: i64) -> Planner fails { Invalid } {
     let team = plan.team
     let result = Planner {
-        team: team.name, zone: plan.zone.name, window: window_interval(plan.window),
-        required: team.required, people: team.people, step, common: plan.common, everyone: plan.everyone,
+        team: team.name.clone(), zone: plan.zone.name.clone(), window: window_interval(plan.window),
+        required: team.required, people: team.people, step, common: plan.common.clone(), everyone: plan.everyone.clone(),
     }
     add_planner_clock(mut result, plan.zone)?
     let count = plan.common.len() + plan.everyone.len()

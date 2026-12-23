@@ -20,7 +20,7 @@ fn hold_text(value: str, name: str) -> str fails { Invalid } {
         let c = value.byte(i)
         if c < 32 || c == 127 { fail Invalid { why: "use a single line of plain text for $name" } }
     }
-    value
+    value.clone()
 }
 
 fn set_hold_option(mut hold: Hold, name: str, value: str) fails { Invalid } {
@@ -68,7 +68,7 @@ fn hold_weekly(hold: Hold, view: WeeklyView) -> str fails { Invalid } {
     let selected = view.choices[hold_index(hold, view.choices.len())?]
     let visits: Vec<TimeRange> = []
     for date in selected.dates {
-        if date.visit is .Some(item) { visits.push(item.slot) }
+        if date.visit is .Some(item) { visits.push(item.slot.clone()) }
     }
     hold_calendar(hold, visits)?
 }

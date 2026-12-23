@@ -30,8 +30,8 @@ fn clock_source(args: Vec<str>, prefix: u64) -> ClockSource needs { std.sys.Fs }
             try { installed_definitions(mut result.zones, doc)? } catch {
                 Invalid { why } => fail Invalid { why: "$path: $why" },
             }
-        } else { result.words.push(word) }
+        } else { result.words.push(word.clone()) }
         i += 1
     }
-    result
+    result.clone()
 }

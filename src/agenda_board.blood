@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct BoardEvent {
     source: u64
     title: str
@@ -12,6 +13,7 @@ struct BoardEvent {
     seconds: i64
 }
 
+@derive(std.Json)
 struct AgendaBoard {
     title: str
     zone: str
@@ -31,7 +33,7 @@ fn display_title(item: AgendaEntry, masked: bool) -> str {
 
 fn agenda_board(list: Agenda, files: Vec<str>, title: str, masked: bool) -> AgendaBoard fails { Invalid } {
     if list.items.len() > 5000 { fail Invalid { why: "at most 5000 events per visual agenda, shorten the range or filter the results" } }
-    let board = AgendaBoard { title, zone: list.zone.name, masked, days: arrange_agenda(list)? }
+    let board = AgendaBoard { title: title.clone(), zone: list.zone.name.clone(), masked, days: arrange_agenda(list)? }
     let bytes: u64 = 0
     for i in 0..list.sources.len() {
         let label = list.sources[i].name

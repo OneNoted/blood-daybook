@@ -31,7 +31,7 @@ fn rank_assessments(mut options: Vec<Assessment>, limit: u64) {
     options.sort_by(|a: Assessment, b: Assessment| -> std.Ordering { assessment_order(a, b) })
     if options.len() <= limit { return }
     let first: Vec<Assessment> = []
-    for i in 0..limit { first.push(options[i]) }
+    for i in 0..limit { first.push(options[i].clone()) }
     options = first
 }
 
@@ -61,7 +61,7 @@ fn search_assessments(plan: TeamPlan, rules: SearchRules, quorum: u64, at: Optio
         }
         if result.feasible > 0 { continue }
         let key = barrier_key(check)
-        if positions.get_view(key) is .Some(index) {
+        if positions.get_cloned(key) is .Some(index) {
             if assessment_order(check, blocked[index]) == .Less { blocked[index] = move check }
         } else {
             positions.insert(key, blocked.len())

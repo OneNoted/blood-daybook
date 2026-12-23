@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct RotationDate {
     first: str
     end_exclusive: str
@@ -9,6 +10,7 @@ struct RotationDate {
     visit: Option<Suggestion> = .None
 }
 
+@derive(std.Json)
 struct RotationView {
     team: str
     zone: str
@@ -30,7 +32,7 @@ fn rotation_view(plan: TeamPlan, rules: SearchRules, everyone: bool, misses: u64
     let quorum = people_quorum(plan.team, rules, everyone)?
     let solution = search_rotation(plan, rules, quorum, misses)?
     let view = RotationView {
-        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        team: plan.team.name.clone(), zone: plan.zone.name.clone(), window: time_range(plan.zone, window_interval(plan.window))?,
         people: plan.team.people, quorum, duration_seconds: rules.duration, step_seconds: rules.step,
         allowed_misses: misses, empty_weeks: solution.skipped,
     }
@@ -70,7 +72,7 @@ fn rotation_hold(view: RotationView, hold: Hold) -> str fails { Invalid } {
     if view.score is .None { fail Invalid { why: "no schedule meets the missed-week limit" } }
     let visits: Vec<TimeRange> = []
     for week in view.weeks {
-        if week.visit is .Some(item) { visits.push(item.slot) }
+        if week.visit is .Some(item) { visits.push(item.slot.clone()) }
     }
     hold_calendar(hold, visits)?
 }

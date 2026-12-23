@@ -53,7 +53,7 @@ fn guest_slots(times: MemberTime, member: u64, slots: Vec<DeskSlot>, guests: u64
     let offer = GuestSlots { member, eligible: available.len() }
     for option in available {
         if offer.options.len() == guests { break }
-        offer.options.push(option)
+        offer.options.push(option.clone())
     }
     offer
 }

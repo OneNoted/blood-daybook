@@ -31,7 +31,7 @@ fn local_instants(zone: Zone, wall: i64) -> Vec<i64> fails { Invalid } {
 fn gap_change(zone: Zone, wall: i64) -> ClockChange fails { Invalid } {
     for change in clock_changes(zone, wall - 2 * DAY_SECONDS, wall + 2 * DAY_SECONDS)? {
         if change.instant + change.before.offset <= wall && wall < change.instant + change.after.offset {
-            return change
+            return change.clone()
         }
     }
     fail Invalid { why: "no valid clock or gap for ${wall_text(wall)?} in ${zone.name}" }

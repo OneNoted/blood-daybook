@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct WaitingGuest {
     guest: MemberIdentity
     eligible: u64
@@ -33,14 +34,14 @@ fn capacity_group(plan: TeamPlan, grid: AppointmentGrid, owners: Vec<Option<u64>
     let waiting = WaitingGuest { guest: identity, eligible: grid.guests[start].eligible, reason: "no-opening" }
     if waiting.eligible == 0 { return waiting }
     waiting.reason = "capacity"
-    let queue = [start]
+    let queue: Vec<u64> = [start]
     let reached: Vec<bool> = Vec.filled(grid.guests.len(), false)
     let slots: Vec<bool> = Vec.filled(grid.slots.len(), false)
     reached[start] = true
     let pos: u64 = 0
     while pos < queue.len() {
         let guest = grid.guests[queue[pos]]
-        waiting.competing.push(plan.team.members[guest.member].id)
+        waiting.competing.push(plan.team.members[guest.member].id.clone())
         pos += 1
         if guest.eligible > guest.options.len() { fail Invalid { why: "capacity group has unexamined openings" } }
         for offer in guest.options {

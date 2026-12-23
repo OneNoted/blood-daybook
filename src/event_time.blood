@@ -42,13 +42,13 @@ fn explicit_instant(zone: Zone, wall: i64) -> i64 fails { Invalid } {
 }
 
 fn event_value(mut zones: ZoneBook, base: Zone, field: Property) -> Moment needs { std.sys.Fs } fails { Invalid } {
-    let kind = (attribute(field, "VALUE")? ?? "DATE-TIME").to_uppercase()
+    let kind = (attribute(field, "VALUE")? ?? "DATE-TIME").upper()
     let tzid = attribute(field, "TZID")?
     let raw = field.value
     if kind == "DATE" {
         if tzid is .Some { .. } { fail Invalid { why: "TZID cannot be attached to a DATE" } }
         let day = basic_date(raw)?
-        return Moment { wall: day * DAY_SECONDS, instant: day_boundary(base, day)?, zone: base, form: .WholeDay }
+        return Moment { wall: day * DAY_SECONDS, instant: day_boundary(base, day)?, zone: base.clone(), form: .WholeDay }
     }
     if kind != "DATE-TIME" { fail Invalid { why: "expected VALUE=DATE or DATE-TIME" } }
     if raw.ends_with("Z") || raw.ends_with("z") {
@@ -57,7 +57,7 @@ fn event_value(mut zones: ZoneBook, base: Zone, field: Property) -> Moment needs
         return Moment { wall: instant, instant, zone: utc_zone(), form: .Universal }
     }
     let wall = basic_stamp(raw)?
-    let zone = base
+    let zone = base.clone()
     let form = TimeForm.Floating
     if tzid is .Some(name) { zone = get_zone(mut zones, name)?; form = .Named }
     Moment { wall, instant: explicit_instant(zone, wall)?, zone, form }
@@ -70,7 +70,7 @@ fn event_time(mut zones: ZoneBook, base: Zone, field: Property) -> Moment needs 
 }
 
 fn parse_length(text: str) -> Length fails { Invalid } {
-    let raw = text.to_uppercase()
+    let raw = text.upper()
     let n = raw.len()
     let i: u64 = if raw.starts_with("+") { 1u64 } else { 0u64 }
     if i == n || raw.byte(i) != 'P' { fail Invalid { why: "expected a positive iCalendar duration" } }

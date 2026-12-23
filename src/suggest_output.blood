@@ -28,9 +28,9 @@ fn suggestions_csv(view: Suggestions) -> str {
         for entry in c.attendance {
             let who = entry.member
             let row = csv_row([
-                "${i + 1}", c.slot.start_utc, c.slot.end_utc, "${c.people}", "${c.worst_outside_seconds}",
-                "${c.total_outside_seconds}", who.id, who.label, who.role, who.zone, entry.local_start,
-                entry.local_end, entry.status, "${entry.outside_seconds}",
+                "${i + 1}", c.slot.start_utc.clone(), c.slot.end_utc.clone(), "${c.people}", "${c.worst_outside_seconds}",
+                "${c.total_outside_seconds}", who.id.clone(), who.label.clone(), who.role.clone(), who.zone.clone(), entry.local_start.clone(),
+                entry.local_end.clone(), entry.status.clone(), "${entry.outside_seconds}",
             ])
             out.push("\n$row")
         }

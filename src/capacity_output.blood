@@ -12,7 +12,7 @@ fn capacity_csv(view: CapacityView) -> str {
 }
 
 fn capacity_line(row: CapacityRow) -> str {
-    let label = row.period
+    let label = row.period.clone()
     if row.partial { label.push("*") }
     if row.elapsed_seconds == 0 { return "$label  no elapsed time" }
     let text = "$label  ${elapsed_text(row.open_seconds)} open  ${elapsed_text(row.blocked_seconds)} blocked"

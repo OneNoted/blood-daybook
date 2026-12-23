@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct Appointment {
     position: u64
     slot: TimeRange
@@ -9,6 +10,7 @@ struct Appointment {
     outside_seconds: i64
 }
 
+@derive(std.Json)
 struct AppointmentSchedule {
     team: str
     zone: str
@@ -28,7 +30,7 @@ fn describe_appointment(plan: TeamPlan, slot: DeskSlot, position: u64, guest: Gu
     if !person.available { fail Invalid { why: "allocated guest is unavailable" } }
     let visit = Appointment {
         position, slot: time_range(plan.zone, slot.span)?, eligible: guest.eligible,
-        guest: person, outside_seconds: person.outside_seconds,
+        guest: person.clone(), outside_seconds: person.outside_seconds,
     }
     for i in 0..plan.times.len() {
         let member = plan.team.members[i]
@@ -46,7 +48,7 @@ fn appointment_schedule(plan: TeamPlan, rules: SearchRules, pause: i64) -> Appoi
     let solution = allocate_appointments(grid)?
     let owners = appointment_owners(grid, solution)?
     let view = AppointmentSchedule {
-        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        team: plan.team.name.clone(), zone: plan.zone.name.clone(), window: time_range(plan.zone, window_interval(plan.window))?,
         duration_seconds: rules.duration, turnaround_seconds: pause, step_seconds: rules.step,
         slots: grid.slots.len(), guests: grid.guests.len(), score: solution.score,
     }

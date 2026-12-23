@@ -22,15 +22,15 @@ fn planner_durations(value: str) -> Vec<i64> fails { Invalid } {
 
 fn planner_request(args: Vec<str>) -> PlannerRequest fails { Invalid } {
     if args.len() < 4 { fail Invalid { why: "expected planner START END TEAM (--json or --html FILE)" } }
-    let team = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3] }
+    let team = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3].clone() }
     if team.end <= team.first || team.end - team.first > 42 { fail Invalid { why: "choose 1 through 42 planner dates" } }
     let req = PlannerRequest { team }
     let seen: Map<str, u64> = Map.new()
     let i: u64 = 4
     while i < args.len() {
         let word = args[i]
-        if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated planner option '$word'" } }
-        seen.insert(word, i)
+        if seen.get_cloned(word) is .Some { .. } { fail Invalid { why: "repeated planner option '$word'" } }
+        seen.insert(word.clone(), i)
         if word == "--json" { req.json = true }
         else if word == "--replace" { req.replace = true }
         else if word == "--html" && i + 1 < args.len() {

@@ -35,21 +35,21 @@ fn valid_uid(uid: str) -> str fails { Invalid } {
     if uid.trim() == "" || single_line(uid) != uid || uid.len() > 1024 {
         fail Invalid { why: "UID must be a nonblank single line of at most 1024 bytes" }
     }
-    uid
+    uid.clone()
 }
 
 fn event_details(mut zones: ZoneBook, base: Zone, part: Component) -> EventInfo needs { std.sys.Fs } fails { Invalid } {
     let uid = valid_uid(decode_text(required_property(part, "UID")?.value)?)?
     let status = "CONFIRMED"
     if property(part, "STATUS")? is .Some(field) {
-        status = field.value.to_uppercase()
+        status = field.value.upper()
         if status != "CONFIRMED" && status != "TENTATIVE" && status != "CANCELLED" {
             fail Invalid { why: "line ${field.line}: invalid event STATUS '$status'" }
         }
     }
     let transparent = false
     if property(part, "TRANSP")? is .Some(field) {
-        let mode = field.value.to_uppercase()
+        let mode = field.value.upper()
         if mode != "OPAQUE" && mode != "TRANSPARENT" { fail Invalid { why: "line ${field.line}: invalid TRANSP" } }
         transparent = mode == "TRANSPARENT"
     }
@@ -81,13 +81,13 @@ fn event_length(mut zones: ZoneBook, base: Zone, part: Component, start: Moment)
         return Length { seconds: finish.instant - start.instant }
     }
     if duration is .Some(field) {
-        if (attribute(field, "VALUE")? ?? "DURATION").to_uppercase() != "DURATION" {
+        if (attribute(field, "VALUE")? ?? "DURATION").upper() != "DURATION" {
             fail Invalid { why: "line ${field.line}: expected VALUE=DURATION" }
         }
         let length = try { parse_length(field.value)? } catch {
             Invalid { why } => fail Invalid { why: "line ${field.line} (DURATION): $why" },
         }
-        if all_day && field.value.to_uppercase().contains("T") {
+        if all_day && field.value.upper().contains("T") {
             fail Invalid { why: "all-day event durations must use days or weeks" }
         }
         return length
@@ -108,7 +108,7 @@ fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Compon
     if end <= start.instant && (length.days > 0 || length.seconds > 0) {
         fail Invalid { why: "event has no elapsed time after local clock changes" }
     }
-    let event = Event { line: part.line, info, start, length }
+    let event = Event { line: part.line, info, start: start.clone(), length }
     if property(part, "RRULE")? is .Some(field) { event.pattern = .Some(event_pattern(mut work, start, field)?) }
     for field in part.fields {
         if field.key != "RDATE" && field.key != "EXDATE" { continue }
@@ -121,18 +121,18 @@ fn read_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, part: Compon
 
 fn read_calendar_parts(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label: str) -> Calendar needs { std.sys.Fs } fails { Invalid } {
     let name = if doc.name.trim() == "" { label } else { doc.name }
-    let result = Calendar { name, alarms: doc.alarms }
+    let result = Calendar { name: name.clone(), alarms: doc.alarms }
     read_reports(mut result, doc)?
     let found: Map<str, u64> = Map.new()
     let work = Expansion {}
     let detached: Vec<Component> = []
     for part in doc.events {
-        if property(part, "RECURRENCE-ID")? is .Some { .. } { detached.push(part); continue }
+        if property(part, "RECURRENCE-ID")? is .Some { .. } { detached.push(part.clone()); continue }
         let event = try { read_event(mut zones, mut work, base, part)? } catch {
             Invalid { why } => fail Invalid { why: "VEVENT at line ${part.line}: $why" },
         }
-        let uid = event.info.uid
-        if found.get_view(uid) is .Some(previous) {
+        let uid = event.info.uid.clone()
+        if found.get_cloned(uid) is .Some(previous) {
             fail Invalid { why: "line ${part.line}: duplicate UID '$uid' (first on line ${result.events[previous].line})" }
         }
         found.insert(uid, result.events.len())
@@ -148,7 +148,7 @@ fn read_calendar_parts(mut zones: ZoneBook, base: Zone, doc: CalendarDoc, label:
 
 fn file_label(path: str) -> str {
     let pieces = path.split("/")
-    pieces[pieces.len() - 1]
+    pieces[pieces.len() - 1].clone()
 }
 
 fn load_calendar(mut zones: ZoneBook, base: Zone, path: str) -> Calendar needs { std.sys.Fs } fails { Invalid } {

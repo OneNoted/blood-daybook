@@ -26,7 +26,7 @@ fn comparison_time(start: Moment) -> i64 {
 }
 
 fn generated_start(anchor: Moment, wall: i64) -> Option<Moment> fails { Invalid } {
-    if wall == anchor.wall { return .Some(anchor) }
+    if wall == anchor.wall { return .Some(anchor.clone()) }
     let day = day_at(wall)
     let instant = wall
     if anchor.form == .WholeDay {
@@ -38,7 +38,7 @@ fn generated_start(anchor: Moment, wall: i64) -> Option<Moment> fails { Invalid 
         instant = options[0]
         if anchor.form == .Named && instant == anchor.instant { return .None }
     }
-    .Some(Moment { wall, instant, zone: anchor.zone, form: anchor.form })
+    .Some(Moment { wall, instant, zone: anchor.zone.clone(), form: anchor.form })
 }
 
 fn period_starts(mut work: Expansion, pattern: Pattern, start: Moment, period: DayRange) -> Vec<Moment> fails { Invalid } {
@@ -117,7 +117,7 @@ fn series_starts(mut work: Expansion, pattern: Pattern, start: Moment, span: Int
                 accepted += 1
                 if candidate.instant >= span.start && candidate.instant < span.end {
                     if starts.len() >= MAX_OCCURRENCES { fail Invalid { why: "too many dates in series, shorten the range" } }
-                    starts.push(candidate)
+                    starts.push(candidate.clone())
                 }
                 if accepted == total { return starts }
             }

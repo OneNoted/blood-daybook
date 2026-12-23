@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct MemberIdentity {
     id: str
     label: str
@@ -7,6 +8,7 @@ struct MemberIdentity {
     zone: str
 }
 
+@derive(std.Json)
 struct MemberCheck {
     member: MemberIdentity
     calendars: u64
@@ -19,6 +21,7 @@ struct MemberCheck {
     has_preferences: bool
 }
 
+@derive(std.Json)
 struct Roster {
     team: str
     zone: str
@@ -29,7 +32,7 @@ struct Roster {
 }
 
 fn member_identity(member: Member) -> MemberIdentity {
-    MemberIdentity { id: member.id, label: member.label, role: role_text(member.role), zone: member.zone.name }
+    MemberIdentity { id: member.id.clone(), label: member.label.clone(), role: role_text(member.role), zone: member.zone.name.clone() }
 }
 
 fn inspect_member(mut zones: ZoneBook, member: Member) -> MemberCheck needs { std.sys.Fs } fails { Invalid } {
@@ -48,7 +51,7 @@ fn inspect_member(mut zones: ZoneBook, member: Member) -> MemberCheck needs { st
 
 fn roster(mut zones: ZoneBook, team: Team) -> Roster needs { std.sys.Fs } fails { Invalid } {
     let data = Roster {
-        team: team.name, zone: team.zone.name, required_people: team.required, optional_people: team.people - team.required,
+        team: team.name.clone(), zone: team.zone.name.clone(), required_people: team.required, optional_people: team.people - team.required,
         resources: team.members.len() - team.people,
     }
     for member in team.members {

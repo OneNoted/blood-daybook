@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct ClockSection {
     span: Interval
     offset: i64

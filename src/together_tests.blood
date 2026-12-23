@@ -8,49 +8,59 @@ fn short_plan(text: str, day: str) -> TeamPlan needs { std.sys.Fs } fails { Inva
 }
 
 test "team windows move as Europe and America change clocks on different Sundays" {
-    let text = "team Europe/Stockholm Handoff\nmember a required Europe/Stockholm East\nhours MO 09:00-17:00\nmember b required America/New_York West\nhours MO 09:00-17:00"
-    let before = short_plan(text, "2026-03-02")?
-    let between = short_plan(text, "2026-03-09")?
-    let after = short_plan(text, "2026-03-30")?
-    assert total_seconds(before.common) == 7200 && total_seconds(after.common) == 7200
-    assert total_seconds(between.common) == 10800
-    assert local_label(between.zone, between.common[0].start)? == "2026-03-09T14:00:00+01:00"
+    provide { std.sys.Host } {
+        let text = "team Europe/Stockholm Handoff\nmember a required Europe/Stockholm East\nhours MO 09:00-17:00\nmember b required America/New_York West\nhours MO 09:00-17:00"
+        let before = short_plan(text, "2026-03-02")?
+        let between = short_plan(text, "2026-03-09")?
+        let after = short_plan(text, "2026-03-30")?
+        assert total_seconds(before.common) == 7200 && total_seconds(after.common) == 7200
+        assert total_seconds(between.common) == 10800
+        assert local_label(between.zone, between.common[0].start)? == "2026-03-09T14:00:00+01:00"
+    }
 }
 
 test "required resources constrain the people window while optional guests only affect everyone" {
-    let text = "team UTC Study\nmember a required UTC A\nhours MO 09:00-17:00\nprefer MO 10:00-12:00\nmember b optional UTC B\nhours MO 14:00-16:00\nmember c resource UTC Room\nhours MO 11:00-15:00"
-    let plan = short_plan(text, "2026-03-09")?
-    let data = shared_time(plan, false, 3600)?
-    assert data.common_seconds == 14400 && data.all_seconds == 3600 && data.usable_seconds == 14400
-    assert data.members[0].preferred_free_seconds == 7200 && data.members[0].free_seconds == 28800
-    assert data.ranges.len() == 1 && data.ranges[0].start_utc == "2026-03-09T11:00:00Z"
-    assert shared_time(plan, true, 3601)?.ranges.len() == 0
+    provide { std.sys.Host } {
+        let text = "team UTC Study\nmember a required UTC A\nhours MO 09:00-17:00\nprefer MO 10:00-12:00\nmember b optional UTC B\nhours MO 14:00-16:00\nmember c resource UTC Room\nhours MO 11:00-15:00"
+        let plan = short_plan(text, "2026-03-09")?
+        let data = shared_time(plan, false, 3600)?
+        assert data.common_seconds == 14400 && data.all_seconds == 3600 && data.usable_seconds == 14400
+        assert data.members[0].preferred_free_seconds == 7200 && data.members[0].free_seconds == 28800
+        assert data.ranges.len() == 1 && data.ranges[0].start_utc == "2026-03-09T11:00:00Z"
+        assert shared_time(plan, true, 3601)?.ranges.len() == 0
+    }
 }
 
 test "team attendance follows the participant clock for floating events and whole dates" {
-    let raw = "team UTC Cover\nmember p required America/New_York Print\nhours SA 13:30-16:00\ncalendar press.ics"
-    let plan = short_plan(raw, "2026-03-07")?
-    assert plan.common.len() == 2 && plan.common[0].end == parse_wall("2026-03-07T19:15")?
-    assert plan.common[1].start == parse_wall("2026-03-07T20:00")?
-    let day = short_plan("$raw\nhours FR 09:00-17:00", "2026-03-06")?
-    assert day.common.len() == 0
+    provide { std.sys.Host } {
+        let raw = "team UTC Cover\nmember p required America/New_York Print\nhours SA 13:30-16:00\ncalendar press.ics"
+        let plan = short_plan(raw, "2026-03-07")?
+        assert plan.common.len() == 2 && plan.common[0].end == parse_wall("2026-03-07T19:15")?
+        assert plan.common[1].start == parse_wall("2026-03-07T20:00")?
+        let day = short_plan("$raw\nhours FR 09:00-17:00", "2026-03-06")?
+        assert day.common.len() == 0
+    }
 }
 
 test "team checks describe calendar coverage without copying event titles" {
-    let details = roster_command(["roster", "examples/press.team", "--json"])?
-    assert details.contains("\"required_people\":2") && details.contains("\"resources\":1")
-    assert !details.contains("Ink clinic") && details.contains("2026-04-02T00:00:00Z")
-    let raw = ["together", "2026-03-09", "2026-03-10", "examples/press.team", "--everyone", "--min", "45"]
-    let text = together_command(raw)?
-    assert text.contains("usable for everyone") && !text.contains("Repair bench")
-    raw.push("--csv")
-    assert together_command(raw)?.contains("start_utc,end_utc,seconds")
+    provide { std.sys.Host } {
+        let details = roster_command(["roster", "examples/press.team", "--json"])?
+        assert details.contains("\"required_people\":2") && details.contains("\"resources\":1")
+        assert !details.contains("Ink clinic") && details.contains("2026-04-02T00:00:00Z")
+        let raw: Vec<str> = ["together", "2026-03-09", "2026-03-10", "examples/press.team", "--everyone", "--min", "45"]
+        let text = together_command(raw)?
+        assert text.contains("usable for everyone") && !text.contains("Repair bench")
+        raw.push("--csv")
+        assert together_command(raw)?.contains("start_utc,end_utc,seconds")
+    }
 }
 
 test "one member outside report coverage fails the plan and an invalid time horizon is rejected" {
-    assert (try together_command(["together", "2026-04-01", "2026-04-05", "examples/press.team"])) is .Err
-    assert (try together_command(["together", "2026-01-01", "2028-01-01", "examples/press.team"])) is .Err
-    assert (try team_request(["together", "2026-03-01", "2026-03-15", "x", "--min", "0"])) is .Err
-    let raw = "team UTC Cover\nmember p required UTC Print\nhours MO 07:00-16:00\ncalendar missing.ics"
-    assert (try short_plan(raw, "2026-03-09")) is .Err
+    provide { std.sys.Host } {
+        assert (try together_command(["together", "2026-04-01", "2026-04-05", "examples/press.team"])) is .Err
+        assert (try together_command(["together", "2026-01-01", "2028-01-01", "examples/press.team"])) is .Err
+        assert (try team_request(["together", "2026-03-01", "2026-03-15", "x", "--min", "0"])) is .Err
+        let raw = "team UTC Cover\nmember p required UTC Print\nhours MO 07:00-16:00\ncalendar missing.ics"
+        assert (try short_plan(raw, "2026-03-09")) is .Err
+    }
 }

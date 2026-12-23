@@ -27,7 +27,7 @@ fn read_component(lines: Vec<Property>, mut index: u64, depth: u64) -> Component
     if first.key != "BEGIN" { fail Invalid { why: "line ${first.line}: expected BEGIN" } }
     if depth >= 8 { fail Invalid { why: "line ${first.line}: calendar nesting exceeds eight levels" } }
     let name = boundary_name(first)?
-    let result = Component { name, line: first.line }
+    let result = Component { name: name.clone(), line: first.line }
     index += 1
     while index < lines.len() {
         let field = lines[index]
@@ -43,7 +43,7 @@ fn read_component(lines: Vec<Property>, mut index: u64, depth: u64) -> Component
             if depth > 0 && child.name == "VEVENT" { fail Invalid { why: "line ${child.line}: nested VEVENT" } }
             result.children.push(move child)
         } else {
-            result.fields.push(field)
+            result.fields.push(field.clone())
             index += 1
         }
     }
@@ -57,9 +57,9 @@ fn property(component: Component, name: str) -> Option<Property> fails { Invalid
         if found is .Some(previous) {
             fail Invalid { why: "line ${field.line}: duplicate $name (first on line ${previous.line})" }
         }
-        found = .Some(field)
+        found = .Some(field.clone())
     }
-    found
+    found.clone()
 }
 
 fn required_property(component: Component, name: str) -> Property fails { Invalid } {
@@ -85,10 +85,10 @@ fn parse_document(lines: Vec<Property>) -> CalendarDoc fails { Invalid } {
     if index < lines.len() { fail Invalid { why: "line ${lines[index].line}: content after END:VCALENDAR" } }
     if required_property(root, "VERSION")?.value != "2.0" { fail Invalid { why: "expected iCalendar VERSION:2.0" } }
     if property(root, "CALSCALE")? is .Some(scale) {
-        if scale.value.to_uppercase() != "GREGORIAN" { fail Invalid { why: "line ${scale.line}: only Gregorian calendars are supported" } }
+        if scale.value.upper() != "GREGORIAN" { fail Invalid { why: "line ${scale.line}: only Gregorian calendars are supported" } }
     }
     if property(root, "METHOD")? is .Some(method) {
-        if method.value.to_uppercase() != "PUBLISH" {
+        if method.value.upper() != "PUBLISH" {
             fail Invalid { why: "line ${method.line}: import a calendar snapshot instead of a scheduling message" }
         }
     }
@@ -102,17 +102,17 @@ fn parse_document(lines: Vec<Property>) -> CalendarDoc fails { Invalid } {
                 result.alarms += 1
             }
             if result.events.len() >= 10000 { fail Invalid { why: "calendar exceeds 10000 events" } }
-            result.events.push(part)
+            result.events.push(part.clone())
         } else if part.name == "VTIMEZONE" {
             let tzid = required_property(part, "TZID")?
-            if identifiers.get_view(tzid.value) is .Some { .. } {
+            if identifiers.get_cloned(tzid.value) is .Some { .. } {
                 fail Invalid { why: "line ${tzid.line}: duplicate VTIMEZONE '${tzid.value}'" }
             }
             identifiers.insert(tzid.value, part.line)
-            result.zones.push(part)
+            result.zones.push(part.clone())
         } else if part.name == "STANDARD" || part.name == "DAYLIGHT" || part.name == "VALARM" {
             fail Invalid { why: "line ${part.line}: misplaced ${part.name}" }
-        } else { result.other.push(part) }
+        } else { result.other.push(part.clone()) }
     }
     result
 }

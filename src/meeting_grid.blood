@@ -4,7 +4,7 @@ fn organizer_windows(plan: TeamPlan, rules: SearchRules, sections: Vec<ClockSect
     let shifts = rules.shifts ?? Shifts { ranges: [Interval { start: 0, end: DAY_SECONDS }] }
     let hours = OpeningHours {}
     for i in 0..7 {
-        if rules.days.len() == 0 || rules.days[i] { hours.weekdays[i] = shifts }
+        if rules.days.len() == 0 || rules.days[i] { hours.weekdays[i] = shifts.clone() }
     }
     let local = local_openings(hours, plan.window.first_day - 1, plan.window.end_day - 1)?
     project_sections(local, sections)

@@ -35,7 +35,7 @@ fn select_moments(mut work: Expansion, dates: Vec<i64>, times: ClockFields, anch
     if positions.len() == 0 { return valid }
     let selected: Vec<Moment> = []
     for i in 0..valid.len() {
-        if selected_position(positions, i.to_i64() + 1, valid.len().to_i64()) { selected.push(valid[i]) }
+        if selected_position(positions, i.to_i64() + 1, valid.len().to_i64()) { selected.push(valid[i].clone()) }
     }
     selected
 }

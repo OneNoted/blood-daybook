@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct Attendance {
     member: MemberIdentity
     local_start: str
@@ -9,6 +10,7 @@ struct Attendance {
     outside_seconds: i64
 }
 
+@derive(std.Json)
 struct Suggestion {
     slot: TimeRange
     people: u64
@@ -17,6 +19,7 @@ struct Suggestion {
     attendance: Vec<Attendance> = []
 }
 
+@derive(std.Json)
 struct Suggestions {
     team: str
     zone: str
@@ -71,7 +74,7 @@ fn suggestions(plan: TeamPlan, rules: SearchRules, everyone: bool) -> Suggestion
     let quorum = people_quorum(plan.team, rules, everyone)?
     let search = suggest_slots(plan, rules, quorum)?
     let result = Suggestions {
-        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        team: plan.team.name.clone(), zone: plan.zone.name.clone(), window: time_range(plan.zone, window_interval(plan.window))?,
         quorum, people: plan.team.people, duration_seconds: rules.duration, step_seconds: rules.step,
         considered: search.considered, eligible: search.eligible,
     }

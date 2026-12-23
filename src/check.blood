@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct CalendarCheck {
     name: str
     zone: str
@@ -23,10 +24,10 @@ struct CalendarCheck {
 
 fn check_calendar(calendar: Calendar, base: Zone) -> CalendarCheck {
     let result = CalendarCheck {
-        name: calendar.name, zone: base.name, events: calendar.events.len(), ignored_components: calendar.ignored,
-        ignored_alarms: calendar.alarms, embedded_zones: calendar.embedded_zones,
+        name: calendar.name.clone(), zone: base.name.clone(), events: calendar.events.len(), ignored_components: calendar.ignored,
+        ignored_alarms: calendar.alarms, embedded_zones: calendar.embedded_zones.clone(),
     }
-    if calendar.report is .Some(report) { result.freebusy = .Some(report.info) }
+    if calendar.report is .Some(report) { result.freebusy = .Some(report.info.clone()) }
     for item in calendar.events {
         if is_series(item) { result.recurring += 1 }
         result.additions += item.exceptions.dates.len()
@@ -53,7 +54,7 @@ fn check_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
     while i < args.len() {
         let word = args[i]
         if word == "--json" && !json { json = true }
-        else if word == "--zone" && name is .None && i + 1 < args.len() { i += 1; name = .Some(args[i]) }
+        else if word == "--zone" && name is .None && i + 1 < args.len() { i += 1; name = .Some(args[i].clone()) }
         else { fail Invalid { why: "unexpected, repeated or incomplete option '$word'" } }
         i += 1
     }

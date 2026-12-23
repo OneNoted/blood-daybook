@@ -53,6 +53,6 @@ fn continuation_rule(standard: Observance, daylight: Observance) -> ZoneRule fai
     if standard.clock.dst || !daylight.clock.dst || standard.prior != daylight.clock.offset || daylight.prior != standard.clock.offset {
         fail Invalid { why: "open observances must be a matching STANDARD and DAYLIGHT pair" }
     }
-    let season = Daylight { clock: daylight.clock, start: recurring_change(daylight)?, finish: recurring_change(standard)? }
-    ZoneRule { standard: standard.clock, season: .Some(season) }
+    let season = Daylight { clock: daylight.clock.clone(), start: recurring_change(daylight)?, finish: recurring_change(standard)? }
+    ZoneRule { standard: standard.clock.clone(), season: .Some(season) }
 }

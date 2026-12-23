@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct BookingRef {
     source: u64
     calendar: str
@@ -10,6 +11,7 @@ struct BookingRef {
     snapshot: bool
 }
 
+@derive(std.Json)
 struct Conflict {
     first: u64
     second: u64
@@ -17,6 +19,7 @@ struct Conflict {
     actual_seconds: i64
 }
 
+@derive(std.Json)
 struct ConflictView {
     zone: str
     window: TimeRange
@@ -28,7 +31,7 @@ fn booking_index(mut view: ConflictView, mut refs: Vec<u64>, list: Agenda, index
     if refs[index] != 0 { return refs[index] - 1 }
     let item = list.items[index]
     view.events.push(BookingRef {
-        source: item.source, calendar: list.sources[item.source].name, uid: item.info.uid,
+        source: item.source, calendar: list.sources[item.source].name.clone(), uid: item.info.uid,
         recurrence_id: item.recurrence_id, summary: item.info.summary, tentative: item.info.status == "TENTATIVE",
         snapshot: item.report_parts is .Some { .. },
     })
@@ -39,7 +42,7 @@ fn booking_index(mut view: ConflictView, mut refs: Vec<u64>, list: Agenda, index
 fn conflict_view(list: Agenda, policy: BusyPolicy) -> ConflictView fails { Invalid } {
     let window = window_interval(list.window)
     let pairs = collision_pairs(busy_blocks(list.items, window, policy))?
-    let view = ConflictView { zone: list.zone.name, window: time_range(list.zone, window)? }
+    let view = ConflictView { zone: list.zone.name.clone(), window: time_range(list.zone, window)? }
     let refs: Vec<u64> = Vec.filled(list.items.len(), 0)
     for pair in pairs {
         let a = list.items[pair.first]
@@ -76,8 +79,8 @@ fn conflicts_csv(view: ConflictView) -> str {
         let a = view.events[pair.first]
         let b = view.events[pair.second]
         let row = csv_row([
-            pair.overlap.start, pair.overlap.end_exclusive, "${pair.overlap.seconds}", "${pair.actual_seconds}",
-            "${a.source}", a.uid, a.recurrence_id, "${b.source}", b.uid, b.recurrence_id,
+            pair.overlap.start.clone(), pair.overlap.end_exclusive.clone(), "${pair.overlap.seconds}", "${pair.actual_seconds}",
+            "${a.source}", a.uid.clone(), a.recurrence_id.clone(), "${b.source}", b.uid.clone(), b.recurrence_id.clone(),
         ])
         text.push("\n$row")
     }

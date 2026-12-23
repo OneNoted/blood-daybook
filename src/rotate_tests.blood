@@ -1,50 +1,56 @@
 namespace daybook
 
 test "rotation reports local and UTC times and charges the corresponding member after a resource" {
-    let args = ["rotate", "2026-02-23", "2026-04-06", "examples/rotation.team", "--duration", "60"]
-    let req = team_request(args)?
-    let view = rotation_view(read_plan(req)?, req.search, false, 0)?
-    assert view.meetings == 6 && view.empty_weeks == 0 && view.total_attendance == 18
-    assert view.preferences.len() == 4 && view.preferences[2].member.id == "index"
-    assert view.preferences[2].visits == 3 && view.preferences[3].visits == 3
-    let first = view.weeks[0].visit ?? fail Invalid { why: "expected a meeting" }
-    assert first.slot.start_utc == "2026-02-24T13:00:00Z"
-    assert first.attendance[0].local_start == "2026-02-24T18:30:00+05:30"
-    assert first.attendance[1].local_start == "2026-02-24T08:00:00-05:00"
-    assert first.attendance[2].member.role == "resource" && !first.attendance[4].available
-    assert rotation_text(view).contains("Caption desk  3/6 visits")
-    assert rotation_csv(view).split("\n").len() == 7
-    assert rotate_command(args)?.contains("18/24 places filled")
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["rotate", "2026-02-23", "2026-04-06", "examples/rotation.team", "--duration", "60"]
+        let req = team_request(args)?
+        let view = rotation_view(read_plan(req)?, req.search, false, 0)?
+        assert view.meetings == 6 && view.empty_weeks == 0 && view.total_attendance == 18
+        assert view.preferences.len() == 4 && view.preferences[2].member.id == "index"
+        assert view.preferences[2].visits == 3 && view.preferences[3].visits == 3
+        let first = view.weeks[0].visit ?? fail Invalid { why: "expected a meeting" }
+        assert first.slot.start_utc == "2026-02-24T13:00:00Z"
+        assert first.attendance[0].local_start == "2026-02-24T18:30:00+05:30"
+        assert first.attendance[1].local_start == "2026-02-24T08:00:00-05:00"
+        assert first.attendance[2].member.role == "resource" && !first.attendance[4].available
+        assert rotation_text(view).contains("Caption desk  3/6 visits")
+        assert rotation_csv(view).split("\n").len() == 7
+        assert rotate_command(args)?.contains("18/24 places filled")
+    }
 }
 
 test "the missed-week budget distinguishes an unavailable week from a week left unselected" {
-    let args = ["rotate", "2026-03-02", "2026-04-06", "examples/edition.team", "--duration", "45"]
-    let req = team_request(args)?
-    let view = rotation_view(read_plan(req)?, req.search, false, 0)?
-    assert view.score is .None && view.empty_weeks == 1 && view.meetings == 0
-    assert view.weeks[0].status == "unselected" && view.weeks[2].status == "unavailable"
-    assert rotation_text(view).contains("No schedule")
-    assert (try rotation_hold(view, Hold { rank: 1 })) is .Err
-    let working = rotation_view(read_plan(req)?, req.search, false, 1)?
-    assert working.meetings == 4 && working.weeks[2].visit is .None
-    let hold = Hold { rank: 1, uid: "spring", title: "Proof", stamp: .Some(0) }
-    let text = rotation_hold(working, hold)?
-    assert text.split("RDATE:").len() == 4 && !text.contains("20260316")
-    hold.rank = 2
-    assert (try rotation_hold(working, hold)) is .Err
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["rotate", "2026-03-02", "2026-04-06", "examples/edition.team", "--duration", "45"]
+        let req = team_request(args)?
+        let view = rotation_view(read_plan(req)?, req.search, false, 0)?
+        assert view.score is .None && view.empty_weeks == 1 && view.meetings == 0
+        assert view.weeks[0].status == "unselected" && view.weeks[2].status == "unavailable"
+        assert rotation_text(view).contains("No schedule")
+        assert (try rotation_hold(view, Hold { rank: 1 })) is .Err
+        let working = rotation_view(read_plan(req)?, req.search, false, 1)?
+        assert working.meetings == 4 && working.weeks[2].visit is .None
+        let hold = Hold { rank: 1, uid: "spring", title: "Proof", stamp: .Some(0) }
+        let text = rotation_hold(working, hold)?
+        assert text.split("RDATE:").len() == 4 && !text.contains("20260316")
+        hold.rank = 2
+        assert (try rotation_hold(working, hold)) is .Err
+    }
 }
 
 test "rotate refuses irrelevant or inconsistent search controls" {
-    let args = ["rotate", "2026-02-23", "2026-04-06", "examples/rotation.team", "--duration", "60"]
-    for word in ["--limit", "--overlap", "--distinct-days", "--min", "--unknown"] {
-        let bad = args.clone()
-        bad.push(word)
-        bad.push("1")
-        assert (try team_request(bad)) is .Err
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["rotate", "2026-02-23", "2026-04-06", "examples/rotation.team", "--duration", "60"]
+        for word in ["--limit", "--overlap", "--distinct-days", "--min", "--unknown"] {
+            let bad = args.clone()
+            bad.push(word.clone())
+            bad.push("1")
+            assert (try team_request(bad)) is .Err
+        }
+        args.push("--everyone")
+        assert rotate_command(args)?.contains("No schedule")
+        args.push("--quorum")
+        args.push("3")
+        assert (try rotate_command(args)) is .Err
     }
-    args.push("--everyone")
-    assert rotate_command(args)?.contains("No schedule")
-    args.push("--quorum")
-    args.push("3")
-    assert (try rotate_command(args)) is .Err
 }

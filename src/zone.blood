@@ -28,7 +28,7 @@ fn sorted_second(mut items: Vec<i64>, value: i64) {
 }
 
 fn zone_table(name: str, data: ZoneData) -> Zone fails { Invalid } {
-    let zone = Zone { name, data }
+    let zone = Zone { name: name.clone(), data: data.clone() }
     for kind in data.types { sorted_second(mut zone.offsets, kind.offset) }
     if data.footer != "" {
         let rule = try { parse_zone_rule(data.footer)? } catch {
@@ -47,11 +47,11 @@ fn load_zone(name: str) -> Zone needs { std.sys.Fs } fails { Invalid } {
 }
 
 fn get_zone(mut book: ZoneBook, name: str) -> Zone needs { std.sys.Fs } fails { Invalid } {
-    if book.by_name.get_view(name) is .Some(i) { return book.items[i] }
+    if book.by_name.get_cloned(name) is .Some(i) { return book.items[i].clone() }
     if book.items.len() == 128 { fail Invalid { why: "at most 128 distinct time zones per request" } }
     let zone = load_zone(name)?
-    book.by_name.insert(name, book.items.len())
-    book.items.push(zone)
+    book.by_name.insert(name.clone(), book.items.len())
+    book.items.push(zone.clone())
     zone
 }
 
@@ -75,7 +75,7 @@ fn clock_record(zone: Zone, instant: i64) -> ZoneType fails { Invalid } {
     }
     let after = first_after(data.times, instant)
     let k = if after == 0 { 0u64 } else { data.indices[after - 1] }
-    data.types[k]
+    data.types[k].clone()
 }
 
 fn clock_in(zone: Zone, instant: i64) -> ZoneType fails { Invalid } {

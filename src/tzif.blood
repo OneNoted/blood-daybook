@@ -39,7 +39,7 @@ fn zone_name(raw: str) -> str fails { Invalid } {
             if b != '_' && b != '+' && b != '-' { fail Invalid { why: "invalid time zone name '$raw'" } }
         }
     }
-    raw
+    raw.clone()
 }
 
 fn be_count(data: [u8], at: u64) -> u64 {

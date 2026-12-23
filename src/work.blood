@@ -19,11 +19,11 @@ fn office_week() -> WorkWeek {
 
 fn weekday_code(index: i64) -> str {
     let labels = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
-    labels[(index - 1).to_u64()]
+    labels[(index - 1).to_u64()].clone()
 }
 
 fn weekday_index(raw: str) -> i64 fails { Invalid } {
-    let key = raw.to_uppercase()
+    let key = raw.upper()
     for i in 1..8 {
         if key == weekday_code(i.to_i64()) { return i.to_i64() }
     }
@@ -58,7 +58,7 @@ fn work_line(mut week: WorkWeek, line: str) fails { Invalid } {
     }
     if week.decisions.len() == 4096 { fail Invalid { why: "at most 4096 date exceptions" } }
     let day = unix_day(parse_date(words[1])?)
-    if week.by_day.get_view("$day") is .Some { .. } { fail Invalid { why: "duplicate decision for ${words[1]}" } }
+    if week.by_day.get_cloned("$day") is .Some { .. } { fail Invalid { why: "duplicate decision for ${words[1]}" } }
     let label = trim_head(trim_head(line, action), words[1])
     if label.len() > 200 { fail Invalid { why: "date label exceeds 200 bytes" } }
     week.by_day.insert("$day", week.decisions.len())
@@ -91,7 +91,7 @@ fn regular_day(week: WorkWeek, number: i64) -> bool {
 }
 
 fn work_decision(week: WorkWeek, number: i64) -> Option<DayDecision> {
-    if week.by_day.get_view("$number") is .Some(index) { return .Some(week.decisions[index]) }
+    if week.by_day.get_cloned("$number") is .Some(index) { return .Some(week.decisions[index].clone()) }
     .None
 }
 

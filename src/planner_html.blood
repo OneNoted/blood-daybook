@@ -5,10 +5,10 @@ fn html_data(value: str) -> str {
 }
 
 fn html_path(path: str) -> str fails { Invalid } {
-    if path.starts_with("--") || !path.to_lowercase().ends_with(".html") {
+    if path.starts_with("--") || !path.lower().ends_with(".html") {
         fail Invalid { why: "choose an output ending in .html" }
     }
-    path
+    path.clone()
 }
 
 fn page_asset(name: str) -> str needs { std.sys.Fs } fails { Invalid } {
@@ -16,6 +16,7 @@ fn page_asset(name: str) -> str needs { std.sys.Fs } fails { Invalid } {
     std.sys.Fs.read_text(path) ?? fail Invalid { why: "cannot read $path, build the page from the project root" }
 }
 
+@derive(Copy, Eq)
 enum Page { Planner, Calendar }
 
 fn offline_page(kind: Page, json: str) -> str needs { std.sys.Fs } fails { Invalid } {

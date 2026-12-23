@@ -10,7 +10,7 @@ struct CapacityIndex {
 fn capacity_index(plan: OpeningPlan) -> CapacityIndex {
     CapacityIndex {
         open: range_index(plan.open), free: range_index(plan.free),
-        usable: range_index(plan.usable), bands: plan.load.bands,
+        usable: range_index(plan.usable), bands: plan.load.bands.clone(),
     }
 }
 
@@ -48,7 +48,7 @@ fn capacity_row(index: CapacityIndex, period: CapacityPeriod, full: CapacityPeri
     let end = earlier(period.end, full.end)
     let spans = date_slices(first, end, sections)
     let row = CapacityRow {
-        period: period.label, first: iso_date(civil_day(first)?), end_exclusive: iso_date(civil_day(end)?),
+        period: period.label.clone(), first: iso_date(civil_day(first)?), end_exclusive: iso_date(civil_day(end)?),
         partial: period.first != first || period.end != end, elapsed_seconds: total_seconds(spans),
     }
     for span in spans {

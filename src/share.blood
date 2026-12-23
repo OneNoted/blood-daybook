@@ -19,7 +19,7 @@ fn public_identifier(value: str) -> str fails { Invalid } {
         let c = value.byte(i)
         if c < 33 || c == 127 { fail Invalid { why: "expected a public UID without spaces or control characters" } }
     }
-    value
+    value.clone()
 }
 
 fn share_option(mut options: ShareOptions, key: str, value: str) fails { Invalid } {

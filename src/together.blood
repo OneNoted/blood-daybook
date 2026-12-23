@@ -16,6 +16,7 @@ struct TeamRequest {
     guest: str = ""
 }
 
+@derive(std.Json)
 struct TimeTotals {
     member: MemberIdentity
     open_seconds: i64
@@ -24,6 +25,7 @@ struct TimeTotals {
     preferred_free_seconds: i64
 }
 
+@derive(std.Json)
 struct SharedTime {
     team: str
     zone: str
@@ -38,7 +40,7 @@ struct SharedTime {
 
 fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
     if args.len() < 4 { fail Invalid { why: "expected ${args[0]} START END TEAM [--zone ZONE]" } }
-    let req = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3] }
+    let req = TeamRequest { first: date_number(args[1])?, end: date_number(args[2])?, path: args[3].clone() }
     let rotation = args[0] == "rotate"
     let probe = args[0] == "why"
     let appointments = args[0] == "appointments"
@@ -47,8 +49,8 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
     let seen: Map<str, u64> = Map.new()
     while i < args.len() {
         let word = args[i]
-        if seen.get_view(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
-        seen.insert(word, i)
+        if seen.get_cloned(word) is .Some { .. } { fail Invalid { why: "repeated option '$word'" } }
+        seen.insert(word.clone(), i)
         if appointments && (word == "--everyone" || word == "--quorum") {
             fail Invalid { why: "appointments schedules one guest per slot, remove '$word'" }
         }
@@ -88,7 +90,7 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
     }
     if search && req.search.duration == 0 { fail Invalid { why: "${args[0]} requires --duration MINUTES" } }
     if req.at is .Some { .. } {
-        if seen.get_view("--step") is .Some { .. } || req.search.shifts is .Some { .. } {
+        if seen.get_cloned("--step") is .Some { .. } || req.search.shifts is .Some { .. } {
             fail Invalid { why: "use --at without --step or --hours" }
         }
     }
@@ -100,7 +102,7 @@ fn team_request(args: Vec<str>) -> TeamRequest fails { Invalid } {
 fn read_plan(req: TeamRequest) -> TeamPlan needs { std.sys.Fs } fails { Invalid } {
     let zones = ZoneBook {}
     let team = load_team(mut zones, req.path)?
-    let zone = team.zone
+    let zone = team.zone.clone()
     if req.zone is .Some(name) { zone = get_zone(mut zones, name)? }
     make_team_plan(mut zones, team, zone, date_window(zone, req.first, req.end)?)?
 }
@@ -108,7 +110,7 @@ fn read_plan(req: TeamRequest) -> TeamPlan needs { std.sys.Fs } fails { Invalid 
 fn shared_time(plan: TeamPlan, everyone: bool, minimum: i64) -> SharedTime fails { Invalid } {
     let ranges = long_enough(team_ranges(plan, everyone), minimum)
     let view = SharedTime {
-        team: plan.team.name, zone: plan.zone.name, window: time_range(plan.zone, window_interval(plan.window))?,
+        team: plan.team.name.clone(), zone: plan.zone.name.clone(), window: time_range(plan.zone, window_interval(plan.window))?,
         include_optional: everyone, common_seconds: total_seconds(plan.common), all_seconds: total_seconds(plan.everyone),
         usable_seconds: total_seconds(ranges), ranges: describe_ranges(plan.zone, ranges)?,
     }

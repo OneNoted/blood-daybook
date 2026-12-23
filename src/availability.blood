@@ -1,5 +1,6 @@
 namespace daybook
 
+@derive(std.Json)
 struct TimeRange {
     start: str
     end_exclusive: str
@@ -8,6 +9,7 @@ struct TimeRange {
     seconds: i64
 }
 
+@derive(std.Json)
 struct BusyView {
     zone: str
     window: TimeRange
@@ -64,7 +66,7 @@ fn busy_view(list: Agenda, policy: BusyPolicy) -> BusyView fails { Invalid } {
     let window = window_interval(list.window)
     let load = occupancy(busy_blocks(list.items, window, policy))
     BusyView {
-        zone: list.zone.name, window: time_range(list.zone, window)?, busy_seconds: load.busy,
+        zone: list.zone.name.clone(), window: time_range(list.zone, window)?, busy_seconds: load.busy,
         simultaneous_seconds: load.simultaneous, tentative_only_seconds: load.tentative_only,
         peak_events: load.peak, ranges: describe_ranges(list.zone, load.ranges)?,
     }
