@@ -1,0 +1,88 @@
+namespace daybook
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Day { pub number: i64 }
+
+pub const FIRST_DAY: Day = Day { number: -719_162 }
+pub const LAST_DAY: Day = Day { number: 2_932_896 }
+
+pub fn Day.plus(d: Day, days: i64) -> Day { Day { number: d.number + days } }
+
+pub fn Day.until(d: Day, end: Day) -> i64 { end.number - d.number }
+
+pub fn Day.is_valid(d: Day) -> bool { d >= FIRST_DAY && d <= LAST_DAY }
+
+pub fn Day.date(d: Day) -> std.time.Date { std.time.civil_from_days(d.number) }
+
+pub fn Day.year(d: Day) -> i64 { d.date().year.to_i64() }
+
+pub fn Day.iso(d: Day) -> str { std.time.format_date(d.date()) }
+
+pub fn Day.basic(d: Day) -> str { d.iso().replace("-", "") }
+
+pub fn Day.ordinal(d: Day) -> i64 { year_start(d.year()).until(d) + 1 }
+
+pub fn Day.weekday(d: Day) -> Weekday { WEEK[std.i64.rem_floor(d.number + 3, 7).to_u64()] }
+
+pub fn Day.back_to(d: Day, weekday: Weekday) -> Day {
+    d.plus(-std.i64.rem_floor(d.number + 3 - weekday.index().to_i64(), 7))
+}
+
+pub fn year_start(year: i64) -> Day { month_start(year, 1) }
+
+pub fn month_start(year: i64, month: i64) -> Day {
+    Day { number: std.time.days_from_civil(std.time.Date { year: year.to_i32(), month: std.time.Month(month.to_u8()), day: 1 }) }
+}
+
+pub fn month_length(year: i64, month: i64) -> i64 {
+    std.time.days_in_month(year.to_i32(), std.time.Month(month.to_u8())).to_i64()
+}
+
+pub fn Day.parse(text: str) -> Day fails { Error } {
+    let wanted = "a date such as 2026-03-07, 2026-066 or 2026-W10-6"
+    let day = calendar_date(text) ?? ordinal_date(text) ?? week_date(text) ?? fail .Expected { what: wanted, found: text.clone() }
+    if !day.is_valid() { fail .Impossible("${text} is outside the years 0001 to 9999") }
+    day
+}
+
+pub fn Day.parse_basic(text: str) -> Day fails { Error } {
+    let day = basic_date(text) ?? fail .Expected { what: "a date written YYYYMMDD", found: text.clone() }
+    if !day.is_valid() { fail .Impossible("$text is outside the years 0001 to 9999") }
+    day
+}
+
+priv fn calendar_date(text: str) -> Option<Day> {
+    let date = std.time.parse_date(text) ?? return .None
+    .Some(Day { number: std.time.days_from_civil(date) })
+}
+
+priv fn basic_date(text: str) -> Option<Day> {
+    if text.len() != 8 || !text.is_ascii() { return .None }
+    calendar_date("${text[..4]}-${text[4..6]}-${text[6..]}")
+}
+
+priv fn ordinal_date(text: [u8]) -> Option<Day> {
+    if text.len() != 8 || text[4] != '-' { return .None }
+    let first = year_start(digits(text[..4])?)
+    let day = first.plus(digits(text[5..])? - 1)
+    if day < first || day.year() != first.year() { return .None }
+    .Some(day)
+}
+
+priv fn week_date(text: [u8]) -> Option<Day> {
+    if text.len() != 10 || text[8] != '-' { return .None }
+    let monday = week_start(text[..8])?
+    let nth = digits(text[9..])?
+    if nth < 1 || nth > 7 { return .None }
+    .Some(monday.plus(nth - 1))
+}
+
+impl std.Json for Day {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.json.put_str(mut out, mut at, x.iso()) }
+    fn from_json(bytes: [u8], mut at: u64) -> Self fails { std.json.Bad } { std.Json.from_json_at(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, _depth: u64) -> Self fails { std.json.Bad } {
+        let start = at
+        Day.parse(std.json.get_str(bytes, mut at)?) ?? fail std.json.Bad { at: start, expected: "a date", found: .Str }
+    }
+    fn absent() -> Self fails { std.json.Bad } { fail std.json.Bad { at: 0, expected: "a date", found: .Missing } }
+}

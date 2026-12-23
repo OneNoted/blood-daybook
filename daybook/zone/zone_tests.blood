@@ -1,0 +1,102 @@
+namespace daybook
+
+fn installed(name: str) -> Zone needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let id = atlas.open(name)?
+    atlas.zone(id).to_owned()
+}
+
+fn utc(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
+
+test "a repeated clock names two instants in order" {
+    provide { std.sys.SystemFs } {
+        let zone = installed("America/New_York")?
+        let wall = Wall.parse("2024-11-03T01:30")?
+        let first = utc("2024-11-03T05:30")?
+        let last = utc("2024-11-03T06:30")?
+        assert zone.read(wall) == .Twice { first, last } && zone.wall(first) == wall && zone.wall(last) == wall
+        assert zone.resolve(wall, .Some(.Both), .None)?.view_of().eq([first, last])
+        assert zone.resolve(wall, .Some(.Later), .None)?.view_of().eq([last]) && zone.instant(wall)? == first
+        assert (try zone.resolve(wall, .None, .None)) is .Err(Error.Twice { .. })
+        assert zone.read(Wall.parse("2024-11-03T02:00")?) is .Once(_)
+    }
+}
+
+test "a skipped clock keeps its place within the missing half hour" {
+    provide { std.sys.SystemFs } {
+        let zone = installed("Australia/Lord_Howe")?
+        let wall = Wall.parse("2024-10-06T02:12:34")?
+        assert zone.read(wall) is .Skipped { .. }
+        assert zone.wall(zone.resolve(wall, .None, .Some(.Forward))?[0]) == wall.plus(1800)
+        assert zone.wall(zone.resolve(wall, .None, .Some(.Backward))?[0]) == wall.plus(-1800)
+        assert (try zone.resolve(wall, .None, .None)) is .Err(Error.Skipped { .. })
+    }
+}
+
+test "crossing the date line skips a whole date" {
+    provide { std.sys.SystemFs } {
+        let zone = installed("Pacific/Apia")?
+        let day = Day.parse("2011-12-30")?
+        let .Skipped { at, before, after } = zone.read(day.at(0)) else { assert false; return }
+        assert after - before == DAY_SECONDS && zone.midnight(day)? == at && zone.midnight(day.plus(1))? == at
+        assert zone.read(day.at(DAY_SECONDS - 1)) is .Skipped { .. }
+        assert zone.read(day.at(-1)) is .Once(_) && zone.read(day.at(DAY_SECONDS)) is .Once(_)
+    }
+}
+
+test "transitions are half open and go on beyond 2038" {
+    provide { std.sys.SystemFs } {
+        let zone = installed("Europe/Stockholm")?
+        for year in [2026i64, 2058, 2345, 9998] {
+            let span = Span { start: year_start(year).at(0).seconds, end: year_start(year + 1).at(0).seconds }
+            let changes = zone.transitions(span)
+            assert changes.len() == 2 && changes[0].before.seconds == 3600 && changes[0].after.seconds == 7200
+            let spring = changes[0].at
+            assert zone.offset(spring - 1).seconds == 3600 && zone.offset(spring).seconds == 7200
+            assert zone.transitions(Span { start: span.start, end: spring }).is_empty()
+            assert zone.transitions(Span { start: spring, end: spring + 1 }).len() == 1
+            let sections = zone.sections(span)
+            assert sections.len() == 3 && sections[1].offset == 7200 && sections[2].span.end == span.end
+        }
+    }
+}
+
+test "an unspecified clock names no instant, and a later known one still works" {
+    let unknown = Offset { name: "-00", seconds: 0, summer: false }
+    let known = Offset { name: "WST", seconds: -21_600, summer: false }
+    let zone = Zone.build("Test", [unknown, known], 0, [Change { at: 0, offset: 1 }])
+    assert zone.read(Wall { seconds: -21_599 }) == .Once(1) && zone.read(Wall { seconds: -21_600 }) == .Once(0)
+    assert zone.read(Wall { seconds: -21_601 }) == .Unknown && (try zone.instant(Wall { seconds: -30_000 })) is .Err(_)
+}
+
+test "zone files are opened once and only by a plain name" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let kathmandu = atlas.open("Asia/Kathmandu")?
+        assert atlas.zone(kathmandu).offset(0).seconds == 19_800 && atlas.open("Asia/Kathmandu")? == kathmandu
+        assert atlas.open("UTC")? == UTC && atlas.zones.len() == 2
+        for name in ["", "/tmp/file", "../etc", "Europe//Paris", "A/", "Asia/.", "right/UTC", "localtime", "A:\nB", "Ocean/Fictional"] {
+            assert (try atlas.open(name)) is .Err(_)
+        }
+        assert is_zone_name("Etc/GMT+7")
+    }
+}
+
+test "every installed zone agrees with Blood's own time package" {
+    provide { std.sys.SystemFs } {
+        for name in std.sys.Fs.read_text("/usr/share/zoneinfo/tzdata.zi")?.lines() {
+            if !name.starts_with("Z ") { continue }
+            let name = name.split(" ")[1].clone()
+            let data = std.sys.Fs.read("/usr/share/zoneinfo/$name")?
+            let ours = Zone.parse(name, data)?
+            let theirs = time.TimeZone.parse(data)?
+            let instant: i64 = -5_000_000_000
+            while instant < 90_000_000_000 {
+                let info = theirs.offset_at(instant)
+                let offset = ours.offset(instant)
+                assert offset.seconds == info.offset_secs.to_i64() && offset.name == info.abbrev && offset.summer == info.is_dst
+                instant += 97_654_321
+            }
+        }
+    }
+}

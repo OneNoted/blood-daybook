@@ -1,0 +1,107 @@
+namespace daybook
+
+@derive(Copy, Eq, std.Json)
+pub struct Span { pub start: i64, pub end: i64 }
+
+pub fn Span.seconds(s: Span) -> i64 { std.num.max(0, s.end - s.start) }
+
+pub fn Span.is_empty(s: Span) -> bool { s.start >= s.end }
+
+pub fn Span.overlap(a: Span, b: Span) -> Span {
+    Span { start: std.num.max(a.start, b.start), end: std.num.min(a.end, b.end) }
+}
+
+pub fn Span.shift(s: Span, seconds: i64) -> Span { Span { start: s.start + seconds, end: s.end + seconds } }
+
+pub fn Span.widen(s: Span, before: i64, after: i64) -> Span { Span { start: s.start - before, end: s.end + after } }
+
+@derive(Eq, std.Json, std.Default)
+@std.Json(transparent)
+pub struct Spans { priv list: Vec<Span> }
+
+pub fn Spans.new() -> Spans { Spans { list: [] } }
+
+pub fn Spans.of(move loose: Vec<Span>) -> Spans {
+    loose.sort_by_key { span => span.start }
+    let spans = Spans.new()
+    for span in loose { spans.push(span) }
+    spans
+}
+
+pub fn Spans.push(mut s: Spans, span: Span) {
+    if span.is_empty() { return }
+    let n = s.list.len()
+    if n > 0 && s.list[n - 1].end >= span.start {
+        s.list[n - 1].end = std.num.max(s.list[n - 1].end, span.end)
+    } else { s.list.push(span) }
+}
+
+pub fn Spans.view(s: Spans) -> [Span] { s.list }
+
+pub fn Spans.len(s: Spans) -> u64 { s.list.len() }
+
+pub fn Spans.is_empty(s: Spans) -> bool { s.list.is_empty() }
+
+pub fn Spans.outer(s: Spans) -> Span {
+    if s.is_empty() { Span { start: 0, end: 0 } } else { Span { start: s.list[0].start, end: s.list[s.len() - 1].end } }
+}
+
+pub fn Spans.seconds(s: Spans) -> i64 { s.list.fold(0) { sum, span => sum + span.seconds() } }
+
+pub fn Spans.after(s: Spans, instant: i64) -> [Span] {
+    s.list.view_of()[std.slice.partition_point(s.list) { span => span.end <= instant }..]
+}
+
+pub fn Spans.covers(s: Spans, span: Span) -> bool {
+    let later = s.after(span.start)
+    !span.is_empty() && later.len() > 0 && later[0].start <= span.start && later[0].end >= span.end
+}
+
+pub fn Spans.clip(s: Spans, span: Span) -> Spans {
+    let inside = Spans.new()
+    for part in s.after(span.start) {
+        if part.start >= span.end { break }
+        inside.push(part.overlap(span))
+    }
+    inside
+}
+
+pub fn Spans.seconds_in(s: Spans, span: Span) -> i64 {
+    let sum: i64 = 0
+    for part in s.after(span.start) {
+        if part.start >= span.end { break }
+        sum += part.overlap(span).seconds()
+    }
+    sum
+}
+
+pub fn Spans.overlap(a: Spans, b: Spans) -> Spans {
+    let both = Spans.new()
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < a.len() && j < b.len() {
+        both.push(a.list[i].overlap(b.list[j]))
+        if a.list[i].end < b.list[j].end { i += 1 } else { j += 1 }
+    }
+    both
+}
+
+pub fn Spans.minus(open: Spans, taken: Spans) -> Spans {
+    let left = Spans.new()
+    for span in open.list {
+        let start = span.start
+        for block in taken.after(start) {
+            if block.start >= span.end { break }
+            left.push(Span { start, end: block.start })
+            start = std.num.max(start, block.end)
+        }
+        left.push(Span { start, end: span.end })
+    }
+    left
+}
+
+pub fn Spans.at_least(s: Spans, seconds: i64) -> Spans {
+    Spans { list: [span for span in s.list if span.seconds() >= seconds] }
+}
+
+pub fn Spans.longest(s: Spans) -> i64 { s.list.fold(0) { most, span => std.num.max(most, span.seconds()) } }

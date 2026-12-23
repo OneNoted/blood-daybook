@@ -1,0 +1,90 @@
+namespace daybook.cli
+
+struct ShareOptions {
+    uid: str = ""
+    step: i64 = 1
+    hide_gaps: i64 = 0
+    keep_tentative: bool = false
+}
+
+struct PublicPeriod {
+    span: Interval
+    tentative: bool
+}
+
+fn public_identifier(value: str) -> str fails { Invalid } {
+    valid_uid(value)?
+    if value.starts_with("-") { fail Invalid { why: "public UID cannot start with a dash" } }
+    for i in 0..value.len() {
+        let c = value.byte(i)
+        if c < 33 || c == 127 { fail Invalid { why: "expected a public UID without spaces or control characters" } }
+    }
+    value.clone()
+}
+
+fn share_option(mut options: ShareOptions, key: str, value: str) fails { Invalid } {
+    if key == "--uid" { options.uid = public_identifier(value)? }
+    else if key == "--round" { options.step = signed_number(value, 1, 1440, "rounding minutes")? * 60 }
+    else { options.hide_gaps = signed_number(value, 1, 1440, "gap minutes")? * 60 }
+}
+
+fn round_outward(span: Interval, window: Interval, step: i64) -> Interval {
+    let start = floor_div(span.start, step) * step
+    let end = -floor_div(-span.end, step) * step
+    overlap(window, Interval { start, end })
+}
+
+fn public_periods(blocks: Vec<Block>, window: Interval, options: ShareOptions) -> Vec<PublicPeriod> {
+    let rounded: Vec<Block> = []
+    for block in blocks {
+        let span = round_outward(block.span, window, options.step)
+        rounded.push(Block { span, item: block.item, tentative: options.keep_tentative && block.tentative })
+    }
+    let bands = occupancy(rounded).bands
+    let periods: Vec<PublicPeriod> = []
+    for band in bands {
+        let tentative = band.confirmed == 0
+        let n = periods.len()
+        if n > 0 && periods[n - 1].tentative == tentative {
+            let gap = band.span.start - periods[n - 1].span.end
+            if gap == 0 || gap < options.hide_gaps {
+                periods[n - 1].span.end = band.span.end
+                continue
+            }
+        }
+        periods.push(PublicPeriod { span: band.span, tentative })
+    }
+    periods
+}
+
+fn availability_file(window: Interval, periods: Vec<PublicPeriod>, uid: str, stamp: i64) -> str fails { Invalid } {
+    if periods.len() > MAX_OCCURRENCES { fail Invalid { why: "too many periods to write, choose a shorter range" } }
+    let writer = open_calendar("")?
+    write_line(mut writer, "BEGIN:VFREEBUSY")?
+    write_field(mut writer, "UID", uid)?
+    write_line(mut writer, "DTSTAMP:${compact_utc(stamp)?}")?
+    write_line(mut writer, "DTSTART:${compact_utc(window.start)?}")?
+    write_line(mut writer, "DTEND:${compact_utc(window.end)?}")?
+    for period in periods {
+        let key = if period.tentative { "FREEBUSY;FBTYPE=BUSY-TENTATIVE" } else { "FREEBUSY" }
+        let start = compact_utc(period.span.start)?
+        let end = compact_utc(period.span.end)?
+        write_line(mut writer, "$key:$start/$end")?
+    }
+    write_line(mut writer, "END:VFREEBUSY")?
+    finish_calendar(mut writer)?
+}
+
+fn freebusy_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let req = range_request(args)?
+    let options = req.share
+    if options.uid == "" { fail Invalid { why: "freebusy requires --uid PUBLIC_ID" } }
+    let stamp = req.stamp ?? fail Invalid { why: "freebusy requires --stamp YYYY-MM-DDTHH:MM:SSZ" }
+    if options.keep_tentative && (req.policy.ignore_tentative || options.hide_gaps > 0) {
+        fail Invalid { why: "use --keep-tentative without --ignore-tentative or --hide-gaps" }
+    }
+    let list = read_agenda(req)?
+    let window = window_interval(list.window)
+    let blocks = busy_blocks(list.items, window, req.policy)
+    availability_file(window, public_periods(blocks, window, options), options.uid, stamp)?
+}

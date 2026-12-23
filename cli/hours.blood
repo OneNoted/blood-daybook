@@ -1,0 +1,66 @@
+namespace daybook.cli
+
+struct Shifts {
+    ranges: Vec<Interval> = []
+}
+
+struct OpeningHours {
+    weekdays: Vec<Shifts> = Vec.filled(7, Shifts {})
+    exceptions: Vec<Shifts> = []
+    by_day: Map<str, u64> = Map.new()
+}
+
+fn parse_shifts(raw: str) -> Shifts fails { Invalid } {
+    let shifts: Vec<Interval> = []
+    for value in raw.split(",") {
+        if shifts.len() >= 16 { fail Invalid { why: "at most 16 shifts per day" } }
+        let fields = value.split("-")
+        if fields.len() != 2 { fail Invalid { why: "expected opening hours such as 09:00-12:00,13:00-17:00" } }
+        let start = parse_clock(fields[0])?
+        let end = if fields[1] == "24:00" || fields[1] == "24:00:00" { DAY_SECONDS } else { parse_clock(fields[1])? }
+        if start == end { fail Invalid { why: "opening and closing times coincide, use 00:00-24:00 for a full day" } }
+        if end < start { end += DAY_SECONDS }
+        shifts.push(Interval { start, end })
+    }
+    Shifts { ranges: union_ranges(shifts) }
+}
+
+fn override_hours(mut hours: OpeningHours, day: i64, shifts: Shifts) fails { Invalid } {
+    if hours.by_day.get_cloned("$day") is .Some { .. } {
+        fail Invalid { why: "duplicate shift override for ${iso_date(civil_day(day)?)}" }
+    }
+    if hours.exceptions.len() >= 4096 { fail Invalid { why: "at most 4096 shift overrides" } }
+    hours.by_day.insert("$day", hours.exceptions.len())
+    hours.exceptions.push(shifts.clone())
+}
+
+fn weekly_hours(week: WorkWeek, shifts: Shifts) -> OpeningHours fails { Invalid } {
+    let hours = OpeningHours {}
+    for i in 0..7 {
+        if week.days[i] { hours.weekdays[i] = shifts.clone() }
+    }
+    for exception in week.decisions {
+        let day = if exception.open { shifts.clone() } else { Shifts {} }
+        override_hours(mut hours, exception.day, day)?
+    }
+    hours
+}
+
+fn day_shifts(hours: OpeningHours, day: i64) -> Shifts {
+    if hours.by_day.get_cloned("$day") is .Some(index) { return hours.exceptions[index].clone() }
+    hours.weekdays[(weekday(day) - 1).to_u64()].clone()
+}
+
+fn local_openings(hours: OpeningHours, first: i64, last: i64) -> Vec<Interval> fails { Invalid } {
+    if last - first > 3670 { fail Invalid { why: "limit opening-hours calculations to ten years" } }
+    let day = later(FIRST_DAY, first)
+    let result: Vec<Interval> = []
+    while day <= last && day <= LAST_DAY {
+        let midnight = day * DAY_SECONDS
+        for shift in day_shifts(hours, day).ranges {
+            append_interval(mut result, Interval { start: midnight + shift.start, end: midnight + shift.end })
+        }
+        day += 1
+    }
+    result
+}

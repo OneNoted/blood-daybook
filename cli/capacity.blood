@@ -1,0 +1,85 @@
+namespace daybook.cli
+
+struct Grouping {
+    by: str = "week"
+    week_start: i64 = 1
+}
+
+struct CapacityPeriod {
+    label: str
+    first: i64
+    end: i64
+}
+
+@derive(std.Json)
+struct CapacityRow {
+    period: str
+    first: str
+    end_exclusive: str
+    partial: bool
+    elapsed_seconds: i64
+    open_seconds: i64 = 0
+    blocked_seconds: i64 = 0
+    free_seconds: i64 = 0
+    usable_seconds: i64 = 0
+    longest_free_seconds: i64 = 0
+    busy_seconds: i64 = 0
+    outside_seconds: i64 = 0
+    simultaneous_seconds: i64 = 0
+    tentative_only_seconds: i64 = 0
+    peak_events: i64 = 0
+}
+
+@derive(std.Json)
+struct CapacityView {
+    zone: str
+    by: str
+    week_start: str
+    minimum_seconds: i64
+    total: CapacityRow
+    periods: Vec<CapacityRow> = []
+}
+
+fn group_option(mut grouping: Grouping, name: str, value: str) fails { Invalid } {
+    if name == "--week-start" { grouping.week_start = weekday_index(value)?; return }
+    if value != "day" && value != "week" && value != "month" {
+        fail Invalid { why: "choose --by day, week or month" }
+    }
+    grouping.by = value.clone()
+}
+
+fn capacity_period(day: i64, grouping: Grouping) -> CapacityPeriod fails { Invalid } {
+    let date = civil_day(day)?
+    let label = iso_date(date)
+    if grouping.by == "day" { return CapacityPeriod { label, first: day, end: day + 1 } }
+    if grouping.by == "month" {
+        let first = day + 1 - date.day
+        return CapacityPeriod { label: label[0..7].clone(), first, end: first + month_days(date.year, date.month) }
+    }
+    let key = grouping.week_start
+    let first = aligned_week(day, key)
+    let year = numbered_year(day, date.year, key)
+    let n = 1 + (first - first_numbered_week(year, key)) / 7
+    CapacityPeriod { label: "${padded(year, 4)}-W${pair(n)}", first, end: first + 7 }
+}
+
+fn capacity_view(list: Agenda, hours: OpeningHours, req: RangeRequest) -> CapacityView fails { Invalid } {
+    let window = list.window
+    let schedule = opening_plan(list, hours, req.policy, req.free.minimum)?
+    let index = capacity_index(schedule)
+    let sections = clock_sections(list.zone, window_interval(window))?
+    let full = CapacityPeriod { label: "Total", first: window.first_day, end: window.end_day }
+    let view = CapacityView {
+        zone: list.zone.name.clone(), by: req.grouping.by.clone(), minimum_seconds: req.free.minimum,
+        week_start: if req.grouping.by == "week" { weekday_code(req.grouping.week_start) } else { "" },
+        total: capacity_row(index, full, full, sections)?,
+    }
+    let day = window.first_day
+    while day < window.end_day {
+        let period = capacity_period(day, req.grouping)?
+        let next = earlier(period.end, window.end_day)
+        view.periods.push(capacity_row(index, period, full, sections)?)
+        day = next
+    }
+    view
+}

@@ -1,0 +1,50 @@
+namespace daybook.cli
+
+test "POSIX signs are inverted for UTC offsets and extended names preserve fractions" {
+    provide { std.sys.Host } {
+        let nepal = parse_zone_rule("<+0545>-5:45")?
+        assert nepal.standard.offset == 20700 && nepal.standard.name == "+0545" && nepal.season is .None
+        assert parse_zone_rule("ABC+3:15:07")?.standard.offset == -11707
+        let ny = parse_zone_rule("EST5EDT,M3.2.0,M11.1.0")?
+        let edge = parse_wall("2050-03-13T07:00")?
+        assert recurring_clock(ny, edge - 1)?.offset == -18000
+        assert recurring_clock(ny, edge)?.offset == -14400
+        let back = parse_wall("2050-11-06T06:00")?
+        assert recurring_clock(ny, back - 1)?.dst && !recurring_clock(ny, back)?.dst
+    }
+}
+
+test "southern summers can change by half an hour and winter can be marked daylight" {
+    provide { std.sys.Host } {
+        let island = parse_zone_rule("<+1030>-10:30<+11>-11,M10.1.0,M4.1.0")?
+        let ireland = parse_zone_rule("IST-1GMT0,M10.5.0,M3.5.0/1")?
+        let winter = parse_wall("2090-01-21T00:00")?
+        let summer = parse_wall("2090-07-14T00:00")?
+        assert recurring_clock(island, winter)?.offset == 39600
+        assert recurring_clock(island, summer)?.offset == 37800
+        assert recurring_clock(ireland, winter)?.dst && recurring_clock(ireland, winter)?.offset == 0
+        assert !recurring_clock(ireland, summer)?.dst
+    }
+}
+
+test "change dates include ordinal, non-leap, last weekday and out-of-day clocks" {
+    provide { std.sys.Host } {
+        let given = parse_zone_rule("ABC-2DEF,J60/0,300/1s")?.season ?? fail Invalid { why: "missing rules" }
+        assert change_day(2024, given.start) == date_number("2024-03-01")?
+        assert change_day(2024, given.finish) == date_number("2024-10-27")?
+        assert change_second(2024, given.finish, 7200, 10800) == parse_wall("2024-10-26T23:00")?
+        let extended = parse_zone_rule("ABC2DEF,M3.5.0/-1,M10.4.4/50u")?.season ?? fail Invalid { why: "missing rules" }
+        assert change_second(2024, extended.start, -7200, -7200) == parse_wall("2024-03-31T01:00")?
+        assert change_second(2024, extended.finish, -7200, -3600) == parse_wall("2024-10-26T02:00")?
+        assert change_day(0, extended.start) + 146097 == change_day(400, extended.start)
+    }
+}
+
+test "continuation syntax fails on missing transitions, bad fields or trailing bytes" {
+    provide { std.sys.Host } {
+        for raw in ["", "AA0", "UTC", "<+03-3", "ABC25", "ABC1:60", "ABC1:9", "ABC2DEF",
+                    "ABC1DEF,J366,2", "ABC1DEF,M13.5.1,3", "ABC0DEF,0/168,200", "ABC1DEF,1,2!"] {
+            assert (try parse_zone_rule(raw)) is .Err
+        }
+    }
+}

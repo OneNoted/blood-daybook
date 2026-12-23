@@ -1,0 +1,75 @@
+namespace daybook.cli
+
+fn enumerate_rotations(weeks: Vec<RotationWeek>, index: u64, prefix: RotationPath) -> RotationPath {
+    if index == weeks.len() { return prefix.clone() }
+    let options = weeks[index].options
+    if options.len() == 0 { return enumerate_rotations(weeks, index + 1, prefix) }
+    let paths: Vec<RotationPath> = []
+    for i in 0..options.len() {
+        paths.push(enumerate_rotations(weeks, index + 1, extend_rotation(prefix, options[i], i)))
+    }
+    best_rotation(paths)
+}
+
+test "balanced meetings alternate guest absences and keep both required desks equally inconvenienced" {
+    provide { std.sys.Host } {
+        let plan = read_plan(TeamRequest { path: "examples/rotation.team", first: date_number("2026-02-23")?, end: date_number("2026-04-06")? })?
+        let answer = search_rotation(plan, SearchRules { duration: 3600 }, 3, 0)?
+        assert answer.skipped == 0 && answer.attendance == 18
+        let path = answer.selection ?? fail Invalid { why: "expected a rotation" }
+        assert path.score.max_missed == 3 && path.score.worst_outside == 10800 && path.score.total_outside == 21600
+        assert path.score.running_missed == 12 && path.score.running_outside == 43200
+        assert path.costs.missed[2] == 3 && path.costs.missed[3] == 3
+        assert path.picks[0] == 0 && path.picks[1] == 1
+        let exhaust = enumerate_rotations(answer.weeks, 0, empty_rotation(4))
+        assert std.json.encode(exhaust) == std.json.encode(path)
+    }
+}
+
+test "an optimizer must account for choices that disappear in later weeks" {
+    provide { std.sys.Host } {
+        let text = "team UTC Desk\nmember a required UTC Team\nhours MO 08:00-10:00\nprefer MO 08:00-09:00\ndate 2026-03-09 08:00-09:00\nmember b required UTC B\nhours MO 08:00-10:00\nprefer MO 09:00-10:00"
+        let plan = weekly_example(text, "2026-03-02", 2)?
+        let answer = search_rotation(plan, SearchRules { duration: 3600, step: 3600 }, 2, 0)?
+        let path = answer.selection ?? fail Invalid { why: "expected two visits" }
+        assert path.picks[0] == 1 && path.picks[1] == 0 && path.score.worst_outside == 3600
+    }
+}
+
+test "ideal attendance with the same guests removes dominated options before extending paths" {
+    provide { std.sys.Host } {
+        let text = "team UTC Desk\nmember a required UTC Team\nhours MO 08:00-14:00\nprefer MO 10:00-11:00"
+        let result = search_rotation(weekly_example(text, "2026-03-02", 26)?, SearchRules { duration: 3600, step: 600 }, 1, 0)?
+        let path = result.selection ?? fail Invalid { why: "expected recurring meetings" }
+        assert path.picks.len() == 26 && path.score.total_outside == 0 && result.transitions == 26
+        assert result.weeks[0].options[path.picks[0]].visit.span.start == parse_wall("2026-03-02T10:00")?
+    }
+}
+
+test "missing weeks are explicit and cannot silently relax the threshold" {
+    provide { std.sys.Host } {
+        let raw = "team UTC Studio\nmember a required UTC A\nhours MO 08:00-09:00\ndate 2026-03-09 closed"
+        let plan = weekly_example(raw, "2026-03-02", 3)?
+        let rules = SearchRules { duration: 3600 }
+        let strict = search_rotation(plan, rules, 1, 0)?
+        assert strict.selection is .None && strict.skipped == 1 && strict.transitions == 0
+        let relaxed = search_rotation(plan, rules, 1, 1)?
+        let path = relaxed.selection ?? fail Invalid { why: "expected two visits" }
+        assert path.picks.len() == 2 && path.score.max_missed == 0
+    }
+}
+
+test "weekly profile merging is exact and the search fails explicitly beyond its resource budgets" {
+    provide { std.sys.Host } {
+        let text = "team UTC Review\nmember a required UTC A\nhours MO 08:00-12:00\nprefer MO 08:00-09:45\nmember b required UTC B\nhours MO 08:00-12:00\nprefer MO 10:00-11:30"
+        let plan = weekly_example(text, "2026-03-02", 4)?
+        let weeks = rotation_weeks(plan, SearchRules { duration: 3600, step: 1800 }, 2, 0)?
+        assert (try balance_weeks(weeks, 2, 0, RotationLimits { states: 1 })) is .Err
+        assert (try balance_weeks(weeks, 2, 0, RotationLimits { transitions: 2 })) is .Err
+        let result = balance_weeks(weeks, 2, 0, RotationLimits {})?
+        let path = result.selection ?? fail Invalid { why: "expected a path" }
+        let reference = enumerate_rotations(weeks, 0, empty_rotation(2))
+        assert std.json.encode(reference) == std.json.encode(path)
+        assert result.transitions < 625
+    }
+}

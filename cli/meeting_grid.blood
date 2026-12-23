@@ -1,0 +1,20 @@
+namespace daybook.cli
+
+fn organizer_windows(plan: TeamPlan, rules: SearchRules, sections: Vec<ClockSection>) -> Vec<Interval> fails { Invalid } {
+    let shifts = rules.shifts ?? Shifts { ranges: [Interval { start: 0, end: DAY_SECONDS }] }
+    let hours = OpeningHours {}
+    for i in 0..7 {
+        if rules.days.len() == 0 || rules.days[i] { hours.weekdays[i] = shifts.clone() }
+    }
+    let local = local_openings(hours, plan.window.first_day - 1, plan.window.end_day - 1)?
+    project_sections(local, sections)
+}
+
+fn meeting_starts(plan: TeamPlan, rules: SearchRules, quorum: u64) -> Vec<i64> fails { Invalid } {
+    let ranges = team_ranges(plan, quorum == plan.team.people)
+    let sections = clock_sections(plan.zone, window_interval(plan.window))?
+    if rules.days.len() != 0 || rules.shifts is .Some { .. } {
+        ranges = intersect_ranges(ranges, organizer_windows(plan, rules, sections)?)
+    }
+    slot_starts(ranges, sections, rules.duration, rules.step, plan.times.len())?
+}

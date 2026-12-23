@@ -1,0 +1,62 @@
+namespace daybook.cli
+
+test "workday moves exclude the starting date in either direction" {
+    provide { std.sys.Host } {
+        let week = office_week()
+        let fri = date_number("2024-03-01")?
+        assert move_workdays(week, fri, 1)? == fri + 3
+        assert move_workdays(week, fri + 1, -1)? == fri
+        assert move_workdays(week, fri + 2, 1)? == fri + 3
+        assert move_workdays(week, fri + 2, 0)? == fri + 2
+        assert !deadline(week, fri + 2, 0)?.open
+        assert move_workdays(week, fri, -1)? == date_number("2024-02-29")?
+        assert move_workdays(week, fri, 104355)? == fri + 146097
+        assert move_workdays(week, fri, -104355)? == fri - 146097
+    }
+}
+
+test "named openings change deadline results without changing the half-open span convention" {
+    provide { std.sys.Host } {
+        let week = read_work("examples/press.work")?
+        let first = date_number("2026-03-05")?
+        let next = deadline(week, first, 1)?
+        assert next.result.date == "2026-03-07" && next.note == "Open studio"
+        assert date_span(week, first + 1, first + 2)?.working_days == 0
+        assert date_span(week, first, first)?.calendar_days == 0
+        assert work_command(["move", "2026-03-13", "1", "--work", "examples/press.work"])?.starts_with("2026-03-18")
+        assert work_command(["span", "2026-03-01", "2026-04-01", "--json"])?.contains("\"working_days\":22")
+    }
+}
+
+test "binary deadline search agrees with explicit walks over a broken week" {
+    provide { std.sys.Host } {
+        let week = parse_work("week TU FR SU\nopen 1999-12-31\nclosed 2000-01-02\nopen 2000-01-01\nclosed 2000-01-04")?
+        let start = date_number("2000-01-02")?
+        for direction in [-1i64, 1i64] {
+            let date = start
+            let n: i64 = 0
+            while n < 60 {
+                date += direction
+                if !works_on(week, date) { continue }
+                n += 1
+                assert move_workdays(week, start, direction * n)? == date
+            }
+        }
+    }
+}
+
+test "out-of-range deadlines, descending spans and ambiguous options are rejected" {
+    provide { std.sys.Host } {
+        let week = office_week()
+        assert move_workdays(week, FIRST_DAY + 1, -1)? == FIRST_DAY
+        assert move_workdays(week, LAST_DAY - 1, 1)? == LAST_DAY
+        assert (try move_workdays(week, FIRST_DAY, -1)) is .Err
+        assert (try move_workdays(parse_work("week SA")?, LAST_DAY - 2, 1)) is .Err
+        assert (try date_span(week, 1, 0)) is .Err
+        let cases1: Vec<Vec<str>> = [["move", "2020-03-02"], ["move", "2020-03-02", "1", "--work"],
+                     ["span", "2020-03-02", "2020-03-03", "--json", "--json"], ["move", "2010-01-01", "1.5"]]
+        for args in cases1 {
+            assert (try work_command(args)) is .Err
+        }
+    }
+}

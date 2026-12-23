@@ -1,0 +1,4 @@
+Package {
+    name: "daybook"
+    test_deps: [Dep { name: "time", source: .Blood, caps: [.Fs] }]
+}

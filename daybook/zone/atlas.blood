@@ -1,0 +1,41 @@
+namespace daybook
+
+@derive(Copy, Eq)
+pub struct ZoneId { priv index: u64 }
+
+pub const UTC: ZoneId = ZoneId { index: 0 }
+
+pub struct Atlas { priv zones: Vec<Zone>, priv known: Map<str, ZoneId> }
+
+priv const FOLDER: str = "/usr/share/zoneinfo"
+priv const LARGEST_ZONE: u64 = 1_048_576
+
+pub fn Atlas.new() -> Atlas {
+    let atlas = Atlas { zones: [Zone.utc()], known: Map.new() }
+    atlas.known.insert("UTC", UTC)
+    atlas
+}
+
+pub fn Atlas.zone(a: Atlas, id: ZoneId) -> view Zone { a.zones[id.index] }
+
+pub fn Atlas.add(mut a: Atlas, move zone: Zone) -> ZoneId {
+    a.zones.push(zone)
+    ZoneId { index: a.zones.len() - 1 }
+}
+
+pub fn Atlas.open(mut a: Atlas, name: str) -> ZoneId needs { std.sys.Fs } fails { Error } {
+    if a.known.get_cloned(name) is .Some(id) { return id }
+    if !is_zone_name(name) { fail .Expected { what: "a time zone such as Europe/Paris or UTC", found: name.clone() } }
+    let data = std.sys.Fs.read_regular_bounded("$FOLDER/$name", LARGEST_ZONE) ?? fail .Impossible("there is no time zone '$name' in $FOLDER")
+    let id = a.add(Zone.parse(name, data)?)
+    a.known.insert(name.clone(), id)
+    id
+}
+
+pub fn is_zone_name(name: str) -> bool {
+    if name.len() > 160 || name == "localtime" || name.starts_with("right/") { return false }
+    name.split("/").all { part =>
+        !part.is_empty() && !part.starts_with("-") &&
+            std.slice.all(std.bytes.of_str(part)) { c => std.text.is_ascii_alnum(c) || c == '_' || c == '+' || c == '-' }
+    }
+}

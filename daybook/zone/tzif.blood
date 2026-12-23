@@ -1,0 +1,80 @@
+namespace daybook
+
+priv const LARGEST_FILE: u64 = 1_048_576
+priv const HEADER: u64 = 44
+
+@derive(Copy)
+priv struct Block {
+    start: u64
+    width: u64
+    changes: u64
+    offsets: u64
+    letters: u64
+    end: u64
+}
+
+pub fn Zone.parse(name: str, data: [u8]) -> Zone fails { Error } {
+    read_zone(name, data) ?? fail .Impossible("the time zone file for $name is damaged or of a kind that is not supported")
+}
+
+priv fn read_zone(name: str, data: [u8]) -> Option<Zone> {
+    let block = read_block(data, 0, 4)?
+    if data[4] == 0 { return if block.end == data.len() { build_zone(name, data, block, "") } else { .None } }
+    let block = read_block(data, block.end, 8)?
+    if data.len() < block.end + 2 || data[block.end] != '\n' || data[data.len() - 1] != '\n' { return .None }
+    build_zone(name, data, block, data[block.end + 1..data.len() - 1])
+}
+
+priv fn read_block(data: [u8], at: u64, width: u64) -> Option<Block> {
+    if at + HEADER > data.len() || data.len() > LARGEST_FILE || !data[at..at + 4].eq(b"TZif") { return .None }
+    let count = [std.bytes.load_u32_be(data, at + 20 + 4 * i).to_u64() for i in 0..6]
+    let (universal, standard, leaps, changes, offsets, letters) = (count[0], count[1], count[2], count[3], count[4], count[5])
+    let paired = (universal == 0 || universal == offsets) && (standard == 0 || standard == offsets)
+    if !paired || leaps != 0 || offsets == 0 || letters == 0 { return .None }
+    let start = at + HEADER
+    let end = start + changes * (width + 1) + offsets * 6 + letters + standard + universal
+    if end > data.len() { return .None }
+    .Some(Block { start, width, changes, offsets, letters, end })
+}
+
+priv fn build_zone(name: str, data: [u8], block: Block, footer: [u8]) -> Option<Zone> {
+    let kinds = block.start + block.changes * block.width
+    let table = kinds + block.changes
+    let offsets = [read_offset(data, block, table, i)? for i in 0..block.offsets]
+    let changes: Vec<Change> = []
+    for i in 0..block.changes {
+        let from = block.start + i * block.width
+        let at = if block.width == 8 { std.bytes.load_u64_be(data, from).to_i64() } else { std.bytes.load_u32_be(data, from).to_i32().to_i64() }
+        let offset = data[kinds + i].to_u64()
+        if offset >= offsets.len() || i > 0 && changes[i - 1].at >= at { return .None }
+        changes.push(Change { at, offset })
+    }
+    let first: u64 = 0
+    if footer.len() > 0 {
+        let rule = ZoneRule.parse(footer)?
+        let last = if changes.is_empty() { BEGINNING } else { changes[changes.len() - 1].at }
+        let standard = place(mut offsets, rule.standard)
+        let summer = if rule.season is .Some(season) { place(mut offsets, season.offset) } else { standard }
+        if changes.is_empty() { first = standard }
+        changes.append_move(rule.changes(last, standard, summer))
+    }
+    .Some(Zone.build(name, move offsets, first, changes))
+}
+
+priv fn read_offset(data: [u8], block: Block, table: u64, i: u64) -> Option<Offset> {
+    let at = table + 6 * i
+    let names = data[table + 6 * block.offsets..][..block.letters]
+    let from = data[at + 5].to_u64()
+    if data[at + 4] > 1 || from >= names.len() { return .None }
+    let length = std.slice.find_index(names[from..]) { letter => letter == 0 }?
+    let name = std.text.from_utf8_slice(names[from..from + length]) ?? return .None
+    let seconds = std.bytes.load_u32_be(data, at).to_i32().to_i64()
+    if seconds.abs() >= LARGEST_OFFSET { return .None }
+    .Some(Offset { seconds, summer: data[at + 4] == 1, name })
+}
+
+priv fn place(mut offsets: Vec<Offset>, offset: Offset) -> u64 {
+    if offsets.find_index({ known => known == offset }) is .Some(i) { return i }
+    offsets.push(offset.clone())
+    offsets.len() - 1
+}

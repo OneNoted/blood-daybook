@@ -1,0 +1,66 @@
+namespace daybook.cli
+
+@derive(std.Json)
+struct VisitVersion {
+    event: AgendaEntry
+    sequence: i64
+}
+
+@derive(std.Json)
+struct VisitChange {
+    action: str
+    uid: str
+    recurrence_id: str
+    fields: Vec<str>
+    before: Option<VisitVersion> = .None
+    after: Option<VisitVersion> = .None
+}
+
+@derive(std.Json)
+struct ChangeReport {
+    zone: str
+    window: TimeRange
+    policy: BusyPolicy
+    impact: CalendarImpact
+    counts: Option<RevisionCounts> = .None
+    changes: Vec<VisitChange> = []
+}
+
+fn revision_detail(list: Agenda, index: u64, mut size: u64) -> VisitVersion fails { Invalid } {
+    let item = list.items[index]
+    let event = agenda_entry(list, item)?
+    size += event.summary.len() + event.description.len() + event.location.len() + event.calendar.len()
+    size += event.uid.len() + event.source_zone.len() + event.recurrence_id.len()
+    if size > 4194304 { fail Invalid { why: "more than 4 MiB of changed text, shorten the range or use --times-only" } }
+    VisitVersion { event, sequence: item.info.sequence }
+}
+
+fn describe_changes(inputs: ComparedCalendars, times_only: bool) -> ChangeReport fails { Invalid } {
+    let zone = inputs.old.zone
+    let report = ChangeReport {
+        zone: zone.name.clone(), window: time_range(zone, window_interval(inputs.old.window))?,
+        policy: inputs.policy.clone(), impact: calendar_impact(inputs)?,
+    }
+    if times_only { return report }
+    if inputs.old.sources[0].freebusy is .Some { .. } || inputs.new.sources[0].freebusy is .Some { .. } {
+        fail Invalid { why: "choose --times-only to compare VFREEBUSY files without event identities" }
+    }
+    let comparison = compare_occurrences(inputs.old, inputs.new)?
+    if comparison.changes.len() > 5000 { fail Invalid { why: "more than 5000 changed events, shorten the range or use --times-only" } }
+    report.counts = .Some(comparison.counts)
+    let size: u64 = 0
+    for change in comparison.changes {
+        let row = VisitChange {
+            action: change.action.clone(), uid: change.uid.clone(), recurrence_id: change.recurrence_id.clone(), fields: change.fields.clone(),
+        }
+        if change.old is .Some(i) { row.before = .Some(revision_detail(inputs.old, i, mut size)?) }
+        if change.new is .Some(i) { row.after = .Some(revision_detail(inputs.new, i, mut size)?) }
+        report.changes.push(move row)
+    }
+    report
+}
+
+fn read_changes(req: RangeRequest) -> ChangeReport needs { std.sys.Fs } fails { Invalid } {
+    let inputs = read_versions(req.first_day, req.end_day, req.zone, req.files[0], req.files[1], req.against, req.policy)?
+    describe_changes(inputs, req.times_only)?
+}

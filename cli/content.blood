@@ -1,0 +1,152 @@
+namespace daybook.cli
+
+const CALENDAR_BYTES: u64 = 4194304
+const PROPERTY_BYTES: u64 = 32768
+const PROPERTY_LIMIT: u64 = 100000
+
+struct Attribute {
+    name: str
+    values: Vec<str> = []
+}
+
+struct Property {
+    line: u64
+    key: str
+    attributes: Vec<Attribute> = []
+    value: str = ""
+}
+
+fn property_name(text: str, from: u64, to: u64) -> str fails { Invalid } {
+    if to == from || to - from > 128 { fail Invalid { why: "expected a property or parameter name" } }
+    for i in from..to {
+        let c = text.byte(i)
+        if c == '-' || std.text.is_ascii_digit(c) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') { continue }
+        fail Invalid { why: "invalid property or parameter name" }
+    }
+    text[from..to].upper()
+}
+
+fn attribute_value(text: str, mut at: u64) -> str fails { Invalid } {
+    let n = text.len()
+    let quoted = at < n && text.byte(at) == 34
+    if quoted { at += 1 }
+    let start = at
+    while at < n {
+        let c = text.byte(at)
+        if c == 34 {
+            if !quoted { fail Invalid { why: "unexpected quote inside parameter" } }
+            let value = text[start..at].clone()
+            at += 1
+            return value
+        }
+        if !quoted && (c == ':' || c == ';' || c == ',') { break }
+        at += 1
+    }
+    if quoted { fail Invalid { why: "unterminated quoted parameter" } }
+    if at == start { fail Invalid { why: "empty parameter value" } }
+    text[start..at].clone()
+}
+
+fn content_line(text: str, number: u64) -> Property fails { Invalid } {
+    let n = text.len()
+    for i in 0..n {
+        let c = text.byte(i)
+        if (c < 32 && c != 9) || c == 127 { fail Invalid { why: "unexpected control character" } }
+    }
+    let at: u64 = 0
+    while at < n && text.byte(at) != ':' && text.byte(at) != ';' { at += 1 }
+    let key = property_name(text, 0, at)?
+    let field = Property { line: number, key: key.clone() }
+    while at < n && text.byte(at) == ';' {
+        at += 1
+        let first = at
+        while at < n && text.byte(at) != '=' { at += 1 }
+        if at == n { fail Invalid { why: "expected PARAMETER=VALUE for $key" } }
+        let name = property_name(text, first, at)?
+        if field.attributes.len() == 32 { fail Invalid { why: "too many parameters on $key" } }
+        for item in field.attributes {
+            if item.name == name { fail Invalid { why: "duplicate $name parameter on $key" } }
+        }
+        at += 1
+        let attr = Attribute { name }
+        loop {
+            let value = attribute_value(text, mut at)?
+            attr.values.push(move value)
+            if at == n || text.byte(at) != ',' { break }
+            at += 1
+        }
+        field.attributes.push(move attr)
+    }
+    if at == n || text.byte(at) != ':' { fail Invalid { why: "expected ':' before $key value" } }
+    field.value = text[at + 1..n].clone()
+    field.clone()
+}
+
+fn attribute(field: Property, name: str) -> Option<str> fails { Invalid } {
+    for item in field.attributes {
+        if item.name != name { continue }
+        if item.values.len() != 1 || item.values[0] == "" {
+            fail Invalid { why: "expected one $name parameter value for ${field.key}" }
+        }
+        return .Some(item.values[0].clone())
+    }
+    .None
+}
+
+fn decode_text(raw: str) -> str fails { Invalid } {
+    if !raw.contains("\\") { return raw.clone() }
+    let result = ""
+    let start: u64 = 0
+    let at: u64 = 0
+    while at < raw.len() {
+        if raw.byte(at) != 92 { at += 1; continue }
+        result.push(raw[start..at])
+        at += 1
+        if at == raw.len() { fail Invalid { why: "unfinished text escape" } }
+        let c = raw.byte(at)
+        if c == 'n' || c == 'N' { result.push("\n") }
+        else if c == ',' || c == ';' || c == 92 { result.push(raw[at..at + 1]) }
+        else { fail Invalid { why: "unrecognized text escape" } }
+        at += 1
+        start = at
+    }
+    result.push(raw[start..raw.len()])
+    result
+}
+
+fn calendar_lines(data: [u8]) -> Vec<Property> fails { Invalid } {
+    if data.len() > CALENDAR_BYTES { fail Invalid { why: "calendar exceeds 4 MiB" } }
+    let result: Vec<Property> = []
+    let pos: u64 = 0
+    let number: u64 = 1
+    if data.len() >= 3 && data[0] == 239 && data[1] == 187 && data[2] == 191 { pos = 3 }
+    while pos < data.len() {
+        if data[pos] == 32 || data[pos] == 9 { fail Invalid { why: "line $number: orphan continuation" } }
+        let first = number
+        let unfolded = std.bytes.Bytes.new()
+        loop {
+            let newline = std.bytes.find_byte(data, pos, data.len(), 10u8)
+            let end = newline
+            if end > pos && newline < data.len() && data[end - 1] == 13 { end -= 1 }
+            if unfolded.len() + end - pos > PROPERTY_BYTES { fail Invalid { why: "line $first exceeds 32 KiB" } }
+            unfolded.push_bytes(data[pos..end])
+            pos = newline
+            if pos == data.len() { break }
+            pos += 1
+            number += 1
+            if pos == data.len() || (data[pos] != 32 && data[pos] != 9) { break }
+            if unfolded.len() == 0 { fail Invalid { why: "line $number: orphan continuation" } }
+            pos += 1
+        }
+        if unfolded.len() == 0 { continue }
+        if result.len() >= PROPERTY_LIMIT { fail Invalid { why: "more than $PROPERTY_LIMIT properties" } }
+        let text = std.text.from_utf8_slice(unfolded.view_of()) ?? fail Invalid { why: "line $first: invalid UTF-8" }
+        let field = try { content_line(text, first)? } catch {
+            Invalid { why } => fail Invalid { why: "line $first: $why" },
+        }
+        result.push(move field)
+    }
+    result
+}
+
+fn text_lines(text: str) -> Vec<Property> fails { Invalid } { calendar_lines(text)? }

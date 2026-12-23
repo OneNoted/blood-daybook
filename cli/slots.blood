@@ -1,0 +1,99 @@
+namespace daybook.cli
+
+const MAX_STARTS: u64 = 50000
+const MAX_MEMBER_CHECKS: u64 = 500000
+
+struct SearchRules {
+    duration: i64 = 0
+    step: i64 = 900
+    quorum: u64 = 0
+    limit: u64 = 5
+    allow_overlap: bool = false
+    distinct_days: bool = false
+    days: Vec<bool> = []
+    shifts: Option<Shifts> = .None
+}
+
+@derive(std.Json)
+struct Candidate {
+    span: Interval
+    people: u64 = 0
+    worst: i64 = 0
+    total: i64 = 0
+}
+
+struct SearchResult {
+    considered: u64 = 0
+    eligible: u64 = 0
+    choices: Vec<Candidate> = []
+}
+
+fn grid_instant(instant: i64, offset: i64, step: i64) -> i64 {
+    let wall = instant + offset
+    let time = day_clock(wall)
+    let next = (time + step - 1) / step * step
+    instant + earlier(next, DAY_SECONDS) - time
+}
+
+fn slot_starts(ranges: Vec<Interval>, sections: Vec<ClockSection>, duration: i64, step: i64, members: u64) -> Vec<i64> fails { Invalid } {
+    if duration <= 0 || step <= 0 { fail Invalid { why: "duration and grid step must be positive" } }
+    let starts: Vec<i64> = []
+    for section in sections {
+        let i = next_range(ranges, section.span.start)
+        while i < ranges.len() && ranges[i].start < section.span.end {
+            let from = later(section.span.start, ranges[i].start)
+            let last = earlier(section.span.end - 1, ranges[i].end - duration)
+            let start = grid_instant(from, section.offset, step)
+            while start <= last {
+                if starts.len() >= MAX_STARTS || (starts.len() + 1) * members > MAX_MEMBER_CHECKS {
+                    fail Invalid { why: "too many candidate starts, increase --step or shorten the meeting search" }
+                }
+                starts.push(start)
+                start = grid_instant(start + 1, section.offset, step)
+            }
+            i += 1
+        }
+    }
+    starts
+}
+
+fn outside_seconds(times: MemberTime, span: Interval) -> i64 {
+    let preferred: i64 = 0
+    let i = next_range(times.preferred, span.start)
+    while i < times.preferred.len() && times.preferred[i].start < span.end {
+        preferred += elapsed(overlap(times.preferred[i], span))
+        i += 1
+    }
+    elapsed(span) - preferred
+}
+
+fn evaluate_slot(plan: TeamPlan, span: Interval, quorum: u64) -> Option<Candidate> {
+    let candidate = Candidate { span }
+    for i in 0..plan.times.len() {
+        let times = plan.times[i]
+        let role = plan.team.members[i].role
+        if !covers_range(times.free, span) {
+            if role != .Optional { return .None }
+            continue
+        }
+        if role == .Resource { continue }
+        candidate.people += 1
+        let cost = outside_seconds(times, span)
+        candidate.worst = later(candidate.worst, cost)
+        candidate.total += cost
+    }
+    if candidate.people < quorum { return .None }
+    .Some(candidate)
+}
+
+fn people_quorum(team: Team, rules: SearchRules, everyone: bool) -> u64 fails { Invalid } {
+    if everyone {
+        if rules.quorum != 0 { fail Invalid { why: "choose --quorum or --everyone" } }
+        return team.people
+    }
+    if rules.quorum == 0 { return team.required }
+    if rules.quorum < team.required || rules.quorum > team.people {
+        fail Invalid { why: "people quorum must be between ${team.required} and ${team.people}, excluding resources" }
+    }
+    rules.quorum
+}

@@ -1,0 +1,44 @@
+namespace daybook.cli
+
+struct RangeIndex {
+    ranges: Vec<Interval>
+    prefix: Vec<i64> = [0i64]
+}
+
+struct MemberCoverage {
+    open: RangeIndex
+    free: RangeIndex
+    preferred: RangeIndex
+}
+
+fn range_index(ranges: Vec<Interval>) -> RangeIndex {
+    let index = RangeIndex { ranges: ranges.clone() }
+    let sum: i64 = 0
+    for part in ranges {
+        sum += elapsed(part)
+        index.prefix.push(sum)
+    }
+    index
+}
+
+fn covered_before(index: RangeIndex, instant: i64) -> i64 {
+    let i = next_range(index.ranges, instant)
+    let seconds = index.prefix[i]
+    if i < index.ranges.len() { seconds += later(0, instant - index.ranges[i].start) }
+    seconds
+}
+
+fn covered_seconds(index: RangeIndex, target: Interval) -> i64 {
+    if target.start >= target.end { return 0 }
+    covered_before(index, target.end) - covered_before(index, target.start)
+}
+
+fn team_coverage(plan: TeamPlan) -> Vec<MemberCoverage> {
+    let result: Vec<MemberCoverage> = []
+    for times in plan.times {
+        result.push(MemberCoverage {
+            open: range_index(times.open), free: range_index(times.free), preferred: range_index(times.preferred),
+        })
+    }
+    result
+}

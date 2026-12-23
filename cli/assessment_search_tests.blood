@@ -1,0 +1,59 @@
+namespace daybook.cli
+
+test "when nothing fits, report the nearest start for each distinct set of blocked people" {
+    provide { std.sys.Host } {
+        let text = "team UTC Review\nmember a required UTC Team\nhours MO 08:00-10:00\nmember b required UTC Desk\nhours MO 09:45-11:00"
+        let plan = weekly_example(text, "2026-03-02", 1)?
+        let rules = SearchRules { duration: 3600, step: 900, days: parse_weekdays(["MO"], 0)?, shifts: .Some(parse_shifts("08:00-11:00")?) }
+        let result = search_assessments(plan, rules, 2, .None)?
+        assert result.considered == 9 && result.feasible == 0 && result.required_blocked == 9
+        assert result.choices.len() == 3 && result.members[0].sole_barrier == 2 && result.members[1].sole_barrier == 5
+        assert result.choices[0].missing == 2700 && result.choices[0].barriers[0].index == 1
+        assert result.choices[0].visit.span.start == parse_wall("2026-03-02T09:00")?
+        assert result.choices[1].visit.span.start == parse_wall("2026-03-02T09:45")?
+        assert result.choices[2].barriers.len() == 2
+    }
+}
+
+test "when meetings fit diagnostics keep eligible visits in meeting rank order" {
+    provide { std.sys.Host } {
+        let plan = read_plan(TeamRequest { path: "examples/workshop.team", first: date_number("2026-03-02")?, end: date_number("2026-03-04")? })?
+        let rules = SearchRules { duration: 2700, limit: 3, allow_overlap: true }
+        let result = search_assessments(plan, rules, 3, .None)?
+        let expected = suggest_slots(plan, rules, 3)?
+        assert result.feasible == expected.eligible && result.choices.len() == 3
+        for i in 0..3 {
+            assert result.choices[i].barriers.len() == 0
+            assert result.choices[i].visit.span == expected.choices[i].span
+        }
+        assert result.insufficient_guests > 0 && result.resources_blocked > 0 && result.required_blocked > 0
+    }
+}
+
+test "exact clock assessments preserve both readings, skipped dates and the outer boundary" {
+    provide { std.sys.Host } {
+        let text = "team America/New_York Review\nmember a required America/New_York Desk\nhours SU 00:00-04:00"
+        let rules = SearchRules { duration: 2700, days: parse_weekdays(["SU"], 0)? }
+        let autumn = weekly_example(text, "2026-10-26", 1)?
+        let two = search_assessments(autumn, rules, 1, .Some(5401))?
+        assert two.feasible == 2 && two.choices.len() == 2
+        assert two.choices[0].visit.span.start == parse_wall("2026-11-01T05:30:01")?
+        assert two.choices[1].visit.span.start == parse_wall("2026-11-01T06:30:01")?
+        let spring = weekly_example(text, "2026-03-02", 1)?
+        let gap = search_assessments(spring, rules, 1, .Some(9000))?
+        assert gap.considered == 0 && gap.gaps[0] == "2026-03-08T02:30:00"
+        let late = search_assessments(spring, rules, 1, .Some(85500))?
+        assert late.considered == 0 && late.outside.len() == 1 && late.gaps.len() == 0
+    }
+}
+
+test "the grid can be empty without a team availability problem" {
+    provide { std.sys.Host } {
+        let plan = weekly_example("team UTC Desk\nmember a required UTC Team\nhours MO 08:00-18:00", "2026-03-02", 1)?
+        let rules = SearchRules { duration: 3600, shifts: .Some(parse_shifts("09:00-09:30")?) }
+        let result = search_assessments(plan, rules, 1, .None)?
+        assert result.considered == 0 && result.required_blocked == 0 && result.members[0].available == 0
+        rules.limit = 21
+        assert (try search_assessments(plan, rules, 1, .None)) is .Err
+    }
+}

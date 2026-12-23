@@ -1,0 +1,80 @@
+namespace daybook.cli
+
+fn write_delta(mut text: str, heading: str, delta: TimeDelta) {
+    text.push("\n$heading  ${elapsed_text(delta.before_seconds)} to ${elapsed_text(delta.after_seconds)}")
+    text.push("  gained ${elapsed_text(delta.gained_seconds)}  lost ${elapsed_text(delta.lost_seconds)}")
+    for range in delta.gained { text.push("\n   + ${range_label(range)}") }
+    for range in delta.lost { text.push("\n   - ${range_label(range)}") }
+}
+
+fn version_text(version: VisitVersion) -> str {
+    let item = version.event
+    let text = "${item.start} to ${item.end_exclusive}  ${single_line(item.summary)}"
+    if item.location != "" { text.push("  ${single_line(item.location)}") }
+    if item.status == "TENTATIVE" { text.push("  tentative") }
+    if item.transparent { text.push("  transparent") }
+    text
+}
+
+fn changes_text(report: ChangeReport) -> str {
+    let text = "${report.zone}  ${report.window.start} to ${report.window.end_exclusive}"
+    write_delta(mut text, "Reserved", report.impact.reserved)
+    write_delta(mut text, "Double booked", report.impact.simultaneous)
+    if report.impact.against is .Some(other) { write_delta(mut text, "Reference overlap", other) }
+    if report.counts is .Some(counts) {
+        text.push("\n\n${counts.entered} entered  ${counts.left} left  ${counts.moved} moved  ${counts.resized} resized")
+        text.push("  ${counts.edited} edited  ${counts.unchanged} unchanged")
+        if counts.sequence_decreased > 0 { text.push("\n${counts.sequence_decreased} matched occurrences have a lower SEQUENCE") }
+    }
+    for row in report.changes {
+        text.push("\n\n${row.action}  ${row.uid}")
+        if row.recurrence_id != "" { text.push("  ${row.recurrence_id}") }
+        for field in row.fields { text.push("  $field") }
+        if row.before is .Some(a) { text.push("\n   - ${version_text(a)}") }
+        if row.after is .Some(b) { text.push("\n   + ${version_text(b)}") }
+    }
+    text
+}
+
+fn delta_rows(mut text: str, effect: str, delta: TimeDelta) {
+    for span in delta.gained { text.push("\n$effect,gained,${span.start_utc},${span.end_utc},${span.seconds}") }
+    for span in delta.lost { text.push("\n$effect,lost,${span.start_utc},${span.end_utc},${span.seconds}") }
+}
+
+fn version_cells(version: Option<VisitVersion>) -> str {
+    if version is .Some(value) {
+        let item = value.event
+        return csv_row([item.start_utc.clone(), item.end_utc.clone(), item.summary.clone(), item.location.clone(), item.status.clone(), "${value.sequence}"])
+    }
+    ",,,,,"
+}
+
+fn changes_csv(report: ChangeReport) -> str {
+    if report.counts is .None {
+        let result = "effect,change,start_utc,end_utc,seconds"
+        delta_rows(mut result, "reserved", report.impact.reserved)
+        delta_rows(mut result, "simultaneous", report.impact.simultaneous)
+        if report.impact.against is .Some(other) { delta_rows(mut result, "against", other) }
+        return result
+    }
+    let text = "action,uid,recurrence_id,fields,before_start_utc,before_end_utc,before_summary,before_location,before_status,before_sequence"
+    text.push(",after_start_utc,after_end_utc,after_summary,after_location,after_status,after_sequence")
+    for row in report.changes {
+        let fields = ""
+        for field in row.fields {
+            if fields != "" { fields.push(" ") }
+            fields.push(field)
+        }
+        let prefix = csv_row([row.action.clone(), row.uid.clone(), row.recurrence_id.clone(), fields])
+        text.push("\n$prefix,${version_cells(row.before)},${version_cells(row.after)}")
+    }
+    text
+}
+
+fn changes_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let req = range_request(args)?
+    let result = read_changes(req)?
+    if req.output == .Json { return std.json.encode(result) }
+    if req.output == .Csv { return changes_csv(result) }
+    changes_text(result)
+}

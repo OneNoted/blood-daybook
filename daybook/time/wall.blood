@@ -1,0 +1,84 @@
+namespace daybook
+
+pub const DAY_SECONDS: i64 = 86_400
+
+@derive(Copy, Eq, Ord, Hash)
+pub struct Wall { pub seconds: i64 }
+
+pub fn Day.at(d: Day, clock: i64) -> Wall { Wall { seconds: d.number * DAY_SECONDS + clock } }
+
+pub fn Wall.day(w: Wall) -> Day { Day { number: std.i64.div_floor(w.seconds, DAY_SECONDS) } }
+
+pub fn Wall.clock(w: Wall) -> i64 { std.i64.rem_floor(w.seconds, DAY_SECONDS) }
+
+pub fn Wall.plus(w: Wall, seconds: i64) -> Wall { Wall { seconds: w.seconds + seconds } }
+
+pub fn Wall.iso(w: Wall) -> str { "${w.day().iso()}T${clock_text(w.clock())}" }
+
+pub fn Wall.basic(w: Wall) -> str { w.iso().replace("-", "").replace(":", "") }
+
+pub fn Wall.parse(text: str) -> Wall fails { Error } {
+    let wanted = "a local time such as 2026-03-07T10:00"
+    let parts = text.split_once("T") ?? fail .Expected { what: wanted, found: text.clone() }
+    let day = calendar_date(parts.before) ?? fail .Expected { what: wanted, found: text.clone() }
+    if !day.is_valid() { fail .Impossible("$text is outside the years 0001 to 9999") }
+    day.at(parse_clock(parts.after)?)
+}
+
+pub fn Wall.parse_basic(text: str) -> Wall fails { Error } {
+    let clock = basic_clock(text) ?? fail .Expected { what: "a time written YYYYMMDDTHHMMSS", found: text.clone() }
+    let day = Day.parse_basic(text[..8].clone())?
+    day.at(clock)
+}
+
+priv fn basic_clock(text: str) -> Option<i64> {
+    if text.len() != 15 || !text.is_ascii() || std.text.ascii_upper(text.byte(8)) != 'T' { return .None }
+    clock_of(text[9..11], text[11..13], text[13..])
+}
+
+pub fn parse_clock(text: str) -> i64 fails { Error } {
+    let parts = text.split(":")
+    let clock: Option<i64> = match parts.len() {
+        2 => clock_of(parts[0], parts[1], "00"),
+        3 => clock_of(parts[0], parts[1], parts[2]),
+        _ => .None,
+    }
+    clock ?? fail .Expected { what: "a time such as 09:30 or 09:30:15", found: text.clone() }
+}
+
+fn clock_of(hour: [u8], minute: [u8], second: [u8]) -> Option<i64> {
+    if hour.len() != 2 || minute.len() != 2 || second.len() != 2 { return .None }
+    let h = digits(hour)?
+    let m = digits(minute)?
+    let s = digits(second)?
+    if h > 23 || m > 59 || s > 59 { return .None }
+    .Some(h * 3600 + m * 60 + s)
+}
+
+pub fn clock_text(seconds: i64) -> str {
+    "${padded(seconds / 3600, 2)}:${padded(seconds / 60 % 60, 2)}:${padded(seconds % 60, 2)}"
+}
+
+pub fn offset_text(seconds: i64) -> str {
+    let clock = clock_text(seconds.abs())
+    let sign = if seconds < 0 { "-" } else { "+" }
+    if seconds % 60 == 0 { "$sign${clock[..5]}" } else { "$sign$clock" }
+}
+
+pub fn utc_text(instant: i64) -> str { "${Wall { seconds: instant }.iso()}Z" }
+
+pub fn basic_utc(instant: i64) -> str { "${Wall { seconds: instant }.basic()}Z" }
+
+pub fn parse_utc(text: str) -> i64 fails { Error } {
+    let wanted = "a UTC time such as 2026-03-01T10:00Z"
+    let local = text.strip_suffix("Z") ?? fail .Expected { what: wanted, found: text.clone() }
+    try { Wall.parse(local)?.seconds } catch { _ => fail .Expected { what: wanted, found: text.clone() } }
+}
+
+pub fn duration_text(seconds: i64) -> str {
+    let parts = ""
+    if seconds >= 3600 { parts.push("${seconds / 3600}h") }
+    if seconds / 60 % 60 > 0 { parts.push("${seconds / 60 % 60}m") }
+    if seconds % 60 > 0 || parts.is_empty() { parts.push("${seconds % 60}s") }
+    parts
+}

@@ -1,0 +1,47 @@
+namespace daybook.cli
+
+fn example_observance(kind: str, fields: str) -> Observance fails { Invalid } {
+    let text = "BEGIN:VTIMEZONE\nTZID:Bay/Hill\nBEGIN:$kind\n$fields\nEND:$kind\nEND:VTIMEZONE"
+    let instance = sample_document(text)?.zones[0].children[0]
+    let work = Expansion {}
+    read_observance(mut work, instance)?
+}
+
+test "observance offsets allow second resolution and reject negative zero" {
+    provide { std.sys.Host } {
+        assert calendar_offset("+0000")? == 0 && calendar_offset("-034515")? == -13515
+        assert calendar_offset("+0545")? == 20700 && calendar_offset("-235959")? == -86399
+        for raw in ["-0000", "-000000", "+2400", "+016060", "+1060", "-14:30", "0200", "+020", "+0000000"] {
+            assert (try calendar_offset(raw)) is .Err
+        }
+    }
+}
+
+test "annual changes map month ordinals, fixed dates and aligned weekday ranges to transition rules" {
+    provide { std.sys.Host } {
+        let pre = "TZOFFSETFROM:+0530\nTZOFFSETTO:+0600\nTZNAME:BDT\n"
+        let first = example_observance("DAYLIGHT", "${pre}DTSTART:20260329T023000\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU")?
+        let rule = recurring_change(first)?
+        assert rule.second == 9000 && rule.month == 3 && rule.ordinal == 5 && first.clock.dst
+        assert change_day(2027, rule) == date_number("2027-03-28")?
+        let second = example_observance("DAYLIGHT", "${pre}DTSTART:20260308T023000\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=SU;BYMONTHDAY=8,9,10,11,12,13,14")?
+        assert change_day(2027, recurring_change(second)?) == date_number("2027-03-14")?
+        let fixed = example_observance("DAYLIGHT", "${pre}DTSTART:20260301T000000\nRRULE:FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1")?
+        assert change_day(2028, recurring_change(fixed)?) == date_number("2028-03-01")?
+    }
+}
+
+test "onsets use local wall time and bound the series in UTC" {
+    provide { std.sys.Host } {
+        let base = "TZOFFSETFROM:+0600\nTZOFFSETTO:+0530\nDTSTART:20261025T033000"
+        let fields = "$base\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU;UNTIL=20301026T213000Z\nRDATE:20311026T033000,20321031T033000"
+        let obs = example_observance("STANDARD", fields)?
+        assert !open_observance(obs) && obs.extra.len() == 2 && obs.prior == 21600
+        for tail in ["20261025T033000Z", "20261025", "20261025T033000\nRRULE:FREQ=MONTHLY",
+                     "20261025T033000\nRRULE:FREQ=YEARLY;BYMONTH=1", "20261025T033000\nRDATE:20271031T033000Z",
+                     "20261025T033000\nRRULE:FREQ=YEARLY;UNTIL=20261024T120000Z", "20261025T033000\nTZNAME:-00"] {
+            let text = "TZOFFSETFROM:+0600\nTZOFFSETTO:+0530\nDTSTART:$tail"
+            assert (try example_observance("STANDARD", text)) is .Err
+        }
+    }
+}

@@ -1,0 +1,100 @@
+namespace daybook
+
+fn day(text: str) -> Day fails { Error } { Day.parse(text)? }
+
+fn moment(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
+
+test "a date can be written as a calendar date, an ordinal date or an ISO week date" {
+    assert day("2000-060")? == day("2000-02-29")? && day("1900-060")? == day("1900-03-01")?
+    assert day("2020-W53-5")? == day("2021-001")? && day("2015-W53-7")? == day("2016-01-03")?
+    assert day("0001-W01-1")? == FIRST_DAY && day("9999-365")? == LAST_DAY
+    assert day("1970-01-01")?.number == 0 && day("2024-12-31")?.ordinal() == 366
+}
+
+test "dates that do not exist or lie outside the years 1 to 9999 are refused" {
+    for text in ["1900-02-29", "2001-02-29", "2000-00-01", "0000-01-01", "2000-04-31", "2000-13-01", "2000-01-00", "20000101",
+        "2000-1-01", " 001-01-01", "20ø-03-01", "1900-366", "2024-000", "0000-031", "2019-W01-0", "9999-W52-6", "2024-W10-8",
+        "2021-W53-1", "0001-02", ""] {
+        assert (try Day.parse(text)) is .Err(_)
+    }
+}
+
+test "day numbers are reversible across the epoch, leap days and the ends of a cycle" {
+    for text in ["0001-01-01", "0099-12-31", "0100-12-31", "0400-12-31", "0401-01-01", "1600-02-29", "1900-03-01", "1969-12-31",
+        "2000-12-31", "2400-02-29", "9999-12-31"] {
+        assert day(text)?.iso() == text
+    }
+}
+
+test "the ISO week year follows Thursday across the turn of the year" {
+    assert FIRST_DAY.week_text() == "0001-W01-1" && LAST_DAY.week_text() == "9999-W52-5"
+    assert day("2019-12-30")?.week_text() == "2020-W01-1" && day("2021-01-03")?.week_text() == "2020-W53-7"
+    assert day("1969-12-31")?.weekday() == .Wednesday && day("1969-12-27")?.weekday() == .Saturday
+}
+
+test "a Gregorian cycle has 71 long ISO years and every year starts on a Monday" {
+    let long: u64 = 0
+    for year in 1800i64..2200 {
+        let first = week_one(year, .Monday)
+        assert first.weekday() == .Monday && parse_week("$year-W01")? == first
+        let last = week_one(year + 1, .Monday).plus(-1)
+        assert day(last.week_text())? == last
+        if first.until(last) == 370 { long += 1 }
+    }
+    assert long == 71
+    for text in ["2021-W53", "2000-W00", "0000-W01", "2020-w53", "2020-53", "2020-W53-1"] {
+        assert (try parse_week(text)) is .Err(_)
+    }
+}
+
+test "a week belongs to the year of its fourth day, whatever day it starts on" {
+    for year in 1990i64..2030 {
+        for starts in WEEK {
+            let first = week_one(year, starts)
+            let next = week_one(year + 1, starts)
+            assert first.weekday() == starts && (first.until(next) == 364 || first.until(next) == 371)
+            assert first.plus(3).year() == year && next.plus(-4).year() == year
+            assert first.plus(-1).week_year(starts) == year - 1 && first.week(starts) == Week { year, number: 1 }
+        }
+    }
+}
+
+test "a set of weekdays reads codes in any case and refuses repeats" {
+    let days = Weekdays.parse("mo,WE,Su")?
+    assert days.contains(.Monday) && days.contains(.Sunday) && !days.contains(.Tuesday) && days.len() == 3
+    for text in ["", "MO,MO", "X", "MON", "MO,"] { assert (try Weekdays.parse(text)) is .Err(_) }
+}
+
+test "negative times split into the day before and a positive clock" {
+    assert moment("1970-01-01T00:00")? == 0 && moment("1969-12-31T23:59:59")? == -1
+    let last = Wall { seconds: -1 }
+    assert last.day().number == -1 && last.clock() == 86_399
+    assert Wall { seconds: -86_400 }.clock() == 0 && Wall { seconds: -86_401 }.day().number == -2
+    assert utc_text(-1) == "1969-12-31T23:59:59Z" && basic_utc(-1) == "19691231T235959Z"
+    for text in ["0001-01-01T00:00:00", "1600-02-29T21:16:59", "2038-01-19T03:14:08", "9999-12-31T23:59:59"] {
+        assert Wall.parse(text)?.iso() == text
+    }
+}
+
+test "offsets and durations are written without needless parts" {
+    assert offset_text(-1800) == "-00:30" && offset_text(20_700) == "+05:45" && offset_text(0) == "+00:00"
+    assert offset_text(-17_762) == "-04:56:02"
+    assert duration_text(3671) == "1h1m11s" && duration_text(5400) == "1h30m" && duration_text(0) == "0s"
+}
+
+test "clocks and local times are complete, valid and free of a zone" {
+    for text in ["24:00", "02:60", "00:00:60", "12:02:2", "7:00", "00:30Z", "03:30+02:00", "00.45", ""] {
+        assert (try parse_clock(text)) is .Err(_)
+    }
+    for text in ["2000-02-28 03:00", "2001-02-29T02:05", "2024-01-01T01:03:00Z", "2024-01-01", "2024-066T01:03"] {
+        assert (try Wall.parse(text)) is .Err(_)
+    }
+    assert parse_utc("2026-03-01T10:00Z")? == moment("2026-03-01T10:00:00")?
+    assert (try parse_utc("2026-03-01T10:00")) is .Err(_)
+}
+
+test "a day is JSON text" {
+    assert std.json.encode(day("2026-03-07")?) == "\"2026-03-07\""
+    assert std.json.decode<Day>("\"2026-03-07\"")? == day("2026-03-07")?
+    assert (try std.json.decode<Day>("\"2026-13-07\"")) is .Err(_)
+}

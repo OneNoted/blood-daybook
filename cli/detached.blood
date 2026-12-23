@@ -1,0 +1,82 @@
+namespace daybook.cli
+
+struct Detached {
+    line: u64
+    key: str
+    info: EventInfo
+    start: Moment
+    length: Length
+}
+
+fn member_length(mut work: Expansion, event: Event, original: Moment, key: str) -> Length fails { Invalid } {
+    if !is_series(event) { fail Invalid { why: "RECURRENCE-ID refers to a nonrecurring event" } }
+    if event.exceptions.by_key.get_cloned(key) is .Some(index) {
+        return event.exceptions.dates[index].length ?? event.length
+    }
+    if occurrence_key(event.start)? == key { return event.length }
+    if event.pattern is .Some(pattern) {
+        let span = Interval { start: original.instant, end: original.instant + 1 }
+        for start in series_starts(mut work, pattern, event.start, span)? {
+            if occurrence_key(start)? == key { return event.length }
+        }
+    }
+    fail Invalid { why: "original time $key is outside the recurrence set for '${event.info.uid}'" }
+}
+
+fn inherit_details(master: EventInfo, mut info: EventInfo, part: Component) fails { Invalid } {
+    if property(part, "SUMMARY")? is .None { info.summary = master.summary.clone() }
+    if property(part, "DESCRIPTION")? is .None { info.description = master.description.clone() }
+    if property(part, "LOCATION")? is .None { info.location = master.location.clone() }
+    if property(part, "TRANSP")? is .None { info.transparent = master.transparent }
+    if property(part, "STATUS")? is .None { info.status = master.status.clone() }
+    if property(part, "SEQUENCE")? is .None { info.sequence = master.sequence }
+}
+
+fn detached_event(mut zones: ZoneBook, mut work: Expansion, base: Zone, event: Event, part: Component) -> Detached needs { std.sys.Fs } fails { Invalid } {
+    for name in ["RRULE", "RDATE", "EXRULE", "EXDATE"] {
+        if property(part, name)? is .Some { .. } { fail Invalid { why: "detached event cannot contain $name" } }
+    }
+    let id = required_property(part, "RECURRENCE-ID")?
+    if attribute(id, "RANGE")? is .Some { .. } { fail Invalid { why: "range changes are unsupported, provide individual exceptions" } }
+    let original = event_time(mut zones, base, id)?
+    if !compatible_time(event.start, original) { fail Invalid { why: "RECURRENCE-ID must match the series value type and clock" } }
+    let key = occurrence_key(original)?
+    if event.exceptions.changed.get_cloned(key) is .Some(index) {
+        let previous = event.exceptions.changes[index].line
+        fail Invalid { why: "duplicate exception for $key (first on line $previous)" }
+    }
+    let length = member_length(mut work, event, original, key)?
+    let info = event_details(mut zones, base, part)?
+    inherit_details(event.info, mut info, part)?
+    let start = original
+    let has_length = property(part, "DTEND")? is .Some { .. } || property(part, "DURATION")? is .Some { .. }
+    if property(part, "DTSTART")? is .Some(field) {
+        start = event_time(mut zones, base, field)?
+        if !compatible_time(event.start, start) { fail Invalid { why: "detached DTSTART must match the series value type and clock" } }
+        if has_length { length = event_length(mut zones, base, part, start)? }
+    } else if info.status != "CANCELLED" || has_length {
+        fail Invalid { why: "only a cancellation without end or duration can omit DTSTART" }
+    }
+    let end = event_end(start, length)?
+    if end <= start.instant && (length.days > 0 || length.seconds > 0) { fail Invalid { why: "empty replacement after local clock changes" } }
+    Detached { line: part.line, key, info, start, length }
+}
+
+fn attach_change(mut zones: ZoneBook, mut work: Expansion, base: Zone, mut events: Vec<Event>, found: Map<str, u64>, part: Component) needs { std.sys.Fs } fails { Invalid } {
+    let uid = decode_text(required_property(part, "UID")?.value)?
+    let index = found.get_cloned(uid) ?? fail Invalid { why: "no master event for UID '$uid'" }
+    let change = detached_event(mut zones, mut work, base, events[index], part)?
+    let slot = events[index].exceptions.changes.len()
+    events[index].exceptions.changed.insert(change.key.clone(), slot)
+    events[index].exceptions.changes.push(move change)
+}
+
+fn superseded(exceptions: Exceptions, key: str) -> bool {
+    exceptions.changed.get_cloned(key) is .Some { .. } || exceptions.excluded.get_cloned(key) is .Some { .. }
+}
+
+fn include_changes(mut items: Vec<Occurrence>, source: u64, event: Event, window: Window) fails { Invalid } {
+    for change in event.exceptions.changes {
+        add_occurrence(mut items, source, change.info, change.start, change.length, change.key, window)?
+    }
+}

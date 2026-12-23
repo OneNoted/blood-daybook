@@ -1,0 +1,53 @@
+namespace daybook.cli
+
+fn consultation_plan(end: str) -> TeamPlan needs { std.sys.Fs } fails { Invalid } {
+    read_plan(TeamRequest { path: "examples/consult.team", first: date_number("2026-03-02")?, end: date_number(end)? })?
+}
+
+test "fixed host grid ignores guest order and reserves the resource before offering slots" {
+    provide { std.sys.Host } {
+        let plan = consultation_plan("2026-03-04")?
+        let grid = appointment_grid(plan, SearchRules { duration: 1500, step: 300 }, 300)?
+        assert grid.guests.len() == 8 && grid.slots.len() == 9
+        assert grid.slots[0].span.start == parse_wall("2026-03-02T13:00")?
+        assert grid.slots[5].span.end == parse_wall("2026-03-02T15:55")?
+        assert grid.slots[6].span.start == parse_wall("2026-03-03T13:00")?
+        assert grid.slots[8].span.end == parse_wall("2026-03-03T14:25")?
+        assert grid.slots[4].host_seconds == 1500 && grid.slots[3].host_seconds == 0
+        assert grid.guests[0].eligible == 9 && grid.guests[0].options.len() == 8
+        assert grid.guests[1].options.len() == 1 && grid.guests[1].options[0].slot == 0
+        assert grid.guests[7].eligible == 3
+    }
+}
+
+test "each guest retains the best distinct starts by joint cost and host slot order" {
+    provide { std.sys.Host } {
+        let text = "team UTC Tutor\nmember a required UTC A\nhours MO 08:00-16:00\nprefer MO 10:00-13:00\nmember b optional UTC B\nhours MO 08:00-16:00\nprefer MO 11:00-15:00\nmember c optional UTC C\nhours MO 13:00-14:00"
+        let plan = weekly_example(text, "2026-03-02", 1)?
+        let grid = appointment_grid(plan, SearchRules { duration: 3600 }, 0)?
+        assert grid.slots.len() == 8 && grid.guests[0].eligible == 8
+        let best = grid.guests[0].options
+        assert best.len() == 2 && best[0].slot == 3 && best[1].slot == 4 && best[0].cost == 0
+        assert grid.guests[1].options[0].slot == 5 && grid.guests[1].options[0].cost == 3600
+    }
+}
+
+test "turnaround is elapsed across a repeated hour and keeps appointments disjoint" {
+    provide { std.sys.Host } {
+        let text = "team America/New_York Studio\nmember a required America/New_York A\nhours SU 00:00-04:00\nmember b optional UTC B\nhours SU 00:00-12:00"
+        let plan = weekly_example(text, "2026-10-26", 1)?
+        let grid = appointment_grid(plan, SearchRules { duration: 2700, step: 900 }, 900)?
+        assert grid.slots.len() == 5 && grid.guests[0].eligible == 5
+        for i in 1..grid.slots.len() { assert grid.slots[i].span.start - grid.slots[i - 1].span.end == 900 }
+        assert local_label(plan.zone, grid.slots[1].span.start)? == "2026-11-01T01:00:00-04:00"
+        assert local_label(plan.zone, grid.slots[2].span.start)? == "2026-11-01T01:00:00-05:00"
+    }
+}
+
+test "appointment scheduling rejects an empty guest list or invalid gap" {
+    provide { std.sys.Host } {
+        let plan = weekly_example("team UTC Desk\nmember a required UTC A\nhours MO 09:00-12:00", "2026-03-02", 1)?
+        assert (try appointment_grid(plan, SearchRules { duration: 1800 }, 0)) is .Err
+        assert (try appointment_grid(consultation_plan("2026-03-03")?, SearchRules { duration: 1800 }, -1)) is .Err
+    }
+}

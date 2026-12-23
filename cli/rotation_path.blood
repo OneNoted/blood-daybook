@@ -1,0 +1,59 @@
+namespace daybook.cli
+
+@derive(std.Json)
+struct RotationScore {
+    max_missed: u64 = 0
+    worst_outside: i64 = 0
+    total_outside: i64 = 0
+    running_missed: u64 = 0
+    running_outside: i64 = 0
+}
+
+@derive(std.Json)
+struct RotationPath {
+    costs: MeetingCosts
+    score: RotationScore = RotationScore {}
+    picks: Vec<u64> = []
+}
+
+fn empty_rotation(people: u64) -> RotationPath {
+    let costs = MeetingCosts { missed: Vec.filled(people, 0), outside: Vec.filled(people, 0i64) }
+    RotationPath { costs }
+}
+
+fn extend_rotation(path: RotationPath, option: WeekOption, index: u64) -> RotationPath {
+    let next = path.clone()
+    next.picks.push(index)
+    next.score.total_outside += option.visit.total
+    for i in 0..option.costs.missed.len() {
+        next.costs.missed[i] += option.costs.missed[i]
+        next.costs.outside[i] += option.costs.outside[i]
+        if next.costs.missed[i] > next.score.max_missed { next.score.max_missed = next.costs.missed[i] }
+        next.score.worst_outside = later(next.score.worst_outside, next.costs.outside[i])
+    }
+    next.score.running_missed += next.score.max_missed
+    next.score.running_outside += next.score.worst_outside
+    next
+}
+
+fn fairer_path(a: RotationPath, b: RotationPath) -> bool {
+    let left = a.score
+    let right = b.score
+    if left.max_missed != right.max_missed { return left.max_missed < right.max_missed }
+    if left.worst_outside != right.worst_outside { return left.worst_outside < right.worst_outside }
+    if left.total_outside != right.total_outside { return left.total_outside < right.total_outside }
+    if left.running_missed != right.running_missed { return left.running_missed < right.running_missed }
+    if left.running_outside != right.running_outside { return left.running_outside < right.running_outside }
+    for i in 0..a.picks.len() {
+        if a.picks[i] != b.picks[i] { return a.picks[i] < b.picks[i] }
+    }
+    false
+}
+
+fn best_rotation(paths: Vec<RotationPath>) -> RotationPath {
+    let best = paths[0]
+    for i in 1..paths.len() {
+        if fairer_path(paths[i], best) { best = paths[i] }
+    }
+    best.clone()
+}

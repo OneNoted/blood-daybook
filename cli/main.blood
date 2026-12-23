@@ -1,0 +1,125 @@
+namespace daybook.cli
+
+const VERSION: str = "0.17.0"
+
+fn usage() -> str {
+    let out = "daybook date DATE [--add DAYS] [--json]"
+    out.push("\ndaybook week YYYY-Www [--json]")
+    out.push("\ndaybook month YYYY-MM [--work FILE] [--json]")
+    out.push("\ndaybook year YYYY [--work FILE] [--json]")
+    out.push("\ndaybook span START END [--work FILE] [--json]")
+    out.push("\ndaybook move DATE WORKDAYS [--work FILE] [--json]")
+    out.push("\ndaybook convert LOCAL ZONE [ZONE ...] [--fold earlier|later|both] [--gap forward|backward] [--calendar FILE] [--json]")
+    out.push("\ndaybook at UNIX_SECONDS ZONE [ZONE ...] [--calendar FILE] [--json]")
+    out.push("\ndaybook transitions ZONE YYYY [--calendar FILE] [--json]")
+    out.push("\ndaybook check FILE [--zone ZONE] [--json]")
+    out.push("\ndaybook agenda START END FILE... [--zone ZONE] [--busy] [--find TEXT] [--json|--csv]")
+    out.push("\n        [--html FILE [--title NAME] [--mask] [--replace]]")
+    out.push("\ndaybook export START END FILE... --stamp UTC [--zone ZONE] [--busy] [--find TEXT]")
+    out.push("\ndaybook changes START END OLD NEW [--against FILE]... [--times-only] [--zone ZONE] [--json|--csv]")
+    out.push("\ndaybook busy|conflicts START END FILE... [--zone ZONE] [--json|--csv]")
+    out.push("\ndaybook free START END [FILE...] [--zone ZONE] [--hours SPANS] [--work FILE] [--min MINUTES] [--json|--csv]")
+    out.push("\ndaybook capacity START END [FILE...] [--by day|week|month] [--week-start MO] [--zone ZONE]")
+    out.push("\n  [--hours SPANS] [--work FILE] [--min MINUTES] [--json|--csv]")
+    out.push("\ndaybook freebusy START END FILE... --uid PUBLIC_ID --stamp UTC [--zone ZONE]")
+    out.push("\n  [--round MINUTES] [--hide-gaps MINUTES|--keep-tentative]")
+    out.push("\nOptions for changes, busy, conflicts, free, capacity and freebusy")
+    out.push("\n  [--before MINUTES] [--after MINUTES] [--ignore-tentative]")
+    out.push("\ndaybook roster TEAM [--json]")
+    out.push("\ndaybook together START END TEAM [--zone ZONE] [--everyone] [--min MINUTES] [--json|--csv]")
+    out.push("\ndaybook suggest START END TEAM --duration MINUTES [--step MINUTES] [--quorum PEOPLE|--everyone]")
+    out.push("\n  [--days MO,TU,...] [--hours SHIFTS] [--limit N] [--overlap] [--distinct-days] [--zone ZONE] [--json|--csv]")
+    out.push("\ndaybook weekly START END TEAM --duration MINUTES [--max-missed N] [suggest options]")
+    out.push("\ndaybook rotate START END TEAM --duration MINUTES [--max-missed N] [--quorum PEOPLE|--everyone]")
+    out.push("\n  [--step MINUTES] [--days MO,TU,...] [--hours SHIFTS] [--zone ZONE] [--json|--csv]")
+    out.push("\ndaybook appointments START END TEAM --duration MINUTES [--turnaround MINUTES] [--step MINUTES]")
+    out.push("\n  [--days MO,TU,...] [--hours SHIFTS] [--zone ZONE] [--json|--csv] [--guest ID with --hold 1]")
+    out.push("\nMeeting output: --hold RANK --uid PUBLIC_ID --stamp UTC --title TEXT [--location TEXT]")
+    out.push("\ndaybook why START END TEAM --duration MINUTES [--at CLOCK|--step MINUTES --hours SHIFTS]")
+    out.push("\n  [--days MO,TU,...] [--quorum PEOPLE|--everyone] [--limit N] [--zone ZONE] [--json|--csv]")
+    out.push("\ndaybook planner START END TEAM (--json|--html FILE [--replace]) [--durations MINUTES,...] [--step MINUTES] [--zone ZONE]")
+    out.push("\nLOCAL uses YYYY-MM-DDTHH:MM[:SS].")
+    out.push("\nDATE accepts YYYY-MM-DD, YYYY-DDD and YYYY-Www-D.")
+    out.push("\ndaybook --version")
+    out
+}
+
+@derive(std.Json)
+struct DayInfo {
+    date: str
+    weekday: str
+    ordinal: i64
+    iso_week: str
+    unix_day: i64
+}
+
+fn day_info(number: i64) -> DayInfo fails { Invalid } {
+    let date = civil_day(number)?
+    let week = iso_week(number)?
+    DayInfo {
+        date: iso_date(date), weekday: weekday_name(week.weekday), ordinal: ordinal(date),
+        iso_week: week_text(week), unix_day: number,
+    }
+}
+
+fn date_command(args: Vec<str>) -> str fails { Invalid } {
+    if args.len() < 2 { fail Invalid { why: "expected date DATE [--add DAYS] [--json]" } }
+    let number = date_number(args[1])?
+    let json = false
+    let added = false
+    let i: u64 = 2
+    while i < args.len() {
+        let word = args[i]
+        if word == "--json" && !json { json = true }
+        else if word == "--add" && !added && i + 1 < args.len() {
+            added = true
+            i += 1
+            number += signed_number(args[i], -3652058, 3652058, "day offset")?
+        } else { fail Invalid { why: "unexpected, repeated or incomplete option '$word'" } }
+        i += 1
+    }
+    let info = day_info(number)?
+    if json { return std.json.encode(info) }
+    "${info.date}  ${info.weekday}  ${info.iso_week}  day ${info.ordinal}  Unix day ${info.unix_day}"
+}
+
+fn command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    if args.len() == 0 || (args.len() == 1 && args[0] == "--help") { return usage() }
+    if args.len() == 1 && args[0] == "--version" { return "daybook $VERSION" }
+    if args[0] == "date" { return date_command(args)? }
+    if args[0] == "week" { return week_command(args)? }
+    if args[0] == "month" || args[0] == "year" { return calendar_command(args)? }
+    if args[0] == "move" || args[0] == "span" { return work_command(args)? }
+    if args[0] == "convert" || args[0] == "at" { return conversion_command(args)? }
+    if args[0] == "transitions" { return transition_command(args)? }
+    if args[0] == "check" { return check_command(args)? }
+    if args[0] == "agenda" { return agenda_command(args)? }
+    if args[0] == "export" { return export_command(args)? }
+    if args[0] == "changes" { return changes_command(args)? }
+    if args[0] == "busy" { return busy_command(args)? }
+    if args[0] == "conflicts" { return conflicts_command(args)? }
+    if args[0] == "free" { return free_command(args)? }
+    if args[0] == "capacity" { return capacity_command(args)? }
+    if args[0] == "freebusy" { return freebusy_command(args)? }
+    if args[0] == "roster" { return roster_command(args)? }
+    if args[0] == "together" { return together_command(args)? }
+    if args[0] == "suggest" { return suggest_command(args)? }
+    if args[0] == "weekly" { return weekly_command(args)? }
+    if args[0] == "rotate" { return rotate_command(args)? }
+    if args[0] == "appointments" { return appointments_command(args)? }
+    if args[0] == "why" { return why_command(args)? }
+    if args[0] == "planner" { return planner_command(args)? }
+    fail Invalid { why: "unknown command '${args[0]}'\n${usage()}" }
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    try {
+        let output = command(std.os.args())?
+        std.sys.Stdio.write_out(output)?
+        if !output.ends_with("\n") { std.sys.Stdio.write_out("\n")? }
+        0
+    } catch {
+        Invalid { why } => { std.sys.Stdio.eprintln("daybook: $why"); 2 },
+        std.sys.IoError { .. } => 1,
+    }
+}

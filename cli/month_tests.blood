@@ -1,0 +1,40 @@
+namespace daybook.cli
+
+test "month pages use the ISO week year and null cells outside the month" {
+    provide { std.sys.Host } {
+        let calendar = office_week()
+        let jan = month_view(calendar, month_start("2021-01")?)?
+        assert jan.rows[0].iso_week == "2020-W53"
+        assert jan.rows[0].days[3] is .None && jan.rows[0].days.len() == 7
+        let day = jan.rows[0].days[4].clone() ?? fail Invalid { why: "missing January first" }
+        assert day.date == "2021-01-01" && day.open && !day.exception
+        let dec = month_view(calendar, month_start("2019-12")?)?
+        assert dec.rows.len() == 6 && dec.rows[5].iso_week == "2020-W01"
+        assert month_view(calendar, month_start("2021-02")?)?.rows.len() == 4
+        assert month_view(calendar, month_start("9999-12")?)?.rows[4].days[5] is .None
+    }
+}
+
+test "annual totals reflect alternate weeks and named exceptions" {
+    provide { std.sys.Host } {
+        let calendar = read_work("examples/press.work")?
+        let year = year_totals(calendar, 2026)?
+        assert year.months.len() == 12 && year.months[2].working_days == 21
+        assert year.working_days == 259 && year.calendar_days == 365 && year.days_off == 106
+        let page = render_month(month_view(calendar, month_start("2026-03")?)?)
+        assert page.contains("+07") && page.contains("-17") && page.contains("closed  Ink delivery")
+        assert year_totals(parse_work("week MO TU WE TH FR SA SU")?, 2000)?.days_off == 0
+    }
+}
+
+test "month and year reject ambiguous widths and missing arguments" {
+    provide { std.sys.Host } {
+        for raw in ["2024-2", "2024", "24-02", "0000-01", "2014-13", "2005/10"] {
+            assert (try month_start(raw)) is .Err
+        }
+        let cases1: Vec<Vec<str>> = [["month"], ["year", "2001-02"], ["year", "0000"], ["month", "2023-02", "--week"]]
+        for args in cases1 {
+            assert (try calendar_command(args)) is .Err
+        }
+    }
+}

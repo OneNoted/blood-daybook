@@ -1,0 +1,112 @@
+namespace daybook.cli
+
+@derive(std.Json)
+struct RevisionCounts {
+    entered: u64 = 0
+    left: u64 = 0
+    moved: u64 = 0
+    resized: u64 = 0
+    edited: u64 = 0
+    unchanged: u64 = 0
+    sequence_increased: u64 = 0
+    sequence_decreased: u64 = 0
+}
+
+struct Revision {
+    action: str
+    uid: str
+    recurrence_id: str
+    instant: i64
+    old: Option<u64> = .None
+    new: Option<u64> = .None
+    fields: Vec<str> = []
+}
+
+struct RevisionSet {
+    counts: RevisionCounts = RevisionCounts {}
+    changes: Vec<Revision> = []
+}
+
+fn revision_key(item: Occurrence) -> str {
+    "${std.text.fmt_quoted(item.info.uid)}${std.text.fmt_quoted(item.recurrence_id)}"
+}
+
+fn revision_index(list: Agenda) -> Map<str, u64> fails { Invalid } {
+    let index: Map<str, u64> = Map.new()
+    for i in 0..list.items.len() {
+        let item = list.items[i]
+        if !within_window(list.window, item.start, item.end) { continue }
+        let key = revision_key(item)
+        if index.get_cloned(key) is .Some { .. } { fail Invalid { why: "duplicate occurrence of '${item.info.uid}' in one snapshot" } }
+        index.insert(key, i)
+    }
+    index
+}
+
+fn revision_fields(a: Occurrence, b: Occurrence) -> Vec<str> {
+    let fields: Vec<str> = []
+    if a.start != b.start { fields.push("start") }
+    if a.end - a.start != b.end - b.start { fields.push("duration") }
+    if (a.days > 0) != (b.days > 0) { fields.push("all_day") }
+    if a.days > 0 && b.days > 0 && a.local_day != b.local_day { fields.push("date") }
+    if a.days > 0 && b.days > 0 && a.days != b.days { fields.push("days") }
+    if a.zone != b.zone { fields.push("source_zone") }
+    if a.info.status != b.info.status { fields.push("status") }
+    if a.info.transparent != b.info.transparent { fields.push("transparency") }
+    if a.info.summary != b.info.summary { fields.push("summary") }
+    if a.info.location != b.info.location { fields.push("location") }
+    if a.info.description != b.info.description { fields.push("description") }
+    fields
+}
+
+fn changed_occurrence(mut result: RevisionSet, old: u64, new: u64, a: Occurrence, b: Occurrence) {
+    if a.info.sequence < b.info.sequence { result.counts.sequence_increased += 1 }
+    if a.info.sequence > b.info.sequence { result.counts.sequence_decreased += 1 }
+    let fields = revision_fields(a, b)
+    if fields.len() == 0 { result.counts.unchanged += 1; return }
+    let action = "edited"
+    if a.start != b.start || (a.days > 0 && b.days > 0 && a.local_day != b.local_day) {
+        result.counts.moved += 1
+        action = "moved"
+    } else if a.end != b.end || (a.days > 0 && b.days > 0 && a.days != b.days) {
+        result.counts.resized += 1
+        action = "resized"
+    } else { result.counts.edited += 1 }
+    result.changes.push(Revision {
+        action, uid: a.info.uid.clone(), recurrence_id: a.recurrence_id.clone(),
+        old: .Some(old), new: .Some(new), instant: earlier(a.start, b.start), fields,
+    })
+}
+
+fn compare_occurrences(a: Agenda, b: Agenda) -> RevisionSet fails { Invalid } {
+    let left = revision_index(a)?
+    let right = revision_index(b)?
+    let result = RevisionSet {}
+    for i in 0..a.items.len() {
+        let item = a.items[i]
+        if !within_window(a.window, item.start, item.end) { continue }
+        if right.get_cloned(revision_key(item)) is .Some(j) {
+            changed_occurrence(mut result, i, j, item, b.items[j])
+        } else {
+            result.counts.left += 1
+            result.changes.push(Revision {
+                action: "left", uid: item.info.uid, recurrence_id: item.recurrence_id, old: .Some(i), instant: item.start,
+            })
+        }
+    }
+    for j in 0..b.items.len() {
+        let item = b.items[j]
+        if !within_window(b.window, item.start, item.end) { continue }
+        if left.get_cloned(revision_key(item)) is .Some { .. } { continue }
+        result.counts.entered += 1
+        result.changes.push(Revision {
+            action: "entered", uid: item.info.uid, recurrence_id: item.recurrence_id, new: .Some(j), instant: item.start,
+        })
+    }
+    result.changes.sort_by(|x: Revision, y: Revision| -> std.Ordering {
+        if x.instant != y.instant { std.Ord.cmp(x.instant, y.instant) }
+        else if x.uid != y.uid { std.Ord.cmp(x.uid, y.uid) }
+        else { std.Ord.cmp(x.recurrence_id, y.recurrence_id) }
+    })
+    result
+}

@@ -1,0 +1,61 @@
+namespace daybook.cli
+
+test "meeting suggestions report local clocks, required resources and human preferences privately" {
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["suggest", "2026-03-09", "2026-03-14", "examples/press.team", "--duration", "45", "--distinct-days", "--limit", "3"]
+        let req = team_request(args)?
+        let view = suggestions(read_plan(req)?, req.search, req.everyone)?
+        assert view.choices.len() == 3 && view.eligible > 3 && view.people == 3 && view.quorum == 2
+        let best = view.choices[0]
+        assert best.slot.start == "2026-03-09T15:00:00+01:00" && best.people == 3
+        assert best.worst_outside_seconds == 0 && best.total_outside_seconds == 0
+        assert best.attendance[1].local_start == "2026-03-09T10:00:00-04:00"
+        assert best.attendance[2].local_start == "2026-03-09T14:00:00+00:00"
+        assert best.attendance[3].member.role == "resource" && best.attendance[3].available
+        let text = suggestions_text(view)
+        assert text.contains("3/3 people") && !text.contains("Ink clinic") && !text.contains("Morning route")
+        assert suggestions_csv(view).split("\n").len() == 13
+    }
+}
+
+test "an unavailable optional guest does not prevent a meeting unless quorum requires them" {
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["suggest", "2026-03-12", "2026-03-13", "examples/press.team", "--duration", "30", "--limit", "1"]
+        let req = team_request(args)?
+        let view = suggestions(read_plan(req)?, req.search, req.everyone)?
+        assert view.choices.len() == 1 && view.choices[0].people == 2
+        assert !view.choices[0].attendance[2].available && view.choices[0].attendance[2].status == "outside-hours"
+        args.push("--quorum")
+        args.push("3")
+        assert suggest_command(args)?.contains("No meeting fits")
+        args.push("--json")
+        assert suggest_command(args)?.contains("\"choices\":[]")
+    }
+}
+
+test "request zone can reframe a team without changing individual schedules" {
+    provide { std.sys.Host } {
+        let req = team_request(["suggest", "2026-03-09", "2026-03-10", "examples/press.team", "--zone", "UTC", "--duration", "60", "--step", "30", "--overlap"])?
+        let view = suggestions(read_plan(req)?, req.search, req.everyone)?
+        assert view.zone == "UTC" && view.duration_seconds == 3600 && view.step_seconds == 1800
+        assert view.choices[0].slot.start == "2026-03-09T14:00:00+00:00"
+        assert view.choices[0].attendance[0].local_start == "2026-03-09T15:00:00+01:00"
+    }
+}
+
+test "reject missing and incompatible meeting options before searching" {
+    provide { std.sys.Host } {
+        let args: Vec<str> = ["suggest", "2026-03-09", "2026-03-10", "examples/press.team"]
+        assert (try team_request(args)) is .Err
+        args.push("--duration")
+        args.push("60")
+        let cases1: Vec<Vec<str>> = [["--duration", "20"], ["--min", "5"], ["--step", "0"], ["--everyone", "--quorum", "2"],
+                        ["--limit", "101"], ["--quorum", "1"], ["--quorum", "4"], ["--zone"], ["--unknown", "1"]]
+        for options in cases1 {
+            let full = args.clone()
+            for word in options { full.push(word.clone()) }
+            assert (try suggest_command(full)) is .Err
+        }
+        assert (try team_request(["together", "2026-03-01", "2026-03-02", "x", "--overlap"])) is .Err
+    }
+}

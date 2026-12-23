@@ -1,0 +1,35 @@
+namespace daybook.cli
+
+test "file clocks are available on either side of a conversion without escaping the query" {
+    provide { std.sys.Host } {
+        let data = conversion_command(["convert", "2026-10-25T02:15", "Bay/Hill", "UTC", "--fold", "both", "--calendar", "examples/bay.ics"])?
+        assert data.contains("2026-10-24T20:15:00Z") && data.contains("2026-10-24T20:45:00Z")
+        assert data.contains("Bay/Hill  BDT") && data.contains("Bay/Hill  BST")
+        let forward = conversion_command(["convert", "2026-03-29T02:15", "--calendar", "examples/bay.ics", "Bay/Hill", "--gap", "forward"])?
+        assert forward.contains("shifted 1800 s") && forward.contains("02:45:00+06:00")
+        let origin = conversion_command(["at", "0", "UTC", "Bay/Hill", "--calendar", "examples/bay.ics", "--json"])?
+        assert origin.contains("1970-01-01T05:30:00") && origin.contains("Bay/Hill")
+        assert (try conversion_command(["at", "0", "Bay/Hill"])) is .Err
+    }
+}
+
+test "transition tables include the exact embedded fold and gap instants" {
+    provide { std.sys.Host } {
+        let text = transition_command(["transitions", "Bay/Hill", "2026", "--calendar", "examples/bay.ics"])?
+        assert text.contains("2026-03-28T20:30:00Z  gap  1800 s") && text.contains("2026-10-24T20:30:00Z  fold  -1800 s")
+        let json = transition_command(["transitions", "Bay/Hill", "2048", "--json", "--calendar", "examples/bay.ics"])?
+        assert json.contains("\"zone\":\"Bay/Hill\"") && json.contains("\"delta_seconds\":1800")
+    }
+}
+
+test "calendar clock options reject repeated sources, absent definitions and repeated requested names" {
+    provide { std.sys.Host } {
+        let cases1: Vec<Vec<str>> = [["--calendar"], ["--calendar", "--json"], ["--calendar", "examples/press.ics"],
+                     ["--calendar", "examples/bay.ics", "--calendar", "examples/bay.ics"], ["Bay/Hill", "--calendar", "examples/bay.ics"]]
+        for tail in cases1 {
+            let args: Vec<str> = ["at", "0", "Bay/Hill"]
+            for word in tail { args.push(word.clone()) }
+            assert (try conversion_command(args)) is .Err
+        }
+    }
+}

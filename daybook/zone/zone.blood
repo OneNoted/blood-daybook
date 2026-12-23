@@ -1,0 +1,158 @@
+namespace daybook
+
+@derive(Eq)
+pub struct Offset { pub seconds: i64, pub summer: bool, pub name: str }
+
+pub struct Zone {
+    pub name: str
+    priv offsets: Vec<Offset>
+    priv changes: Vec<Change>
+}
+
+@derive(Copy)
+struct Change { at: i64, offset: u64 }
+
+@derive(Copy, Eq, std.Json)
+pub struct Section { pub span: Span, pub offset: i64 }
+
+pub struct Transition { pub at: i64, pub before: Offset, pub after: Offset }
+
+@derive(Copy, Eq)
+pub enum Reading {
+    Once(i64)
+    Twice { first: i64, last: i64 }
+    Skipped { at: i64, before: i64, after: i64 }
+    Unknown
+}
+
+@derive(Copy, Eq)
+pub enum Fold { Earlier, Later, Both }
+
+@derive(Copy, Eq)
+pub enum Gap { Forward, Backward }
+
+const BEGINNING: i64 = std.i64.MIN
+const LARGEST_OFFSET: i64 = 2 * DAY_SECONDS
+
+pub fn Offset.is_known(o: Offset) -> bool { o.name != "-00" }
+
+pub fn Zone.utc() -> Zone {
+    Zone {
+        name: "UTC", offsets: [Offset { seconds: 0, summer: false, name: "UTC" }],
+        changes: [Change { at: BEGINNING, offset: 0 }],
+    }
+}
+
+fn Zone.build(name: str, move offsets: Vec<Offset>, first: u64, changes: [Change]) -> Zone {
+    let zone = Zone { name: name.clone(), offsets, changes: [Change { at: BEGINNING, offset: first }] }
+    for change in changes {
+        let last = zone.changes.len() - 1
+        if zone.changes[last].at == change.at { zone.changes[last] = change } else { zone.changes.push(change) }
+    }
+    zone
+}
+
+priv fn Zone.index(z: Zone, instant: i64) -> u64 {
+    std.slice.partition_point(z.changes) { change => change.at <= instant } - 1
+}
+
+priv fn Zone.section_end(z: Zone, i: u64) -> i64 { if i + 1 < z.changes.len() { z.changes[i + 1].at } else { std.i64.MAX } }
+
+pub fn Zone.offset(z: Zone, instant: i64) -> view Offset { z.offsets[z.changes[z.index(instant)].offset] }
+
+pub fn Zone.wall(z: Zone, instant: i64) -> Wall { Wall { seconds: instant + z.offset(instant).seconds } }
+
+pub fn Zone.label(z: Zone, instant: i64) -> str {
+    let offset = z.offset(instant).seconds
+    "${Wall { seconds: instant + offset }.iso()}${offset_text(offset)}"
+}
+
+pub fn Zone.read(z: Zone, wall: Wall) -> Reading {
+    let reading = Reading.Unknown
+    let first = z.index(wall.seconds - LARGEST_OFFSET)
+    let before = z.offsets[z.changes[first].offset].seconds
+    for i in first..z.changes.len() {
+        let at = z.changes[i].at
+        if at > wall.seconds + LARGEST_OFFSET { break }
+        let offset = z.offsets[z.changes[i].offset]
+        let instant = wall.seconds - offset.seconds
+        if instant >= at && instant < z.section_end(i) {
+            if offset.is_known() {
+                reading = match reading {
+                    .Once(first) => .Twice { first, last: instant },
+                    .Twice { first, .. } => .Twice { first, last: instant },
+                    _ => .Once(instant),
+                }
+            }
+        } else if reading is .Unknown && i > first && instant < at && wall.seconds - before >= at {
+            reading = .Skipped { at, before, after: offset.seconds }
+        }
+        before = offset.seconds
+    }
+    reading
+}
+
+pub fn Zone.resolve(z: Zone, wall: Wall, fold: Option<Fold>, gap: Option<Gap>) -> Vec<i64> fails { Error } {
+    match z.read(wall) {
+        .Once(instant) => [instant],
+        .Twice { first, last } => match fold {
+            .Some(.Earlier) => [first],
+            .Some(.Later) => [last],
+            .Some(.Both) => [first, last],
+            .None => fail .Twice { wall, zone: z.name.clone() },
+        },
+        .Skipped { at, before, after } => match gap {
+            .Some(.Forward) => [wall.seconds - before],
+            .Some(.Backward) => [wall.seconds - after],
+            .None => fail .Skipped { from: Wall { seconds: at + before }, to: Wall { seconds: at + after }, zone: z.name.clone() },
+        },
+        .Unknown => fail z.unknown(),
+    }
+}
+
+pub fn Zone.instant(z: Zone, wall: Wall) -> i64 fails { Error } {
+    match z.read(wall) {
+        .Once(instant) => instant,
+        .Twice { first, .. } => first,
+        .Skipped { before, .. } => wall.seconds - before,
+        .Unknown => fail z.unknown(),
+    }
+}
+
+pub fn Zone.midnight(z: Zone, day: Day) -> i64 fails { Error } {
+    match z.read(day.at(0)) {
+        .Once(instant) => instant,
+        .Twice { first, .. } => first,
+        .Skipped { at, .. } => at,
+        .Unknown => fail z.unknown(),
+    }
+}
+
+fn Zone.unknown(z: Zone) -> Error { .Impossible("local time in ${z.name} is not known for this date") }
+
+pub fn Zone.sections(z: Zone, span: Span) -> Vec<Section> {
+    let sections: Vec<Section> = []
+    if span.is_empty() { return sections }
+    for i in z.index(span.start)..z.changes.len() {
+        if z.changes[i].at >= span.end { break }
+        let part = Span { start: z.changes[i].at, end: z.section_end(i) }.overlap(span)
+        let offset = z.offsets[z.changes[i].offset].seconds
+        let n = sections.len()
+        if n > 0 && sections[n - 1].offset == offset { sections[n - 1].span.end = part.end }
+        else { sections.push(Section { span: part, offset }) }
+    }
+    sections
+}
+
+pub fn Zone.transitions(z: Zone, span: Span) -> Vec<Transition> {
+    let found: Vec<Transition> = []
+    for i in z.index(span.start - 1) + 1..z.changes.len() {
+        if z.changes[i].at >= span.end { break }
+        let before = z.offsets[z.changes[i - 1].offset]
+        let after = z.offsets[z.changes[i].offset]
+        if before != after {
+            found.push(Transition { at: z.changes[i].at, before: before.clone(), after: after.clone() })
+        }
+    }
+    found
+}

@@ -1,0 +1,73 @@
+namespace daybook.cli
+
+fn weekly_example(raw: str, first: str, weeks: i64) -> TeamPlan needs { std.sys.Fs } fails { Invalid } {
+    let zones = ZoneBook {}
+    let team = sample_team(raw)?
+    let start = date_number(first)?
+    make_team_plan(mut zones, team, team.zone, date_window(team.zone, start, start + 7 * weeks)?)?
+}
+
+test "weekly appointments follow one organizer clock through separate continental daylight changes" {
+    provide { std.sys.Host } {
+        let text = "team Europe/Stockholm Review\nmember a required Europe/Stockholm East\nhours MO 15:00-16:00\nmember b required America/New_York West\nhours MO 09:00-11:00\nprefer MO 09:00-10:00"
+        let plan = weekly_example(text, "2026-03-02", 5)?
+        let result = search_weeks(plan, SearchRules { duration: 3600 }, false, 0)?
+        assert result.weeks == 5 && result.eligible == 1
+        let series = result.choices[0]
+        assert series.visits.len() == 5 && series.sum_people == 10 && series.min_people == 2
+        assert series.total == 10800 && series.outside[1] == 10800 && series.worst == 10800
+        assert series.visits[0].span.start == parse_wall("2026-03-02T14:00")?
+        assert series.visits[4].span.start == parse_wall("2026-03-30T13:00")?
+    }
+}
+
+test "a permitted absence can include the first date, without shifting a nonexistent time" {
+    provide { std.sys.Host } {
+        let raw = "team America/New_York Night watch\nmember p required America/New_York Watch\nhours SU 02:15-02:45"
+        let plan = weekly_example(raw, "2026-03-08", 3)?
+        let rules = SearchRules { duration: 1800 }
+        assert search_weeks(plan, rules, false, 0)?.eligible == 0
+        let group = search_weeks(plan, rules, false, 1)?.choices[0]
+        assert group.visits.len() == 2 && group.first_wall == parse_wall("2026-03-08T02:15")?
+        assert group.visits[0].span.start == parse_wall("2026-03-15T06:15")?
+        assert (try search_weeks(plan, rules, false, 2)) is .Err
+    }
+}
+
+test "only the earlier reading of a repeated hour participates in a weekly series" {
+    provide { std.sys.Host } {
+        let raw = "team America/New_York Night watch\nmember p required America/New_York Watch\nhours SU 01:15-01:45"
+        let plan = weekly_example(raw, "2026-10-25", 3)?
+        let result = search_weeks(plan, SearchRules { duration: 1800 }, false, 0)?
+        assert result.eligible == 1 && result.choices[0].visits.len() == 3
+        assert result.choices[0].visits[1].span.start == parse_wall("2026-11-01T05:15")?
+    }
+}
+
+test "full attendance weeks outrank a high attendance option that drops a meeting" {
+    provide { std.sys.Host } {
+        let raw = "team UTC Sample\nmember a required UTC A\nhours MO,TU 10:00-11:00\ndate 2026-03-09 closed\nmember b optional UTC B\nhours MO 10:00-11:00"
+        let plan = weekly_example(raw, "2026-03-02", 4)?
+        let rules = SearchRules { duration: 3600 }
+        let result = search_weeks(plan, rules, false, 1)?
+        assert result.eligible == 2 && result.choices[0].visits.len() == 4 && result.choices[0].sum_people == 4
+        assert result.choices[1].visits.len() == 3 && result.choices[1].sum_people == 6
+        assert search_weeks(plan, rules, true, 1)?.eligible == 1
+    }
+}
+
+test "series diversity checks every actual visit and bounds the week horizon" {
+    provide { std.sys.Host } {
+        let raw = "team UTC Weekly\nmember a required UTC A\nhours MO,TU 08:00-10:00"
+        let plan = weekly_example(raw, "2026-03-02", 3)?
+        let rules = SearchRules { duration: 3600, step: 1800, limit: 10 }
+        let result = search_weeks(plan, rules, false, 0)?
+        assert result.eligible == 6 && result.choices.len() == 4
+        rules.distinct_days = true
+        assert search_weeks(plan, rules, false, 0)?.choices.len() == 2
+        rules.limit = 21
+        assert (try search_weeks(plan, rules, false, 0)) is .Err
+        assert (try meeting_weeks(date_window(utc_zone(), 0, 15)?, 0)) is .Err
+        assert (try meeting_weeks(date_window(utc_zone(), 0, 189)?, 0)) is .Err
+    }
+}

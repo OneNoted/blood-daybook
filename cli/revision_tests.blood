@@ -1,0 +1,67 @@
+namespace daybook.cli
+
+fn reading_program(final: bool) -> Agenda needs { std.sys.Fs } fails { Invalid } {
+    let path = if final { "examples/reading-final.ics" } else { "examples/reading-draft.ics" }
+    read_agenda(range_request(["agenda", "2026-03-27", "2026-03-31", path, "--zone", "Europe/Stockholm"])?)?
+}
+
+test "a detached tour keeps its original key while a cancellation disappears from the window" {
+    provide { std.sys.Host } {
+        let draft = reading_program(false)?
+        let revised = reading_program(true)?
+        let result = compare_occurrences(draft, revised)?
+        assert result.changes.len() == 6 && result.counts.unchanged == 3
+        assert result.counts.entered == 1 && result.counts.left == 2 && result.counts.sequence_increased == 6
+        assert result.counts.moved == 1 && result.counts.resized == 1 && result.counts.edited == 1
+        let tour = result.changes[1]
+        assert tour.uid == "tour" && tour.action == "moved" && tour.recurrence_id == "20260328T090000Z"
+        assert tour.fields.len() == 2 && tour.fields[0] == "start" && tour.fields[1] == "location"
+        let reverse = compare_occurrences(revised, draft)?
+        assert reverse.counts.sequence_decreased == 6 && reverse.counts.entered == 2 && reverse.counts.left == 1
+        assert compare_occurrences(revised, revised)?.changes.len() == 0
+    }
+}
+
+test "sequence-only and stamp-only edits leave the schedule unchanged" {
+    provide { std.sys.Host } {
+        let a = reading_program(false)?
+        let b = a.clone()
+        b.items[0].info.sequence += 5
+        b.items[1].info.stamp = .Some(0)
+        let comparison = compare_occurrences(a, b)?
+        assert comparison.counts.sequence_increased == 1
+        assert comparison.counts.unchanged == a.items.len() && comparison.changes.len() == 0
+    }
+}
+
+test "identity uses separate UID and recurrence key fields and rejects ambiguous input" {
+    provide { std.sys.Host } {
+        let a = reading_program(false)?
+        let item = a.items[0].clone()
+        let other = item.clone()
+        other.info.uid = "${item.info.uid}/${item.recurrence_id}"
+        other.recurrence_id = ""
+        assert revision_key(item) != revision_key(other)
+        a.items.push(other)
+        assert compare_occurrences(a, a)?.changes.len() == 0
+        a.items.push(item)
+        assert (try compare_occurrences(a, a)) is .Err
+    }
+}
+
+test "occurrences included purely for buffer effects stay out of the change list" {
+    provide { std.sys.Host } {
+        let a = reading_program(false)?
+        let b = a.clone()
+        let earlier = a.items[0].clone()
+        earlier.start = a.window.start - 900
+        earlier.end = a.window.start
+        b.items.push(earlier)
+        assert compare_occurrences(a, b)?.changes.len() == 0
+        b.items[0].end += 900
+        b.items[0].start += 30
+        b.items[0].info.transparent = true
+        let change = compare_occurrences(a, b)?.changes[0]
+        assert change.action == "moved" && change.fields.len() == 3
+    }
+}

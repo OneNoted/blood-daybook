@@ -1,0 +1,101 @@
+namespace daybook.cli
+
+struct MemberLines {
+    work: bool = false
+    buffer: bool = false
+    tentative: bool = false
+}
+
+fn member_line(mut member: Member, mut seen: MemberLines, owner: str, line: str, words: Vec<str>) needs { std.sys.Fs } fails { Invalid } {
+    let key = words[0]
+    if key == "calendar" {
+        if member.files.len() >= MAX_CALENDARS { fail Invalid { why: "too many calendars for ${member.id}" } }
+        let path = relative_file(owner, trim_head(line, key))?
+        for previous in member.files {
+            if path == previous { fail Invalid { why: "duplicate calendar '$path' for ${member.id}" } }
+        }
+        member.files.push(path)
+    } else if key == "hours" {
+        if seen.work { fail Invalid { why: "choose hours or work for a member" } }
+        set_shifts(mut member.hours, words)?
+    } else if key == "work" {
+        if seen.work || has_hours(member.hours) || member.hours.exceptions.len() > 0 || words.len() < 3 {
+            fail Invalid { why: "use work HH:MM-HH:MM FILE once in place of hours, before date overrides" }
+        }
+        let path = relative_file(owner, remaining_text(line, words, 2))?
+        member.hours = weekly_hours(read_work(path)?, parse_shifts(words[1])?)?
+        seen.work = true
+    } else if key == "prefer" {
+        if member.role == .Resource { fail Invalid { why: "resources cannot express time preferences" } }
+        let hours = member.preferred.clone() ?? OpeningHours {}
+        set_shifts(mut hours, words)?
+        member.preferred = .Some(hours)
+    } else if key == "date" && words.len() == 3 {
+        let day = date_number(words[1])?
+        let shifts = if words[2] == "closed" { Shifts {} } else { parse_shifts(words[2])? }
+        override_hours(mut member.hours, day, shifts)?
+    } else if key == "buffer" && words.len() == 3 && !seen.buffer {
+        member.policy.before = signed_number(words[1], 0, 1440, "preparation minutes")? * 60
+        member.policy.after = signed_number(words[2], 0, 1440, "recovery minutes")? * 60
+        seen.buffer = true
+    } else if key == "tentative" && words.len() == 2 && !seen.tentative {
+        if words[1] != "ignore" && words[1] != "block" { fail Invalid { why: "expected tentative ignore or tentative block" } }
+        member.policy.ignore_tentative = words[1] == "ignore"
+        seen.tentative = true
+    } else { fail Invalid { why: "unexpected, repeated or malformed member directive '$key'" } }
+}
+
+fn team_line(mut zones: ZoneBook, mut team: Team, mut seen: MemberLines, owner: str, line: str) needs { std.sys.Fs } fails { Invalid } {
+    if line.len() > 4096 { fail Invalid { why: "team directive exceeds 4096 bytes" } }
+    for i in 0..line.len() {
+        let c = line.byte(i)
+        if (c < 32 && c != 9) || c == 127 { fail Invalid { why: "control character in team directive" } }
+    }
+    let words = line.split_whitespace()
+    if team.name == "" {
+        if words.len() < 3 || words[0] != "team" { fail Invalid { why: "begin with team ZONE NAME" } }
+        team.zone = get_zone(mut zones, words[1])?
+        team.name = remaining_text(line, words, 2)
+        if team.name.len() > 180 { fail Invalid { why: "team name exceeds 180 bytes" } }
+        return
+    }
+    if words[0] == "member" {
+        read_member(mut zones, mut team, line, words)?
+        seen = MemberLines {}
+        return
+    }
+    if team.members.len() == 0 { fail Invalid { why: "declare a member before assigning shifts or files" } }
+    let i = team.members.len() - 1
+    member_line(mut team.members[i], mut seen, owner, line, words)?
+    if words[0] == "calendar" {
+        team.files += 1
+        if team.files > MAX_TEAM_FILES { fail Invalid { why: "at most $MAX_TEAM_FILES calendars per team" } }
+    }
+}
+
+fn parse_team(mut zones: ZoneBook, owner: str, text: str) -> Team needs { std.sys.Fs } fails { Invalid } {
+    if text.len() > 131072 { fail Invalid { why: "team file exceeds 128 KiB" } }
+    let team = Team { name: "", zone: utc_zone() }
+    let seen = MemberLines {}
+    let number: u64 = 0
+    for raw in text.split("\n") {
+        number += 1
+        let line = raw.trim()
+        if line == "" { continue }
+        try { team_line(mut zones, mut team, mut seen, owner, line)? } catch {
+            Invalid { why } => fail Invalid { why: "line $number: $why" },
+        }
+    }
+    if team.required == 0 { fail Invalid { why: "a team needs at least one required person" } }
+    for member in team.members {
+        if !has_hours(member.hours) { fail Invalid { why: "member '${member.id}' needs weekly hours or a work calendar" } }
+    }
+    team
+}
+
+fn load_team(mut zones: ZoneBook, path: str) -> Team needs { std.sys.Fs } fails { Invalid } {
+    let text = std.sys.Fs.read_text(path) ?? fail Invalid { why: "cannot read team '$path' as UTF-8" }
+    try { parse_team(mut zones, path, text)? } catch {
+        Invalid { why } => fail Invalid { why: "$path: $why" },
+    }
+}

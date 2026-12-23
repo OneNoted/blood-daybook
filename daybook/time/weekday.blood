@@ -1,0 +1,48 @@
+namespace daybook
+
+@derive(Copy, Eq, Ord, Hash, std.arena.Ordinal)
+pub enum Weekday { Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday }
+
+pub const WEEK: [Weekday; 7] = [.Monday, .Tuesday, .Wednesday, .Thursday, .Friday, .Saturday, .Sunday]
+
+priv const CODES: [str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+priv const NAMES: [str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+pub fn Weekday.code(w: Weekday) -> str { CODES[w.index()].clone() }
+
+pub fn Weekday.name(w: Weekday) -> str { NAMES[w.index()].clone() }
+
+pub fn Weekday.number(w: Weekday) -> i64 { w.index().to_i64() + 1 }
+
+pub fn Weekday.parse(text: str) -> Weekday fails { Error } {
+    for day in WEEK {
+        if std.text.eq_ignore_ascii_case(CODES[day.index()], text) { return day }
+    }
+    fail .Expected { what: "a weekday from MO to SU", found: text.clone() }
+}
+
+@derive(Copy, Eq)
+pub struct Weekdays { priv bits: u8 = 0 }
+
+pub const EVERY_DAY: Weekdays = Weekdays { bits: 127 }
+pub const OFFICE_DAYS: Weekdays = Weekdays { bits: 31 }
+
+pub fn Weekdays.contains(w: Weekdays, day: Weekday) -> bool { (w.bits >> day.index().to_u8()) & 1 == 1 }
+
+pub fn Weekdays.len(w: Weekdays) -> i64 {
+    let count: i64 = 0
+    for day in WEEK { if w.contains(day) { count += 1 } }
+    count
+}
+
+pub fn Weekdays.add(mut w: Weekdays, code: str) fails { Error } {
+    let day = Weekday.parse(code)?
+    if w.contains(day) { fail .Repeated(day.code()) }
+    w.bits |= 1 << day.index().to_u8()
+}
+
+pub fn Weekdays.parse(text: str) -> Weekdays fails { Error } {
+    let days = Weekdays {}
+    for code in text.split(",") { days.add(code)? }
+    days
+}

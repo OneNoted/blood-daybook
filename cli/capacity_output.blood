@@ -1,0 +1,47 @@
+namespace daybook.cli
+
+fn capacity_csv(view: CapacityView) -> str {
+    let text = "period,first,end_exclusive,partial,elapsed_seconds,open_seconds,blocked_seconds,free_seconds,usable_seconds"
+    text.push(",longest_free_seconds,busy_seconds,outside_seconds,simultaneous_seconds,tentative_only_seconds,peak_events")
+    for row in view.periods {
+        text.push("\n${row.period},${row.first},${row.end_exclusive},${row.partial},${row.elapsed_seconds},${row.open_seconds}")
+        text.push(",${row.blocked_seconds},${row.free_seconds},${row.usable_seconds},${row.longest_free_seconds},${row.busy_seconds}")
+        text.push(",${row.outside_seconds},${row.simultaneous_seconds},${row.tentative_only_seconds},${row.peak_events}")
+    }
+    text
+}
+
+fn capacity_line(row: CapacityRow) -> str {
+    let label = row.period.clone()
+    if row.partial { label.push("*") }
+    if row.elapsed_seconds == 0 { return "$label  no elapsed time" }
+    let text = "$label  ${elapsed_text(row.open_seconds)} open  ${elapsed_text(row.blocked_seconds)} blocked"
+    text.push("  ${elapsed_text(row.free_seconds)} free  ${elapsed_text(row.usable_seconds)} usable")
+    text.push("  ${elapsed_text(row.longest_free_seconds)} longest")
+    if row.outside_seconds > 0 { text.push("  ${elapsed_text(row.outside_seconds)} outside hours") }
+    if row.simultaneous_seconds > 0 { text.push("  ${elapsed_text(row.simultaneous_seconds)} overlapping") }
+    if row.tentative_only_seconds > 0 { text.push("  ${elapsed_text(row.tentative_only_seconds)} tentative only") }
+    text
+}
+
+fn capacity_text(view: CapacityView) -> str {
+    let text = "${view.zone}  [${view.total.first}, ${view.total.end_exclusive})  minimum ${elapsed_text(view.minimum_seconds)}"
+    if view.week_start != "" { text.push("  weeks start ${view.week_start}") }
+    let clipped = false
+    for row in view.periods {
+        text.push("\n${capacity_line(row)}")
+        if row.partial { clipped = true }
+    }
+    text.push("\n${capacity_line(view.total)}")
+    if clipped { text.push("\n* Partial period") }
+    text
+}
+
+fn capacity_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let req = range_request(args)?
+    let hours = request_hours(req.free)?
+    let view = capacity_view(read_agenda(req)?, hours, req)?
+    if req.output == .Json { return std.json.encode(view) }
+    if req.output == .Csv { return capacity_csv(view) }
+    capacity_text(view)
+}

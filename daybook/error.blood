@@ -1,0 +1,46 @@
+namespace daybook
+
+pub enum Error {
+    Expected { what: str, found: str }
+    OutOfRange { what: str, low: i64, high: i64 }
+    TooMany { what: str, most: u64 }
+    Missing { what: str, owner: str }
+    Repeated(str)
+    Together { one: str, other: str }
+    Unsupported(str)
+    Impossible(str)
+    Unreadable(str)
+    Twice { wall: Wall, zone: str }
+    Skipped { from: Wall, to: Wall, zone: str }
+    OnLine { line: u64, cause: Box<Error> }
+    InFile { path: str, cause: Box<Error> }
+}
+
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .Expected { what, found } => "expected $what, found '$found'",
+        .OutOfRange { what, low, high } => "$what must be between $low and $high",
+        .TooMany { what, most } => "more than $most $what",
+        .Missing { what, owner } => "$owner needs $what",
+        .Repeated(what) => "$what appears more than once",
+        .Together { one, other } => "$one cannot be combined with $other",
+        .Unsupported(what) => "$what is not supported",
+        .Impossible(why) => why.clone(),
+        .Unreadable(path) => "cannot read $path",
+        .Twice { wall, zone } => "${wall.iso()} occurs twice in $zone, choose --fold earlier, later or both",
+        .Skipped { from, to, zone } => "the clocks in $zone skip from ${from.iso()} to ${to.iso()}, choose --gap forward or backward",
+        .OnLine { line, cause } => "line $line: ${cause.view().message()}",
+        .InFile { path, cause } => match cause.view() {
+            .OnLine { line, cause } => "$path:$line: ${cause.view().message()}",
+            other => "$path: ${other.message()}",
+        },
+    }
+}
+
+pub fn Error.on_line(move e: Error, line: u64) -> Error {
+    if e is .OnLine { .. } | .InFile { .. } { e } else { .OnLine { line, cause: Box.new(e) } }
+}
+
+pub fn Error.in_file(move e: Error, path: str) -> Error {
+    if e is .InFile { .. } { e } else { .InFile { path: path.clone(), cause: Box.new(e) } }
+}

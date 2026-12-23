@@ -1,0 +1,96 @@
+namespace daybook.cli
+
+@derive(std.Json)
+struct BookingRef {
+    source: u64
+    calendar: str
+    uid: str
+    recurrence_id: str
+    summary: str
+    tentative: bool
+    snapshot: bool
+}
+
+@derive(std.Json)
+struct Conflict {
+    first: u64
+    second: u64
+    overlap: TimeRange
+    actual_seconds: i64
+}
+
+@derive(std.Json)
+struct ConflictView {
+    zone: str
+    window: TimeRange
+    events: Vec<BookingRef> = []
+    conflicts: Vec<Conflict> = []
+}
+
+fn booking_index(mut view: ConflictView, mut refs: Vec<u64>, list: Agenda, index: u64) -> u64 {
+    if refs[index] != 0 { return refs[index] - 1 }
+    let item = list.items[index]
+    view.events.push(BookingRef {
+        source: item.source, calendar: list.sources[item.source].name.clone(), uid: item.info.uid,
+        recurrence_id: item.recurrence_id, summary: item.info.summary, tentative: item.info.status == "TENTATIVE",
+        snapshot: item.report_parts is .Some { .. },
+    })
+    refs[index] = view.events.len()
+    refs[index] - 1
+}
+
+fn conflict_view(list: Agenda, policy: BusyPolicy) -> ConflictView fails { Invalid } {
+    let window = window_interval(list.window)
+    let pairs = collision_pairs(busy_blocks(list.items, window, policy))?
+    let view = ConflictView { zone: list.zone.name.clone(), window: time_range(list.zone, window)? }
+    let refs: Vec<u64> = Vec.filled(list.items.len(), 0)
+    for pair in pairs {
+        let a = list.items[pair.first]
+        let b = list.items[pair.second]
+        let first = booking_index(mut view, mut refs, list, pair.first)
+        let second = booking_index(mut view, mut refs, list, pair.second)
+        view.conflicts.push(Conflict {
+            first, second, overlap: time_range(list.zone, pair.span)?, actual_seconds: actual_overlap(a, b, pair.span),
+        })
+    }
+    view
+}
+
+fn booking_label(item: BookingRef) -> str {
+    let title = if item.summary == "" { item.uid } else { single_line(item.summary) }
+    let marker = if item.tentative { " tentative" } else { "" }
+    "$title [${single_line(item.calendar)}]$marker"
+}
+
+fn conflicts_text(view: ConflictView) -> str {
+    let text = "${view.zone}  conflicts: ${view.conflicts.len()}"
+    for pair in view.conflicts {
+        text.push("\n${range_label(pair.overlap)}")
+        if pair.actual_seconds == 0 { text.push("  buffer only") }
+        else if pair.overlap.seconds != pair.actual_seconds { text.push("  ${elapsed_text(pair.actual_seconds)} before padding") }
+        text.push("\n  ${booking_label(view.events[pair.first])} / ${booking_label(view.events[pair.second])}")
+    }
+    text
+}
+
+fn conflicts_csv(view: ConflictView) -> str {
+    let text = "start,end_exclusive,seconds,actual_seconds,source_a,uid_a,recurrence_id_a,source_b,uid_b,recurrence_id_b"
+    for pair in view.conflicts {
+        let a = view.events[pair.first]
+        let b = view.events[pair.second]
+        let row = csv_row([
+            pair.overlap.start.clone(), pair.overlap.end_exclusive.clone(), "${pair.overlap.seconds}", "${pair.actual_seconds}",
+            "${a.source}", a.uid.clone(), a.recurrence_id.clone(), "${b.source}", b.uid.clone(), b.recurrence_id.clone(),
+        ])
+        text.push("\n$row")
+    }
+    text
+}
+
+fn conflicts_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let req = range_request(args)?
+    let view = conflict_view(read_agenda(req)?, req.policy)?
+    if req.output == .Json { return std.json.encode(view) }
+    if req.output == .Csv { return conflicts_csv(view) }
+    conflicts_text(view)
+}

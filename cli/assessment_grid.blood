@@ -1,0 +1,34 @@
+namespace daybook.cli
+
+struct ProbeGrid {
+    starts: Vec<i64> = []
+    gaps: Vec<str> = []
+    outside: Vec<str> = []
+}
+
+fn probe_clock(plan: TeamPlan, rules: SearchRules, time: i64) -> ProbeGrid fails { Invalid } {
+    let grid = ProbeGrid {}
+    let day = plan.window.first_day
+    while day < plan.window.end_day {
+        let wall = day * DAY_SECONDS + time
+        let index = (weekday(day) - 1).to_u64()
+        day += 1
+        if rules.days.len() != 0 && !rules.days[index] { continue }
+        let instants = local_instants(plan.zone, wall)?
+        if instants.len() == 0 { grid.gaps.push(wall_text(wall)?); continue }
+        for start in instants {
+            if start < plan.window.start || start + rules.duration > plan.window.end {
+                grid.outside.push(local_label(plan.zone, start)?)
+            } else { grid.starts.push(start) }
+        }
+    }
+    grid.starts.sort()
+    grid
+}
+
+fn assessment_grid(plan: TeamPlan, rules: SearchRules, at: Option<i64>) -> ProbeGrid fails { Invalid } {
+    if at is .Some(time) { return probe_clock(plan, rules, time)? }
+    let sections = clock_sections(plan.zone, window_interval(plan.window))?
+    let windows = organizer_windows(plan, rules, sections)?
+    ProbeGrid { starts: slot_starts(windows, sections, rules.duration, rules.step, plan.times.len())? }
+}

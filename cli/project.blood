@@ -1,0 +1,47 @@
+namespace daybook.cli
+
+@derive(std.Json)
+struct ClockSection {
+    span: Interval
+    offset: i64
+}
+
+fn clock_sections(zone: Zone, window: Interval) -> Vec<ClockSection> fails { Invalid } {
+    let result: Vec<ClockSection> = []
+    if window.start >= window.end { return result }
+    let start = window.start
+    let offset = clock_in(zone, start)?.offset
+    for instant in change_times(zone, start + 1, window.end)? {
+        let next = clock_in(zone, instant)?.offset
+        if next != offset {
+            result.push(ClockSection { span: Interval { start, end: instant }, offset })
+            start = instant
+            offset = next
+        }
+    }
+    result.push(ClockSection { span: Interval { start, end: window.end }, offset })
+    result
+}
+
+fn translate_range(range: Interval, seconds: i64) -> Interval {
+    Interval { start: range.start + seconds, end: range.end + seconds }
+}
+
+fn project_sections(local: Vec<Interval>, sections: Vec<ClockSection>) -> Vec<Interval> {
+    let result: Vec<Interval> = []
+    for section in sections {
+        let wall = translate_range(section.span, section.offset)
+        let i = next_range(local, wall.start)
+        while i < local.len() && local[i].start < wall.end {
+            let covered = overlap(local[i], wall)
+            append_interval(mut result, translate_range(covered, -section.offset))
+            i += 1
+        }
+    }
+    result
+}
+
+fn opening_ranges(hours: OpeningHours, zone: Zone, window: Interval) -> Vec<Interval> fails { Invalid } {
+    let local = local_openings(hours, day_at(window.start) - 3, day_at(window.end - 1) + 2)?
+    project_sections(local, clock_sections(zone, window)?)
+}

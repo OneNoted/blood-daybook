@@ -1,0 +1,29 @@
+namespace daybook
+
+@derive(Copy, Eq)
+pub struct Week { pub year: i64, pub number: i64 }
+
+pub fn week_one(year: i64, starts: Weekday) -> Day { year_start(year).plus(3).back_to(starts) }
+
+pub fn Day.week_year(d: Day, starts: Weekday) -> i64 { d.back_to(starts).plus(3).year() }
+
+pub fn Day.week(d: Day, starts: Weekday) -> Week {
+    let year = d.week_year(starts)
+    Week { year, number: week_one(year, starts).until(d) / 7 + 1 }
+}
+
+pub fn Week.text(w: Week) -> str { "${padded(w.year, 4)}-W${padded(w.number, 2)}" }
+
+pub fn Day.week_text(d: Day) -> str { "${d.week(.Monday).text()}-${d.weekday().number()}" }
+
+pub fn parse_week(text: str) -> Day fails { Error } {
+    week_start(text) ?? fail .Expected { what: "an ISO week such as 2026-W10", found: text.clone() }
+}
+
+fn week_start(text: [u8]) -> Option<Day> {
+    if text.len() != 8 || !text[4..6].eq(b"-W") { return .None }
+    let year = digits(text[..4])?
+    let monday = week_one(year, .Monday).plus(7 * (digits(text[6..])? - 1))
+    if year < 1 || monday.week_year(.Monday) != year { return .None }
+    .Some(monday)
+}

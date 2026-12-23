@@ -1,0 +1,111 @@
+namespace daybook
+
+priv enum YearDay {
+    NthWeekday { month: i64, nth: i64, weekday: Weekday }
+    SkippingLeapDay(i64)
+    Counted(i64)
+}
+
+priv struct YearlyChange { day: YearDay, clock: i64 }
+
+struct Season { offset: Offset, starts: YearlyChange, ends: YearlyChange }
+
+struct ZoneRule { standard: Offset, season: Option<Season> }
+
+priv struct RuleText { text: [u8], at: u64 = 0 }
+
+priv fn YearDay.in_year(d: YearDay, year: i64) -> Day {
+    match d {
+        .Counted(n) => year_start(year).plus(n),
+        .SkippingLeapDay(n) => if n < 60 { year_start(year).plus(n - 1) } else { month_start(year, 3).plus(n - 60) },
+        .NthWeekday { month, nth, weekday } => {
+            let seventh = month_start(year, month).plus(6)
+            let day = seventh.back_to(weekday).plus(7 * (nth - 1))
+            if day.date().month.to_i64() == month { day } else { day.plus(-7) }
+        }
+    }
+}
+
+priv fn YearlyChange.instant(c: YearlyChange, year: i64, offset: Offset) -> i64 {
+    c.day.in_year(year).at(c.clock).seconds - offset.seconds
+}
+
+fn ZoneRule.changes(rule: ZoneRule, after: i64, standard: u64, summer: u64) -> Vec<Change> {
+    let changes: Vec<Change> = []
+    let .Some(season) = rule.season else { return [Change { at: after + 1, offset: standard }] }
+    let first = if after == BEGINNING { 0 } else { Wall { seconds: after }.day().year() }
+    for year in first..=10_000 {
+        changes.push(Change { at: season.ends.instant(year, season.offset), offset: standard })
+        changes.push(Change { at: season.starts.instant(year, rule.standard), offset: summer })
+    }
+    changes.sort_by_key { change => change.at }
+    changes.retain { change => change.at > after }
+    changes
+}
+
+fn ZoneRule.parse(text: [u8]) -> Option<ZoneRule> {
+    let rest = RuleText { text }
+    let name = rest.name()?
+    let standard = Offset { name, seconds: -rest.clock(24)?, summer: false }
+    if rest.is_done() { return .Some(ZoneRule { standard, season: .None }) }
+    let name = rest.name()?
+    let seconds = if rest.peek() == ',' { standard.seconds + 3600 } else { -rest.clock(24)? }
+    let starts = rest.yearly_change()?
+    let ends = rest.yearly_change()?
+    if !rest.is_done() { return .None }
+    .Some(ZoneRule { standard, season: .Some(Season { offset: Offset { name, seconds, summer: true }, starts, ends }) })
+}
+
+priv fn RuleText.is_done(r: RuleText) -> bool { r.at == r.text.len() }
+
+priv fn RuleText.peek(r: RuleText) -> u8 { if r.is_done() { 0 } else { r.text[r.at] } }
+
+priv fn RuleText.take(mut r: RuleText, symbol: u8) -> bool {
+    let found = r.peek() == symbol
+    if found { r.at += 1 }
+    found
+}
+
+priv fn RuleText.name(mut r: RuleText) -> Option<str> {
+    let quoted = r.take('<')
+    let start = r.at
+    while std.text.is_ascii_alpha(r.peek()) || quoted && (std.text.is_ascii_digit(r.peek()) || r.peek() == '+' || r.peek() == '-') {
+        r.at += 1
+    }
+    let name = std.text.from_utf8_lossy(r.text[start..r.at])
+    if name.len() < 3 || quoted && !r.take('>') { return .None }
+    .Some(name)
+}
+
+priv fn RuleText.number(mut r: RuleText, low: i64, high: i64) -> Option<i64> {
+    let start = r.at
+    while std.text.is_ascii_digit(r.peek()) { r.at += 1 }
+    let n = digits(r.text[start..r.at])?
+    if n < low || n > high { .None } else { .Some(n) }
+}
+
+priv fn RuleText.clock(mut r: RuleText, hours: i64) -> Option<i64> {
+    let negative = r.take('-')
+    if !negative { let _ = r.take('+') }
+    let seconds = 3600 * r.number(0, hours)?
+    for unit in [60i64, 1] {
+        if !r.take(':') { break }
+        let start = r.at
+        seconds += unit * r.number(0, 59)?
+        if r.at != start + 2 { return .None }
+    }
+    .Some(if negative { -seconds } else { seconds })
+}
+
+priv fn RuleText.yearly_change(mut r: RuleText) -> Option<YearlyChange> {
+    if !r.take(',') { return .None }
+    let day: YearDay = if r.take('M') {
+        let month = r.number(1, 12)?
+        if !r.take('.') { return .None }
+        let nth = r.number(1, 5)?
+        if !r.take('.') { return .None }
+        .NthWeekday { month, nth, weekday: WEEK[((r.number(0, 6)? + 6) % 7).to_u64()] }
+    } else if r.take('J') { .SkippingLeapDay(r.number(1, 365)?) } else { .Counted(r.number(0, 365)?) }
+    let clock = if r.take('/') { r.clock(167)? } else { 7200 }
+    .Some(YearlyChange { day, clock })
+}

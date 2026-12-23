@@ -1,0 +1,148 @@
+namespace daybook.cli
+
+struct ZoneType {
+    offset: i64
+    dst: bool
+    name: str
+}
+
+struct ZoneData {
+    types: Vec<ZoneType> = []
+    times: Vec<i64> = []
+    indices: Vec<u64> = []
+    footer: str = ""
+}
+
+struct ZoneHeader {
+    version: u8
+    width: u64
+    start: u64
+    end: u64
+    clocks: u64
+    types: u64
+    chars: u64
+    standard: u64
+    universal: u64
+}
+
+fn zone_name(raw: str) -> str fails { Invalid } {
+    if raw.len() == 0 || raw.len() > 160 || raw == "localtime" || raw == "posixrules" {
+        fail Invalid { why: "expected a named zone such as Europe/Paris or UTC" }
+    }
+    for part in raw.split("/") {
+        if part == "" || part == "right" || part == "posix" || part.starts_with("-") {
+            fail Invalid { why: "invalid time zone name '$raw'" }
+        }
+        for i in 0..part.len() {
+            let b = part.byte(i)
+            if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || std.text.is_ascii_digit(b) { continue }
+            if b != '_' && b != '+' && b != '-' { fail Invalid { why: "invalid time zone name '$raw'" } }
+        }
+    }
+    raw.clone()
+}
+
+fn be_count(data: [u8], at: u64) -> u64 {
+    let n: u64 = 0
+    for i in at..(at + 4) { n = n * 256 + data[i].to_u64() }
+    n
+}
+
+fn be_signed(data: [u8], at: u64, width: u64) -> i64 {
+    let n = data[at].to_i64()
+    if n >= 128 { n -= 256 }
+    for i in (at + 1)..(at + width) { n = n * 256 + data[i].to_i64() }
+    n
+}
+
+fn zone_header(data: [u8], at: u64, width: u64) -> ZoneHeader fails { Invalid } {
+    if at > data.len() || data.len() - at < 44 { fail Invalid { why: "truncated TZif header" } }
+    if data[at] != 'T' || data[at + 1] != 'Z' || data[at + 2] != 'i' || data[at + 3] != 'f' {
+        fail Invalid { why: "missing TZif signature" }
+    }
+    let version = data[at + 4]
+    if version != 0 && version != '2' && version != '3' && version != '4' {
+        fail Invalid { why: "unsupported TZif version" }
+    }
+    let universal = be_count(data, at + 20)
+    let standard = be_count(data, at + 24)
+    let leaps = be_count(data, at + 28)
+    let clocks = be_count(data, at + 32)
+    let types = be_count(data, at + 36)
+    let chars = be_count(data, at + 40)
+    if leaps != 0 { fail Invalid { why: "use a POSIX time zone without leap-second records" } }
+    if types == 0 || types > 256 || chars == 0 || chars > 65536 || clocks > 65536 {
+        fail Invalid { why: "invalid TZif counts for transitions, time types or abbreviations" }
+    }
+    if (standard != 0 && standard != types) || (universal != 0 && universal != types) {
+        fail Invalid { why: "inconsistent TZif indicator counts" }
+    }
+    let start = at + 44
+    let end = start + clocks * (width + 1) + types * 6 + chars + standard + universal
+    if end > data.len() { fail Invalid { why: "truncated TZif data block" } }
+    ZoneHeader { version, width, start, end, clocks, types, chars, standard, universal }
+}
+
+fn tzif_ascii(data: [u8], start: u64, end: u64) -> str fails { Invalid } {
+    for k in start..end {
+        if data[k] < 32 || data[k] > 126 { fail Invalid { why: "non-ASCII TZif text" } }
+    }
+    std.text.from_utf8_slice(data[start..end]) ?? fail Invalid { why: "invalid TZif string" }
+}
+
+fn zone_types(data: [u8], header: ZoneHeader, start: u64) -> Vec<ZoneType> fails { Invalid } {
+    let result: Vec<ZoneType> = []
+    let names = start + header.types * 6
+    let flags = names + header.chars
+    if data[flags - 1] != 0 { fail Invalid { why: "unterminated TZif abbreviation table" } }
+    for i in 0..header.types {
+        let at = start + i * 6
+        let offset = be_signed(data, at, 4)
+        if offset < -89999 || offset > 93599 { fail Invalid { why: "time zone offset out of range" } }
+        if data[at + 4] > 1 { fail Invalid { why: "invalid TZif daylight indicator" } }
+        let pos = names + data[at + 5].to_u64()
+        if pos >= flags { fail Invalid { why: "bad TZif abbreviation index" } }
+        let end = pos
+        while end < flags && data[end] != 0 { end += 1 }
+        let name = tzif_ascii(data, pos, end)?
+        let standard = if header.standard > 0 { data[flags + i] } else { 0u8 }
+        let utc = if header.universal > 0 { data[flags + header.standard + i] } else { 0u8 }
+        if standard > 1 || utc > standard { fail Invalid { why: "invalid TZif time indicators" } }
+        result.push(ZoneType { offset, dst: data[at + 4] == 1, name })
+    }
+    result
+}
+
+fn parse_tzif(data: [u8]) -> ZoneData fails { Invalid } {
+    if data.len() > 1048576 { fail Invalid { why: "TZif file exceeds 1 MiB" } }
+    let header = zone_header(data, 0, 4)?
+    let result = ZoneData {}
+    if header.version != 0 {
+        let version = header.version
+        header = zone_header(data, header.end, 8)?
+        if header.version != version { fail Invalid { why: "inconsistent TZif versions" } }
+        if data.len() < header.end + 2 || data[header.end] != 10 || data[data.len() - 1] != 10 {
+            fail Invalid { why: "TZif footer must be delimited by newlines" }
+        }
+        result.footer = tzif_ascii(data, header.end + 1, data.len() - 1)?
+    } else if header.end != data.len() {
+        fail Invalid { why: "unexpected trailing data after TZif version 1" }
+    }
+    let indices = header.start + header.width * header.clocks
+    result.types = zone_types(data, header, indices + header.clocks)?
+    for i in 0..header.clocks {
+        let sec = be_signed(data, header.start + i * header.width, header.width)
+        if i > 0 && result.times[i - 1] >= sec { fail Invalid { why: "TZif transitions must increase" } }
+        let k = data[indices + i].to_u64()
+        if k >= header.types { fail Invalid { why: "TZif transition references an unknown time type" } }
+        result.times.push(sec)
+        result.indices.push(k)
+    }
+    result
+}
+
+fn read_tzif(name: str) -> ZoneData needs { std.sys.Fs } fails { Invalid } {
+    let file = "/usr/share/zoneinfo/${zone_name(name)?}"
+    let data = std.sys.Fs.read(file) ?? fail Invalid { why: "cannot read time zone '$name' in the system zoneinfo directory" }
+    try { parse_tzif(data.view_of())? } catch { Invalid { why } => fail Invalid { why: "$name: $why" } }
+}

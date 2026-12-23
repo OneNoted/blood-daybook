@@ -1,0 +1,48 @@
+namespace daybook.cli
+
+fn weekly_text(view: WeeklyView) -> str {
+    let text = "${view.team}  ${view.zone}  ${view.weeks} weeks  ${elapsed_text(view.duration_seconds)}  quorum ${view.quorum}/${view.people}"
+    text.push("\nEligible weekly times: ${view.eligible}  shown: ${view.choices.len()}")
+    if view.choices.len() == 0 { text.push("\nNo repeating time meets the attendance and missed-date limits") }
+    for i in 0..view.choices.len() {
+        let choice = view.choices[i]
+        text.push("\n\n${i + 1}. ${choice.weekday} ${choice.clock}  ${choice.meetings}/${view.weeks} meetings")
+        text.push("  minimum ${choice.min_people}/${view.people} people")
+        for date in choice.dates {
+            if date.visit is .Some(item) {
+                text.push("\n   ${item.slot.start}  ${item.slot.start_utc}  ${item.people} attending")
+            } else {
+                text.push("\n   ${date.intended_local}  missed (${date.status})")
+                for id in date.unavailable { text.push("  $id") }
+            }
+        }
+        for pref in choice.preferences {
+            text.push("\n   ${pref.member.label}  ${pref.visits} visits  ${elapsed_text(pref.outside_seconds)} outside preference")
+        }
+    }
+    text
+}
+
+fn weekly_csv(view: WeeklyView) -> str {
+    let out = "rank,intended_local,status,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds"
+    for i in 0..view.choices.len() {
+        for date in view.choices[i].dates {
+            let prefix = "${i + 1},${date.intended_local},${date.status}"
+            if date.visit is .Some(item) {
+                out.push("\n$prefix,${item.slot.start_utc},${item.slot.end_utc},${item.people},${item.worst_outside_seconds},${item.total_outside_seconds}")
+            } else { out.push("\n$prefix,,,,,") }
+        }
+    }
+    out
+}
+
+fn weekly_command(args: Vec<str>) -> str needs { std.sys.Fs } fails { Invalid } {
+    let req = team_request(args)?
+    let plan = read_plan(req)?
+    let result = search_weeks(plan, req.search, req.everyone, req.misses)?
+    let view = weekly_view(plan, result, req.search.duration)?
+    if req.hold.rank > 0 { return hold_weekly(req.hold, view)? }
+    if req.output == .Json { return std.json.encode(view) }
+    if req.output == .Csv { return weekly_csv(view) }
+    weekly_text(view)
+}

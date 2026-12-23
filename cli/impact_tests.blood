@@ -1,0 +1,71 @@
+namespace daybook.cli
+
+fn compare_programs(policy: BusyPolicy) -> ComparedCalendars needs { std.sys.Fs } fails { Invalid } {
+    read_versions(date_number("2026-03-27")?, date_number("2026-03-31")?, "Europe/Stockholm",
+        "examples/reading-draft.ics", "examples/reading-final.ics", ["examples/reading-desk.ics"], policy)?
+}
+
+test "new busy time and newly conflicting time are measured as unions" {
+    provide { std.sys.Host } {
+        let result = calendar_impact(compare_programs(BusyPolicy {})?)?
+        assert result.reserved.before_seconds == 19800 && result.reserved.after_seconds == 18000
+        assert result.reserved.gained_seconds == 7200 && result.reserved.lost_seconds == 9000
+        assert result.simultaneous.gained_seconds == 1800 && result.simultaneous.lost_seconds == 0
+        let other = result.against ?? fail Invalid { why: "expected a comparison with the door desk" }
+        assert other.gained_seconds == 3600 && other.lost_seconds == 1200
+        assert other.gained[0].start == "2026-03-28T11:30:00+01:00"
+        assert other.gained[1].end_exclusive == "2026-03-28T13:30:00+01:00"
+    }
+}
+
+test "discarding tentative time and adding buffers change occupancy independently of event identity" {
+    provide { std.sys.Host } {
+        let inputs = compare_programs(BusyPolicy { ignore_tentative: true })?
+        let effect = calendar_impact(inputs)?
+        assert effect.reserved.after_seconds == 14400 && effect.reserved.gained_seconds == 3600
+        assert compare_occurrences(inputs.old, inputs.new)?.counts.entered == 1
+        let padded = calendar_impact(compare_programs(BusyPolicy { before: 600, after: 900 })?)?
+        assert padded.simultaneous.gained_seconds == 3300
+        assert padded.reserved.before_seconds > effect.reserved.before_seconds
+    }
+}
+
+test "an appointment before the boundary can change padding but not the visible uses of the room" {
+    provide { std.sys.Host } {
+        let inputs = compare_programs(BusyPolicy { after: 1200 })?
+        let early = inputs.old.items[0].clone()
+        early.end = inputs.old.window.start - 300
+        early.start = early.end - 600
+        inputs.old.items = []
+        inputs.new.items = [early]
+        let impact = calendar_impact(inputs)?
+        assert impact.reserved.gained_seconds == 900
+        assert impact.reserved.gained[0].start == "2026-03-27T00:00:00+01:00"
+        assert compare_occurrences(inputs.old, inputs.new)?.changes.len() == 0
+    }
+}
+
+test "a three-way overlap yields one continuous simultaneous range" {
+    provide { std.sys.Host } {
+        let blocks: Vec<Block> = []
+        for i in 0..3 {
+            let span = Interval { start: i.to_i64() * 10, end: i.to_i64() * 10 + 30 }
+            blocks.push(Block { span, item: i, tentative: i == 1 })
+        }
+        let intervals = double_booked(occupancy(blocks))
+        assert intervals.len() == 1 && intervals[0].start == 10 && intervals[0].end == 40
+    }
+}
+
+test "reversing calendar order exactly exchanges gained and lost intervals" {
+    provide { std.sys.Host } {
+        let inputs = compare_programs(BusyPolicy { before: 300, after: 600 })?
+        let forward = calendar_impact(inputs)?
+        let reverse = calendar_impact(ComparedCalendars { old: inputs.new, new: inputs.old, context: inputs.context, policy: inputs.policy })?
+        assert std.json.encode(forward.reserved.gained) == std.json.encode(reverse.reserved.lost)
+        assert std.json.encode(forward.simultaneous.gained) == std.json.encode(reverse.simultaneous.lost)
+        let a = forward.against ?? fail Invalid { why: "missing impact" }
+        let b = reverse.against ?? fail Invalid { why: "missing reverse impact" }
+        assert std.json.encode(a.lost) == std.json.encode(b.gained)
+    }
+}
