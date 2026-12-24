@@ -18,6 +18,7 @@ Changed:
 - The planner and the calendar page are inside the program, so it writes them from any folder. In the planner, the same code that searches for times in the terminal now also runs in the browser.
 - Error messages start with the file and the line, and say what was expected and what was found.
 - `convert` repeats the requested time with seconds.
+- Conflicts that begin at the same moment are listed in the order of the files.
 - CSV cells are quoted only where they have to be.
 - A time zone file without a rule for the years after its last change keeps the last offset. It was refused before.
 - A date on which midnight comes twice is counted by date in all planning commands, as `agenda` and `capacity` did already.
