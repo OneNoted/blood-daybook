@@ -1,184 +1,108 @@
 # Daybook
 
-Daybook is a local calendar planner written in Blood. Combine iCalendar schedules, find a meeting across time zones, compare clocks or plan a deadline.
+Find a meeting time across time zones from working hours and `.ics` calendars, in the browser or on the command line.
 
-## Build
+[Try it live](https://onenoted.github.io/blood-daybook/) | [Docs](docs/README.md) | [Releases](https://github.com/OneNoted/blood-daybook/releases) | [![CI](https://github.com/OneNoted/blood-daybook/actions/workflows/ci.yml/badge.svg)](https://github.com/OneNoted/blood-daybook/actions/workflows/ci.yml)
 
-Install [Blood](https://github.com/anomalyco/blood) and [mise](https://mise.jdx.dev/), and review [mise.toml](mise.toml).
+[![The working hours of five people in Stockholm, Kolkata and New York on one board, with a ribbon through Tuesday 15:30, the first time that suits them all](docs/daybook.webp)](https://onenoted.github.io/blood-daybook/)
+
+## What you can do with it
+
+- **Find a time in the browser.** On [the board](https://onenoted.github.io/blood-daybook/), pull at the ends of somebody's day, mark them busy or drop in their `.ics` file. The ribbon moves to the first time that suits everyone. Nothing is uploaded.
+- **Rank times for a team with real calendars.** `daybook suggest` reads a [team file](docs/teams.md) with hours, preferences, rooms and calendars, and puts the times first that most people can make at an hour they like.
+- **Send others the choice.** `daybook planner` writes [one web page](https://onenoted.github.io/blood-daybook/planner/) that works offline, with every possible time and everybody's local clock.
+- **Learn why nothing fits.** `daybook why` [names who is in the way](docs/diagnostics.md) at the closest times, and for how long.
+- **Keep a weekly meeting fair.** `daybook weekly` finds [one time that holds](docs/weekly.md) through the clock changes, `daybook rotate` [shares the bad hours](docs/rotation.md).
+- **Work with calendar files.** `agenda`, `free`, `conflicts`, `changes` and `capacity` [read `.ics` files](docs/ical.md) with repeating events, exceptions and time zones, and print text, JSON or CSV.
+
+## Install
+
+Open [the board](https://onenoted.github.io/blood-daybook/), there is nothing to install.
+
+For the command line, download `daybook-linux-x86_64.tar.gz`, `daybook-linux-arm64.tar.gz` or `daybook-macos-arm64.tar.gz` from the [latest release](https://github.com/OneNoted/blood-daybook/releases/latest) and unpack it:
 
 ```sh
-mise trust
+tar -xzf daybook-linux-x86_64.tar.gz
+daybook/daybook --help
+```
+
+Or build it with [Blood](https://blood-lang.org) and Clang:
+
+```sh
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+export PATH="$HOME/.blood/bin:$PATH"
+git clone https://github.com/OneNoted/blood-daybook
+cd blood-daybook
 blood pkg update
-mise run test
-mise run run -- --help
+mkdir -p build
+blood build -o build/daybook
 ```
 
-## Try the offline calendars
+## A first session
 
-```sh
-mise run demo
+[examples/five.team](examples/five.team) holds the five people from the picture. The first time for all of them in the week of 11 January:
+
+```console
+$ build/daybook suggest 2027-01-11 2027-01-18 examples/five.team --duration 45 --limit 1
+Tide table  Europe/Stockholm  45m  quorum 5/5
+Eligible starts: 12  shown: 1
+
+1. 2027-01-12T15:30:00+01:00 to 2027-01-12T16:15:00+01:00  45m  5/5 people
+   Outside preference  worst 0s  total 0s
+   Astrid (required)  2027-01-12T15:30:00+01:00 to 2027-01-12T16:15:00+01:00
+   Emil (required)  2027-01-12T15:30:00+01:00 to 2027-01-12T16:15:00+01:00
+   Priya (required)  2027-01-12T20:00:00+05:30 to 2027-01-12T20:45:00+05:30
+   Marcus (required)  2027-01-12T09:30:00-05:00 to 2027-01-12T10:15:00-05:00
+   Dana (required)  2027-01-12T09:30:00-05:00 to 2027-01-12T10:15:00-05:00
 ```
 
-Open either file in a browser. Each works offline, and the demo command replaces both files on each run.
+An hour that comes twice, on the night New York leaves summer time:
 
-- `build/reading-room.html` shows a [spring print fair](docs/visual-agenda.md). Search workshops, check overlapping bookings and print a daily program.
-- `build/daybook.html` is a [meeting planner](docs/planner.md) for four weeks of print shop shifts. Switch local clocks, change the meeting length and download a tentative hold.
-
-## Arrange a handover
-
-```sh
-mise run run -- roster examples/press.team
-mise run run -- suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 1
+```console
+$ build/daybook convert 2024-11-03T01:30 America/New_York Europe/Stockholm --fold both
+2024-11-03T05:30:00Z  Unix 1730611800
+  2024-11-03T01:30:00-04:00  Sunday  America/New_York  EDT
+  2024-11-03T06:30:00+01:00  Sunday  Europe/Stockholm  CET
+2024-11-03T06:30:00Z  Unix 1730615400
+  2024-11-03T01:30:00-05:00  Sunday  America/New_York  EST
+  2024-11-03T07:30:00+01:00  Sunday  Europe/Stockholm  CET
 ```
 
-The first choice is Monday at 15:00 in Stockholm, 10:00 in New York and 14:00 in London. The room is available and all three people are within preferred hours.
+A planner to send around, as one HTML file:
 
-## Compare schedules
-
-```sh
-mise run run -- check examples/press.ics
-mise run run -- agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --busy
+```console
+$ build/daybook planner 2026-03-02 2026-03-30 examples/workshop.team --html build/planner.html
+Saved build/planner.html (239219 bytes)
 ```
 
-The two local files describe a fictional print shop and courier relay. Four events occupy time on March 7. The end date is exclusive.
+## How it works
 
-## Check a date
+Hours, bookings and preferences become spans of seconds on one line. Daybook intersects them, tries a start every 15 minutes in what is left, and ranks the starts: most people first, then the least time outside anybody's preferred hours, then the earliest.
 
-```sh
-mise run run -- date 2021-01-01 --json
-mise run run -- date 2024-03-01 --add -1
-```
+If you want to read Blood, start in [daybook/time](daybook/time) and [daybook/zone](daybook/zone). Days, local times and spans have types of their own, and reading a local time answers `Once`, `Twice`, `Skipped` or `Unknown`, so no caller can forget the night the clocks change. The functions that open files say `needs { std.sys.Fs }` in their signature, and the compiler checks it. The rest of the library has no such line. That is why the terminal, the planner page and the board can share it: for the browser it is compiled to WebAssembly, and the board hands it an in-memory folder with the team file, the calendars and the time zones.
 
-The first day of 2021 belonged to ISO week 53 of 2020. Subtracting a day from the first of March in 2024 yields Thursday, February 29. The calculator uses the proleptic Gregorian calendar from 0001 through 9999. Unix day zero is 1970-01-01.
+| Folder | What is in it |
+| --- | --- |
+| [daybook/](daybook) | The library: `time`, `zone`, `ical`, `recur`, `agenda`, `busy`, `team`, `planner` |
+| [cli/](cli) | The 26 commands and their reports |
+| [web/](web) | The planner and calendar pages that the program writes |
+| [site/](site) | The board, built by `mise run site` |
+| [tests/](tests) | Expected output, and the checks against Python and a browser |
 
-## Compare clocks
+`blood test` runs the tests. `mise run verify` compares 598 time zones at 38,272 moments with Python's `zoneinfo`, and 600 random recurrence rules with `dateutil`. It needs [uv](https://docs.astral.sh/uv/). `mise run test-site` uses the board in headless Chromium and needs [Bun](https://bun.sh).
 
-```sh
-mise run run -- convert 2024-11-03T01:30 America/New_York Europe/Stockholm --fold both
-mise run run -- transitions Australia/Lord_Howe 2050
-```
+## Limits
 
-The two occurrences of 01:30 in New York map to 06:30 and 07:30 in Stockholm. Named clocks use the system zone database at `/usr/share/zoneinfo`. UTC is built in.
+- Daybook reads and writes files. It does not log in to calendars, send invitations or book rooms.
+- The board looks at one week, for up to twelve people. The command line searches up to 366 days for 32 people and rooms.
+- It knows no public holidays. List closed days in a [work calendar](docs/calendar.md).
+- `EXRULE` and changes to "this and all following events" are refused in calendar files.
+- Time zones come from `/usr/share/zoneinfo`. Without it, only UTC and the zones inside a calendar file work.
+- Blood is pre-alpha, and a new compiler can break the build.
 
-## Plan a deadline
+## More
 
-```sh
-mise run run -- month 2026-03 --work examples/press.work
-mise run run -- move 2026-03-05 1 --work examples/press.work
-mise run run -- span 2026-03-01 2026-04-01 --work examples/press.work
-```
-
-The print shop closes for a delivery on Friday and opens for an event on Saturday. Its next working day after Thursday is March 7. The month has 21 working days.
-
-## Recurring visits
-
-```sh
-mise run run -- agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm
-```
-
-The clinic moves a visit into April and adds a two-hour Saturday session. JSON and CSV keep each original occurrence key. The [stewards’ schedule](examples/stewards.ics) shows how to repeat visits within an hour.
-
-## Find a free interval
-
-```sh
-mise run run -- free 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --work examples/press.work --hours 09:00-12:00,13:00-19:00 --min 90 --before 15 --after 15
-```
-
-With a quarter hour reserved on both sides of each appointment, the only continuous 90-minute opening is 15:15 to 16:45.
-
-## Share reserved times
-
-```sh
-mise run run -- freebusy 2026-03-07 2026-03-08 examples/press.ics --uid unavailable-07 --stamp 2026-03-01T09:00Z --round 30 --hide-gaps 45
-```
-
-This writes a bounded availability file to standard output. Only the reserved times and the new public metadata travel with it.
-
-## Plan several weeks
-
-```sh
-mise run run -- weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --max-missed 1 --limit 1
-```
-
-Four Monday meetings fit. The report shows the one closure and the UTC shift after the European clock change.
-
-## Share inconvenient hours
-
-```sh
-mise run run -- rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60
-```
-
-The room is available at different times each week. Both optional guests attend three meetings. Each required desk spends three hours outside preferred times.
-
-## Explain a missing opening
-
-```sh
-mise run run -- why 2026-03-05 2026-03-06 examples/workshop.team --duration 45 --hours 14:00-18:00 --limit 2
-```
-
-All 14 starts are blocked. The closest one needs 20 minutes of Dispatch’s time. The report distinguishes booked time from a closed shift.
-
-## Review a revised calendar
-
-```sh
-mise run run -- changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --against examples/reading-desk.ics
-```
-
-The revised program takes half an hour less but introduces a conflict between a tour and a slide presentation.
-
-## Schedule separate visits
-
-```sh
-mise run run -- appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5
-```
-
-The print tutor can see all eight guests in two days. The report gives each visitor’s local time and accounts for the shared viewing table.
-
-## Measure the working week
-
-```sh
-mise run run -- capacity 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm --min 90
-```
-
-Monday’s two inventory checks overlap by half an hour. Week 53 has 37 hours and 45 minutes of usable shift time left.
-
-## Guides
-
-- [Daily, weekly and monthly capacity](docs/capacity.md)
-- [Visual agendas and printable daily schedules](docs/visual-agenda.md)
-- [Separate guest appointments and capacity](docs/appointments.md)
-- [Calendar revision and conflict changes](docs/changes.md)
-- [Diagnosing unavailable meeting times](docs/diagnostics.md)
-- [Flexible weekly rotations](docs/rotation.md)
-- [Offline meeting planner](docs/planner.md)
-- [Clocks supplied by calendar files](docs/embedded.md)
-- [Weekly meetings and tentative holds](docs/weekly.md)
-- [Team schedules and ranked meetings](docs/teams.md)
-- [Exchanging free/busy files](docs/freebusy.md)
-- [Free intervals, occupancy and conflicts](docs/availability.md)
-- [Series, exceptions and moved appointments](docs/recurrence.md)
-- [Reading, searching and exporting iCalendar files](docs/ical.md)
-- [Local clocks, gaps, folds and transitions](docs/zones.md)
-- [Gregorian dates, ISO weeks and working calendars](docs/calendar.md)
-
-## Releases
-
-- [Capacity and numbered weeks in v0.17.0](docs/releases/v0.17.0.md)
-- [Intraday recurrences in v0.16.0](docs/releases/v0.16.0.md)
-- [Offline visual agendas in v0.15.0](docs/releases/v0.15.0.md)
-- [One-to-one appointments in v0.14.0](docs/releases/v0.14.0.md)
-- [Calendar comparison in v0.13.0](docs/releases/v0.13.0.md)
-- [Meeting diagnostics in v0.12.0](docs/releases/v0.12.0.md)
-- [Balanced meeting rotations in v0.11.0](docs/releases/v0.11.0.md)
-- [Offline meeting planner in v0.10.0](docs/releases/v0.10.0.md)
-- [Embedded calendar clocks in v0.9.0](docs/releases/v0.9.0.md)
-- [Weekly scheduling and calendar holds in v0.8.0](docs/releases/v0.8.0.md)
-- [Local team scheduling in v0.7.0](docs/releases/v0.7.0.md)
-- [Free/busy exchange in v0.6.0](docs/releases/v0.6.0.md)
-- [Occupancy and working hours in v0.5.0](docs/releases/v0.5.0.md)
-- [Recurring appointments and exceptions in v0.4.0](docs/releases/v0.4.0.md)
-- [Calendar snapshots and combined agendas in v0.3.0](docs/releases/v0.3.0.md)
-- [Named time zones in v0.2.0](docs/releases/v0.2.0.md)
-- [Date and deadline calculations in v0.1.0](docs/releases/v0.1.0.md)
-
-Run `mise run test` for the test suite. The optional `mise run verify` compares time zones and recurrences with Python and needs [uv](https://docs.astral.sh/uv/). The optional `mise run test-demo` clicks through the two offline pages and needs Chromium.
+- [All guides](docs/README.md) and the [changelog](CHANGELOG.md)
+- [Quarry](https://github.com/OneNoted/blood-quarry) runs SQL on CSV files, such as the ones Daybook prints.
+- [Nightjar](https://github.com/OneNoted/blood-nightjar) plans the way to the meeting on a public transport timetable.
+- [All programs in this collection](https://github.com/OneNoted/blood-transfusions-boogaloo)
