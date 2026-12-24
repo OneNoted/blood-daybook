@@ -63,6 +63,7 @@ $ build/daybook convert 2024-11-03T01:30 America/New_York Europe/Stockholm --fol
 2024-11-03T05:30:00Z  Unix 1730611800
   2024-11-03T01:30:00-04:00  Sunday  America/New_York  EDT
   2024-11-03T06:30:00+01:00  Sunday  Europe/Stockholm  CET
+
 2024-11-03T06:30:00Z  Unix 1730615400
   2024-11-03T01:30:00-05:00  Sunday  America/New_York  EST
   2024-11-03T07:30:00+01:00  Sunday  Europe/Stockholm  CET
@@ -72,7 +73,7 @@ A planner to send around, as one HTML file:
 
 ```console
 $ build/daybook planner 2026-03-02 2026-03-30 examples/workshop.team --html build/planner.html
-Saved build/planner.html (239219 bytes)
+Saved build/planner.html (239236 bytes)
 ```
 
 ## How it works
