@@ -29,7 +29,7 @@ pub fn Component.need(c: Component, name: str) -> view Property fails { Error } 
 }
 
 pub fn Component.text(c: Component, name: str) -> Option<str> fails { Error } {
-    if c.find(name)? is .Some(property) { .Some(property.text()?) } else { .None }
+    if c.find(name)? is .Some(property) { .Some(property.text()) } else { .None }
 }
 
 pub fn Component.word(c: Component, name: str) -> Option<str> fails { Error } {

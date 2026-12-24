@@ -20,13 +20,18 @@ test "rule parts come in any order and case, and repeated values collapse" {
     assert Rule.parse("FREQ=YEARLY;BYMONTH=2,12;BYYEARDAY=60,366", .Utc)?.year_days.view_of().eq([60, 366])
 }
 
-test "UNTIL is read on the clock of the series" {
-    assert Rule.parse("FREQ=DAILY;UNTIL=19691231", .Date)?.limit == .Until(-86_400)
-    assert Rule.parse("FREQ=DAILY;UNTIL=19691231T235959", .Floating)?.limit == .Until(-1)
-    assert Rule.parse("FREQ=DAILY;UNTIL=19700101T000001Z", .Zoned)?.limit == .Until(1)
-    for (until, kind) in [("20270101", Kind.Utc), ("20270101T120000", .Zoned), ("20270101T120000Z", .Floating), ("20270101T120000", .Date)] {
-        assert (try Rule.parse("FREQ=WEEKLY;UNTIL=$until", kind)) is .Err(_)
+test "UNTIL is an instant, a time on the clock of the series or a whole last day" {
+    provide { std.sys.SystemFs } {
+        let zoned = "DTSTART;TZID=America/New_York:20270101T200000\nRRULE:FREQ=DAILY;UNTIL="
+        for (until, starts) in [("20270103", 3u64), ("20270103T200000", 3), ("20270103T195959", 2), ("20270104T010000Z", 3), ("20270104T005959Z", 2), ("20261231", 0)] {
+            assert series("$zoned$until", "2027-01-01", "2027-01-09")?.len() == starts
+        }
+        for (until, starts) in [("20270103", 3u64), ("20270103T000000", 3), ("20270103T000000Z", 3), ("20270102T230000Z", 2)] {
+            assert series("DTSTART;VALUE=DATE:20270101\nRRULE:FREQ=DAILY;UNTIL=$until", "2027-01-01", "2027-01-09")?.len() == starts
+        }
+        assert series("DTSTART:20270101T200000\nRRULE:FREQ=DAILY;UNTIL=20270103T200000Z", "2027-01-01", "2027-01-09")?.len() == 3
     }
+    for until in ["", "2027", "20270229", "20270101T1200", "20270101T120000+0100"] { assert (try Rule.parse("FREQ=DAILY;UNTIL=$until", .Zoned)) is .Err(_) }
 }
 
 test "contradictory, unknown and malformed rules are refused" {
@@ -143,7 +148,6 @@ test "clock parts sort, keep zero and inherit what is missing from the start" {
         assert ids(daily, "2026-03-06", "2026-03-10")? == "20260306T094702Z 20260306T094712Z 20260306T154702Z 20260306T154712Z 20260307T004702Z 20260307T004712Z 20260307T094702Z"
         let hourly = "DTSTART:20260306T091500Z\nRRULE:FREQ=HOURLY;INTERVAL=2;BYHOUR=9,13,16;BYMINUTE=15,45;BYSECOND=0,30;BYSETPOS=1,-1;COUNT=5"
         assert ids(hourly, "2026-03-06", "2026-03-10")? == "20260306T091500Z 20260306T094530Z 20260306T131500Z 20260306T134530Z 20260307T091500Z"
-        assert (try event("DTSTART:20260306T151500Z\nRRULE:FREQ=DAILY;BYHOUR=9,15;BYMINUTE=00,30")) is .Err(_)
     }
 }
 
@@ -166,12 +170,16 @@ test "a rule by the minute keeps a moved occurrence, an exclusion and an extra d
     }
 }
 
-test "a first start that the rule does not describe is refused" {
+test "a first start that the rule does not describe is the first of the series" {
     provide { std.sys.SystemFs } {
-        for extra in ["RRULE:FREQ=WEEKLY;BYDAY=MO", "RRULE:FREQ=DAILY;UNTIL=20260306", "RRULE:FREQ=DAILY\nRRULE:FREQ=DAILY", "RRULE:FREQ=DAILY;COUNT=0", "RRULE:FREQ=MONTHLY;BYMONTHDAY=1"] {
-            assert (try event("DTSTART;VALUE=DATE:20260307\n$extra")) is .Err(_)
+        assert ids("DTSTART;VALUE=DATE:20260307\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=3", "2026-03-01", "2026-05-01")? == "20260307 20260309 20260311"
+        assert ids("DTSTART;VALUE=DATE:20260307\nRRULE:FREQ=MONTHLY;BYMONTHDAY=1;COUNT=1", "2026-03-01", "2026-05-01")? == "20260307"
+        assert ids("DTSTART;VALUE=DATE:20260307\nRRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3\nEXDATE;VALUE=DATE:20260307", "2026-03-01", "2026-05-01")? == "20260309 20260316"
+        assert ids("DTSTART:20260306T151500Z\nRRULE:FREQ=DAILY;BYHOUR=9,15;BYMINUTE=00,30;COUNT=3", "2026-03-06", "2026-03-10")? == "20260306T151500Z 20260306T153000Z 20260307T090000Z"
+        for name in ["HOURLY", "MINUTELY", "SECONDLY"] {
+            assert ids("DTSTART:20260306T080000Z\nRRULE:FREQ=$name;BYHOUR=9;COUNT=2", "2026-03-06", "2026-03-07")? == "20260306T080000Z 20260306T090000Z"
         }
-        for name in ["HOURLY", "MINUTELY", "SECONDLY"] { assert (try event("DTSTART:20260306T080000Z\nRRULE:FREQ=$name;BYHOUR=9;COUNT=3")) is .Err(_) }
+        for extra in ["RRULE:FREQ=DAILY\nRRULE:FREQ=DAILY", "RRULE:FREQ=DAILY;COUNT=0"] { assert (try event("DTSTART;VALUE=DATE:20260307\n$extra")) is .Err(_) }
     }
 }
 

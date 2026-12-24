@@ -1,0 +1,39 @@
+$ daybook agenda 2026-06-01 2026-07-15 tests/exports/google.ics tests/exports/apple.ics tests/exports/microsoft.ics --zone Europe/Stockholm
+Europe/Stockholm  [2026-06-01, 2026-07-15)  13 events
+Using embedded zone Europe/Stockholm
+Using embedded zone Europe/Stockholm
+Using embedded zone W. Europe Standard Time
+Using embedded zone UTC
+2026-06-02T09:00:00+02:00 to 2026-06-02T09:30:00+02:00  Crew list  [Ferry office]
+2026-06-02T22:00:00+02:00 to 2026-06-02T23:30:00+02:00  Night departure  [Night ferry]
+2026-06-03T09:00:00+02:00 to 2026-06-03T11:30:00+02:00  Oil change  [Engine room]
+2026-06-03T14:00:00+02:00 to 2026-06-03T15:00:00+02:00  Harbour meeting, invited once  [Ferry office]
+2026-06-04T11:00:00+02:00 to 2026-06-04T12:00:00+02:00  Parts from Hull  [Engine room]  tentative
+2026-06-04T14:00:00+02:00  Ring the pilot  [Ferry office]
+2026-06-04T16:00:00+02:00 to 2026-06-04T17:00:00+02:00  Paint the rail  [Ferry office]
+2026-06-08T16:00:00+02:00 to 2026-06-08T17:00:00+02:00  Paint the rail  [Ferry office]
+2026-06-10T16:00:00+02:00 to 2026-06-10T17:00:00+02:00  Paint the rail  [Ferry office]
+2026-06-16T09:00:00+02:00 to 2026-06-16T09:30:00+02:00  Crew list  [Ferry office]
+2026-06-16T10:00:00+02:00 to 2026-06-16T10:30:00+02:00  Crew list, before the series moved  [Ferry office]
+2026-06-23T09:00:00+02:00 to 2026-06-23T09:30:00+02:00  Crew list  [Ferry office]
+2026-06-30T09:00:00+02:00 to 2026-06-30T09:30:00+02:00  Crew list  [Ferry office]
+
+$ daybook check tests/exports/google.ics
+Ferry office  4 events  default clock UTC
+2 recurring  0 all-day  0 floating  1 point events
+1 explicit dates  1 exclusions
+2 detached changes  0 cancelled instances
+0 tentative  0 cancelled  0 transparent
+Ignored 1 alarms and 0 other components
+Using embedded zone Europe/Stockholm
+
+$ daybook check tests/exports/microsoft.ics
+Engine room  2 events  default clock UTC
+0 recurring  0 all-day  0 floating  0 point events
+0 explicit dates  0 exclusions
+0 detached changes  0 cancelled instances
+1 tentative  0 cancelled  0 transparent
+Ignored 0 alarms and 0 other components
+Using embedded zone W. Europe Standard Time
+Using embedded zone UTC
+

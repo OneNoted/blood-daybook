@@ -4,7 +4,15 @@ namespace daybook
 pub enum Frequency { Secondly, Minutely, Hourly, Daily, Weekly, Monthly, Yearly }
 
 @derive(Copy, Eq)
-pub enum Limit { Forever, Count(i64), Until(i64) }
+pub enum Limit { Forever, Count(i64), Until(i64), Through(Wall) }
+
+pub fn Limit.allows(l: Limit, moment: Moment) -> bool {
+    match l {
+        .Until(last) => moment.instant <= last,
+        .Through(last) => moment.wall <= last,
+        .Forever | .Count(_) => true,
+    }
+}
 
 @derive(Copy, Eq)
 pub struct NthWeekday { pub weekday: Weekday, pub nth: Option<i64> }
@@ -46,11 +54,7 @@ priv fn Rule.set(mut r: Rule, name: str, value: str, kind: Kind) fails { Error }
         "FREQ" => r.frequency = std.FromName.from_name<Frequency>(value.ascii_lower_str()) ?? fail .Expected { what: "a frequency such as DAILY", found: value.clone() },
         "INTERVAL" => r.every = whole_number(value, name, 1, LARGEST_NUMBER)?,
         "COUNT" => r.limit = .Count(whole_number(value, name, 1, LARGEST_NUMBER)?),
-        "UNTIL" => r.limit = .Until(match kind {
-            .Date => Day.parse_basic(value)?.at(0).seconds,
-            .Floating => Wall.parse_basic(value)?.seconds,
-            .Zoned | .Utc => basic_instant(value)?,
-        }),
+        "UNTIL" => r.limit = last_start(value, kind)?,
         "WKST" => r.week_start = Weekday.parse(value)?,
         "BYDAY" => r.weekdays = read_weekdays(value)?,
         "BYMONTH" => r.months = numbers(value, name, 1, 12)?,
@@ -63,6 +67,13 @@ priv fn Rule.set(mut r: Rule, name: str, value: str, kind: Kind) fails { Error }
         "BYSETPOS" => r.positions = numbers(value, name, -366, 366)?,
         _ => fail .Unsupported("the rule part $name"),
     }
+}
+
+priv fn last_start(text: str, kind: Kind) -> Limit fails { Error } {
+    if text.len() == 8 { return .Through(Day.parse_basic(text)?.at(DAY_SECONDS - 1)) }
+    if !text.ends_with("Z") { return .Through(Wall.parse_basic(text)?) }
+    let instant = basic_instant(text)?
+    if kind is .Date { .Through(Wall { seconds: instant }.day().at(0)) } else { .Until(instant) }
 }
 
 priv fn whole_number(text: str, name: str, low: i64, high: i64) -> i64 fails { Error } {

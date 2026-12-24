@@ -19,6 +19,8 @@ test "an event without an end is a point, and a date lasts one day" {
     provide { std.sys.SystemFs } {
         assert event("DTSTART:20261010T000000Z")?.events[0].length.is_zero()
         assert event("DTSTART;VALUE=DATE:20261010")?.events[0].length == Length { days: 1 }
+        assert event("DTSTART:20261010T000000Z\nDTEND:20261010T000000Z")?.events[0].length.is_zero()
+        assert event("DTSTART;VALUE=DATE:20261010\nDTEND;VALUE=DATE:20261010")?.events[0].length == Length { days: 1 }
         let atlas = Atlas.new()
         let shifts = Calendar.open("examples/shift.ics", UTC, mut atlas)?
         assert shifts.events[1].length.seconds == 3600 && shifts.events[2].length.seconds == 3600
@@ -29,7 +31,7 @@ test "an event without an end is a point, and a date lasts one day" {
 
 test "contradictory lengths, missing identities and unknown values are refused" {
     provide { std.sys.SystemFs } {
-        for extra in ["DTEND:20260301T120000Z", "DTEND;VALUE=DATE:20260302", "DTEND:20260301T130000Z\nDURATION:PT1H", "SEQUENCE:-1", "STATUS:DRAFT",
+        for extra in ["DTEND:20260301T115959Z", "DTEND;VALUE=DATE:20260302", "DTEND:20260301T130000Z\nDURATION:PT1H", "SEQUENCE:-1", "STATUS:DRAFT",
             "DTSTAMP:20260301T110000", "TRANSP:FREE", "UID:b", "DURATION:P-1D", "EXRULE:FREQ=DAILY"] {
             assert (try event("DTSTART:20260301T120000Z\n$extra")) is .Err(_)
         }
@@ -111,13 +113,13 @@ test "a changed addition inherits the length of its own period" {
     }
 }
 
-test "changes of unknown, repeated, mismatched or open-ended occurrences are refused" {
+test "changes that are repeated, mismatched or open-ended are refused" {
     provide { std.sys.SystemFs } {
         let master = "BEGIN:VEVENT\nUID:s\nDTSTART:20260401T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT\n"
         let change = "BEGIN:VEVENT\nUID:s\nRECURRENCE-ID:20260402T090000Z\nSTATUS:CANCELLED\nEND:VEVENT\n"
         assert events("$master$change")?.events[0].replacements.len() == 1
-        assert (try events(change)) is .Err(_) && (try events("$master$change$change")) is .Err(_)
-        for (old, new) in [("0402T", "0403T"), ("RECURRENCE-ID:", "RECURRENCE-ID;RANGE=THISANDFUTURE:"), ("CANCELLED", "TENTATIVE"), ("0402T090000Z", "0402T090000"),
+        assert events(change)?.events.is_empty() && (try events("$master$change$change")) is .Err(_)
+        for (old, new) in [("RECURRENCE-ID:", "RECURRENCE-ID;RANGE=THISANDFUTURE:"), ("CANCELLED", "TENTATIVE"), ("0402T090000Z", "0402T090000"),
             ("STATUS:", "RDATE:20260409T090000Z\nSTATUS:")] {
             assert (try events("$master${change.replace(old, new)}")) is .Err(_)
         }

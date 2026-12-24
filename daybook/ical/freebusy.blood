@@ -17,7 +17,7 @@ fn FreeBusy.read(part: Component) -> FreeBusy fails { Error } {
             fail Error.Impossible("${property.name} does not belong in VFREEBUSY").on_line(property.line)
         }
     }
-    let uid = part.need("UID")?.text()?
+    let uid = part.need("UID")?.text()
     try { check_uid(uid)? } catch { e => fail e.on_line(part.line) }
     let stamp = read_utc(part, "DTSTAMP")?
     let coverage = Span { start: read_utc(part, "DTSTART")?, end: read_utc(part, "DTEND")? }

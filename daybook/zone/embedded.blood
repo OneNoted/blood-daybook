@@ -27,11 +27,8 @@ pub fn Zone.embedded(part: Component) -> Zone fails { Error } {
         let next = onset.observance + 1
         let observance = observances[onset.observance]
         if i > 0 && onsets[i - 1].at == onset.at {
-            if offsets[next] != offsets[last] { fail Error.Impossible("two different clocks start at the same time").on_line(observance.line) }
+            if offsets[next].seconds != offsets[last].seconds { fail Error.Impossible("two different clocks start at the same time").on_line(observance.line) }
             continue
-        }
-        if offsets[last].seconds != observance.before {
-            fail Error.Impossible("TZOFFSETFROM is not the offset in use before ${utc_text(onset.at)}").on_line(observance.line)
         }
         changes.push(Change { at: onset.at, offset: next })
         last = next
@@ -73,8 +70,11 @@ priv fn Observance.read(part: Component, mut budget: Budget) -> Observance fails
     let before = read_offset_property(part, "TZOFFSETFROM")?
     let seconds = read_offset_property(part, "TZOFFSETTO")?
     let name = "UTC${offset_text(seconds)}"
-    if part.properties.find_index({ property => property.name == "TZNAME" }) is .Some(i) { name = part.properties[i].text()? }
-    if name.trim_view().is_empty() || name != one_line(name) || name.len() > 128 || name == "-00" { fail part.wrong("'$name' cannot be the name of a clock") }
+    if part.properties.find_index({ property => property.name == "TZNAME" }) is .Some(i) {
+        name = part.properties[i].text()
+        if name.trim_view().is_empty() { name = "UTC${offset_text(seconds)}" }
+    }
+    if name != one_line(name) || name.len() > 128 || name == "-00" { fail part.wrong("'$name' cannot be the name of a clock") }
     let start = read_onset(part.need("DTSTART")?, part.need("DTSTART")?.value, before)?
     let starts: Vec<i64> = []
     let repeats: Option<Repeat> = .None

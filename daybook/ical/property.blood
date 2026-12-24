@@ -5,7 +5,7 @@ pub struct Property { pub line: u64, pub name: str, pub params: Vec<Param>, pub 
 pub struct Param { pub name: str, pub values: Vec<str> }
 
 const LARGEST_CALENDAR: u64 = 67_108_864
-const LONGEST_PROPERTY: u64 = 32_768
+const LONGEST_PROPERTY: u64 = 4_194_304
 const MOST_PROPERTIES: u64 = 2_000_000
 
 fn read_properties(data: [u8]) -> Vec<Property> fails { Error } {
@@ -73,7 +73,7 @@ priv fn param_value(text: str, mut at: u64) -> str fails { Error } {
     at = text.skip_bytes(from) { c => c != '"' && (quoted || c != ':' && c != ';' && c != ',') }
     let value = text[from..at].clone()
     let closed = at < text.len() && text.byte(at) == '"'
-    if quoted != closed || !quoted && value.is_empty() { fail .Expected { what: "a parameter value", found: text[from..].clone() } }
+    if quoted != closed { fail .Expected { what: "a parameter value", found: text[from..].clone() } }
     if quoted { at += 1 }
     value
 }
@@ -87,20 +87,16 @@ pub fn Property.param(p: Property, name: str) -> Option<str> fails { Error } {
 
 pub fn Property.kind(p: Property, usual: str) -> str fails { Error } { (p.param("VALUE")? ?? usual.clone()).ascii_upper_str() }
 
-pub fn Property.text(p: Property) -> str fails { Error } {
+pub fn Property.text(p: Property) -> str {
     let text = ""
+    let from: u64 = 0
     let at: u64 = 0
     loop {
         let stop = p.value.skip_bytes(at) { c => c != '\\' }
-        text.push(p.value[at..stop])
-        if stop == p.value.len() { return text }
-        text.push(match if stop + 1 < p.value.len() { p.value.byte(stop + 1) } else { 0 } {
-            'n' | 'N' => "\n",
-            ',' => ",",
-            ';' => ";",
-            '\\' => "\\",
-            _ => fail Error.Expected { what: "n, a comma, a semicolon or a backslash after a backslash", found: p.value.clone() }.on_line(p.line),
-        })
+        text.push(p.value[from..stop])
+        if stop + 1 >= p.value.len() { return text }
         at = stop + 2
+        from = if p.value.byte(stop + 1) is 'n' | 'N' { at } else { stop + 1 }
+        if from == at { text.push("\n") }
     }
 }

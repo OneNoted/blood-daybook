@@ -31,9 +31,8 @@ pub fn Calendar.read(document: Document, scope: Scope, atlas: Atlas, label: str)
     }
     for part in document.events {
         if part.find("RECURRENCE-ID")? is .None { continue }
-        let uid = part.need("UID")?.text()?
-        let i = known.get_cloned(uid) ?? fail part.wrong("there is no series with the UID '$uid'")
-        calendar.events[i].replace(part, scope, atlas, mut budget)?
+        if known.get_cloned(part.need("UID")?.text()) is .Some(i) { calendar.events[i].replace(part, scope, atlas)? }
+        else if part.word("STATUS")? != .Some("CANCELLED") { calendar.events.push(Event.lone_change(part, scope, atlas, mut budget)?) }
     }
     calendar
 }
@@ -41,7 +40,7 @@ pub fn Calendar.read(document: Document, scope: Scope, atlas: Atlas, label: str)
 pub fn Event.occurrences(e: Event, atlas: Atlas, reach: Span, mut budget: Budget) -> Vec<Visit> fails { Error } {
     let visits: Vec<Visit> = []
     if e.details.status is .Cancelled { return visits }
-    if !e.repeats() { return [Visit { start: e.start, length: e.length, original: .None, replacement: .None }] }
+    if !e.repeats() && e.replacements.is_empty() { return [Visit { start: e.start, length: e.length, original: e.original, replacement: .None }] }
     let starts: Vec<Moment> = match e.rule {
         .None => [e.start],
         .Some(rule) => {
@@ -57,7 +56,7 @@ pub fn Event.occurrences(e: Event, atlas: Atlas, reach: Span, mut budget: Budget
     }
     for addition in e.additions.values_view() {
         if e.is_dropped(addition.start.key()) { continue }
-        visits.push(Visit { start: addition.start, length: addition.length ?? e.length, original: .Some(addition.start), replacement: .None })
+        visits.push(Visit { start: addition.start, length: e.length_at(addition.start.key()), original: .Some(addition.start), replacement: .None })
     }
     for i in 0..e.replacements.len() {
         let change = e.replacements.values_view()[i]

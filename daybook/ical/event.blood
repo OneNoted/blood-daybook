@@ -26,6 +26,7 @@ pub struct Event {
     pub details: Details
     pub start: Moment
     pub length: Length
+    pub original: Option<Moment> = .None
     pub rule: Option<Rule>
     pub additions: Map<i64, Addition>
     pub exclusions: Set<i64>
@@ -41,6 +42,10 @@ const LONGEST_UID: u64 = 1024
 
 pub fn Event.repeats(e: Event) -> bool { e.rule is .Some(_) || !e.additions.is_empty() || !e.exclusions.is_empty() }
 
+pub fn Event.length_at(e: Event, start: i64) -> Length {
+    if e.additions.get_cloned(start) is .Some(addition) { addition.length ?? e.length } else { e.length }
+}
+
 fn check_uid(uid: str) fails { Error } {
     if uid.trim_view().is_empty() || uid.len() > LONGEST_UID || uid != one_line(uid) {
         fail .Expected { what: "a UID on one line of at most $LONGEST_UID bytes", found: uid.clone() }
@@ -51,7 +56,7 @@ pub fn one_line(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
 
 priv fn Details.read(part: Component, usual: Details) -> Details fails { Error } {
     let property = part.need("UID")?
-    let uid = property.text()?
+    let uid = property.text()
     try { check_uid(uid)? } catch { e => fail e.on_line(property.line) }
     if part.find("DTSTAMP")? is .Some(stamp) {
         let _ = try { basic_instant(stamp.value)? } catch { e => fail e.on_line(stamp.line) }
@@ -82,10 +87,10 @@ priv fn read_event_length(part: Component, start: Moment, scope: Scope, atlas: A
     if end is .Some(property) {
         if duration is .Some(_) { fail Error.Together { one: "DTEND", other: "DURATION" }.on_line(property.line) }
         let finish = Moment.read(property, scope, atlas)?
-        if (finish.kind is .Date) != (start.kind is .Date) || finish.instant <= start.instant {
-            fail Error.Impossible("DTEND must follow DTSTART and be of the same kind").on_line(property.line)
+        if (finish.kind is .Date) != (start.kind is .Date) || finish.instant < start.instant {
+            fail Error.Impossible("DTEND must not be before DTSTART and must be of the same kind").on_line(property.line)
         }
-        if start.kind is .Date { return .Some(Length { days: start.wall.day().until(finish.wall.day()) }) }
+        if start.kind is .Date { return .Some(Length { days: std.num.max(1, start.wall.day().until(finish.wall.day())) }) }
         return .Some(Length { seconds: finish.instant - start.instant })
     }
     let property = duration ?? return .None
@@ -104,7 +109,7 @@ fn Event.read(part: Component, scope: Scope, atlas: Atlas, mut budget: Budget) -
         line: part.line, details, start, length, rule: .None, additions: Map.new(), exclusions: Set.new(), replacements: Map.new(),
     }
     if part.find("RRULE")? is .Some(property) {
-        event.rule = .Some(try { Rule.read(property.value, start, atlas.zone(start.zone), mut budget)? } catch { e => fail e.on_line(property.line) })
+        try { event.follow(Rule.parse(property.value, start.kind)?, atlas.zone(start.zone), mut budget)? } catch { e => fail e.on_line(property.line) }
     }
     for property in part.properties {
         if property.name == "RDATE" || property.name == "EXDATE" {
@@ -112,6 +117,28 @@ fn Event.read(part: Component, scope: Scope, atlas: Atlas, mut budget: Budget) -
         }
     }
     event
+}
+
+priv fn Event.follow(mut e: Event, move rule: Rule, zone: Zone, mut budget: Budget) fails { Error } {
+    if rule.limit.allows(e.start) && !rule.describes(e.start, zone, mut budget)? {
+        e.additions.insert(e.start.key(), Addition { start: e.start, length: .None })
+        if rule.limit is .Count(n) { rule.limit = .Count(n - 1) }
+    }
+    e.rule = .Some(rule)
+}
+
+fn Event.lone_change(part: Component, scope: Scope, atlas: Atlas, mut budget: Budget) -> Event fails { Error } {
+    let original = read_original(part, scope, atlas)?
+    Event { original: .Some(original), ..Event.read(part, scope, atlas, mut budget)? }
+}
+
+priv fn read_original(part: Component, scope: Scope, atlas: Atlas) -> Moment fails { Error } {
+    for name in ["RRULE", "RDATE", "EXRULE", "EXDATE"] {
+        if part.find(name)? is .Some(property) { fail Error.Impossible("a changed occurrence cannot have $name").on_line(property.line) }
+    }
+    let id = part.need("RECURRENCE-ID")?
+    if id.param("RANGE")? is .Some(_) { fail Error.Unsupported("RANGE, which changes several occurrences at once,").on_line(id.line) }
+    Moment.read(id, scope, atlas)?
 }
 
 priv fn check_end(part: Component, start: Moment, length: Length, atlas: Atlas) fails { Error } {
@@ -155,32 +182,17 @@ priv fn Event.add_period(mut e: Event, start: Moment, length: Length, atlas: Atl
     e.additions.insert(start.key(), Addition { start, length: .Some(length) })
 }
 
-fn Event.replace(mut e: Event, part: Component, scope: Scope, atlas: Atlas, mut budget: Budget) fails { Error } {
-    for name in ["RRULE", "RDATE", "EXRULE", "EXDATE"] {
-        if part.find(name)? is .Some(property) { fail Error.Impossible("a changed occurrence cannot have $name").on_line(property.line) }
-    }
-    let id = part.need("RECURRENCE-ID")?
-    if id.param("RANGE")? is .Some(_) { fail Error.Unsupported("RANGE, which changes several occurrences at once,").on_line(id.line) }
-    let original = Moment.read(id, scope, atlas)?
-    if !e.start.mixes_with(original) { fail Error.Impossible("RECURRENCE-ID is not the same kind of time as DTSTART").on_line(id.line) }
-    if e.replacements.contains(original.key()) { fail Error.Repeated("a change of ${original.id()}").on_line(id.line) }
-    let usual = e.length_of(original, atlas, mut budget)? ?? fail Error.Impossible("the series has no occurrence at ${original.id()}").on_line(id.line)
+fn Event.replace(mut e: Event, part: Component, scope: Scope, atlas: Atlas) fails { Error } {
+    let original = read_original(part, scope, atlas)?
+    if !e.start.mixes_with(original) { fail Error.Impossible("RECURRENCE-ID is not the same kind of time as DTSTART").on_line(part.need("RECURRENCE-ID")?.line) }
+    if e.replacements.contains(original.key()) { fail Error.Repeated("a change of ${original.id()}").on_line(part.line) }
     let details = Details.read(part, e.details)?
     let start = original
     if part.find("DTSTART")? is .Some(property) {
         start = Moment.read(property, scope, atlas)?
         if !e.start.mixes_with(start) { fail Error.Impossible("the new DTSTART is not the same kind of time").on_line(property.line) }
     } else if details.status != .Cancelled { fail part.wrong("only a cancelled occurrence can do without DTSTART") }
-    let length = read_event_length(part, start, scope, atlas)? ?? usual
+    let length = read_event_length(part, start, scope, atlas)? ?? e.length_at(original.key())
     check_end(part, start, length, atlas)?
     e.replacements.insert(original.key(), Replacement { original, details, start, length })
-}
-
-priv fn Event.length_of(e: Event, original: Moment, atlas: Atlas, mut budget: Budget) -> Option<Length> fails { Error } {
-    if !e.repeats() { return .None }
-    if e.additions.get_cloned(original.key()) is .Some(addition) { return .Some(addition.length ?? e.length) }
-    if original.key() == e.start.key() { return .Some(e.length) }
-    let rule = e.rule ?? return .None
-    let starts = rule.starts(e.start, atlas.zone(e.start.zone), Span { start: original.instant, end: original.instant + 1 }, mut budget)?
-    if starts.any({ start => start.key() == original.key() }) { .Some(e.length) } else { .None }
 }

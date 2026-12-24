@@ -43,7 +43,7 @@ test "finite rules end in their last state and their UNTIL is in UTC" {
     let zone = embedded("$autumn\n$spring")?
     for (text, seconds) in [("2021-08-01T12:00", -10_800i64), ("2025-08-01T12:00", -7200), ("2099-08-01T12:00", -10_800)] { assert zone.offset(instant(text)?).seconds == seconds }
     assert zone.offset(instant("2021-08-01T12:00")?).name == "UTC-03:00"
-    assert (try embedded("$autumn\n${spring.replace("20250301T050000Z", "20250301T045959Z")}")) is .Err(_)
+    assert embedded("$autumn\n${spring.replace("20250301T050000Z", "20250301T045959Z")}")?.offset(instant("2025-08-01T12:00")?).seconds == -10_800
 }
 
 test "endless rules repeat by weekday, by date and by a week of dates" {
@@ -72,11 +72,23 @@ test "the clock changes that Outlook writes, starting in 1601, are understood" {
     }
 }
 
-test "missing halves, broken history and simultaneous changes are refused" {
+test "an offset that skips part of its history follows the last change" {
+    let summer = part("DAYLIGHT", "DTSTART:19810329T020000\nTZOFFSETFROM:+0100\nTZOFFSETTO:+0200\nTZNAME:\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU")
+    let winter = part("STANDARD", "DTSTART:19961027T030000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100\nTZNAME:CET\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU")
+    let zone = embedded("$summer\n$winter")?
+    for (text, seconds) in [("1980-07-01T12:00", 3600i64), ("1990-01-01T12:00", 7200), ("1997-01-01T12:00", 3600), ("2027-07-01T12:00", 7200)] {
+        assert zone.offset(instant(text)?).seconds == seconds
+    }
+    assert zone.offset(instant("2027-07-01T12:00")?).name == "UTC+02:00"
+    let flat = "DTSTART:16010101T000000\nTZOFFSETFROM:+0000\nTZOFFSETTO:+0000"
+    assert embedded("${part("STANDARD", flat)}\n${part("DAYLIGHT", flat)}")?.offset(0).seconds == 0
+}
+
+test "missing halves and simultaneous changes are refused" {
     let first = part("STANDARD", "DTSTART:20241001T020000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100")
     assert embedded(first)?.offset(0).seconds == 7200
     assert (try embedded("")) is .Err(_) && (try embedded(first.replace("END:", "RRULE:FREQ=YEARLY\nEND:"))) is .Err(_)
-    assert (try embedded("$first\n${first.replace("TO:+0100", "TO:+0300")}")) is .Err(_) && (try embedded("$first\n${first.replace("2024", "2025")}")) is .Err(_)
+    assert (try embedded("$first\n${first.replace("TO:+0100", "TO:+0300")}")) is .Err(_)
     for tail in ["20261025T033000Z", "20261025", "20261025T033000\nRRULE:FREQ=MONTHLY", "20261025T033000\nRDATE:20271031T033000Z", "20261025T033000\nTZNAME:-00",
         "20261025T033000\nEXDATE:20261025T033000", "20261025T033000\nRRULE:FREQ=YEARLY;UNTIL=20261024T120000Z"] {
         assert (try embedded(part("STANDARD", "TZOFFSETFROM:+0600\nTZOFFSETTO:+0530\nDTSTART:$tail"))) is .Err(_)

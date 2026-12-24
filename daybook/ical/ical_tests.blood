@@ -9,6 +9,7 @@ test "a property keeps quoted delimiters and several values of a parameter" {
     let found = property("attendee;cn=\"A, B; C: D\";member=\"mailto:x@example.invalid\",\"mailto:y@example.invalid\":mailto:z@example.invalid")?
     assert found.name == "ATTENDEE" && found.line == 1 && found.value == "mailto:z@example.invalid"
     assert found.param("CN")? == .Some("A, B; C: D") && found.param("LANGUAGE")? == .None
+    assert property("ATTENDEE;CN=;X=\"\",:mailto:z@example.invalid")?.params[1].values.len() == 2
     assert found.params[1].values.len() == 2 && (try found.param("MEMBER")) is .Err(_)
 }
 
@@ -20,14 +21,13 @@ test "unfolding removes one blank and remembers where the property began" {
 }
 
 test "text values escape commas, semicolons, line ends and backslashes" {
-    assert property("X:Salt\\, ink\\; paper\\nA\\\\B\\Nø")?.text()? == "Salt, ink; paper\nA\\B\nø"
-    assert property("DESCRIPTION:")?.text()? == ""
-    for text in ["X:bad\\x", "X:bad\\"] { assert (try property(text)?.text()) is .Err(_) }
+    assert property("X:Salt\\, ink\\; paper\\nA\\\\B\\Nø")?.text() == "Salt, ink; paper\nA\\B\nø"
+    assert property("DESCRIPTION:")?.text() == "" && property("X:\\\\n\\\"so\\\" at 9\\:30\\ø\\")?.text() == "\\n\"so\" at 9:30ø"
 }
 
 test "a damaged property is refused on the line where it begins" {
-    for text in [":empty", "no colon", "BAD NAME:value", "X;Y=:value", "X;Y=\"open:value", "X;Y=A;y=b:val", "X;Y=\"ok\"bad:val", "X;Y:foo",
-        "X;Y=a,:foo", "X:abc\rdef", " orphan", "X:a\n\n bad"] {
+    for text in [":empty", "no colon", "BAD NAME:value", "X;Y=\"open:value", "X;Y=A;y=b:val", "X;Y=\"ok\"bad:val", "X;Y:foo",
+        "X:abc\rdef", " orphan", "X:a\n\n bad"] {
         assert (try read_properties(text)) is .Err(_)
     }
     let .Err(error) = try read_properties("SUMMARY:First\n part\nSUMMARY;bad\n text\n") else { assert false; return }
@@ -65,7 +65,7 @@ test "written lines fold at 75 bytes without cutting a character" {
     let text = writer.finish()?
     for line in text.split("\r\n") { assert line.len() <= 75 }
     let back = read_properties(text)?
-    assert back.len() == 6 && back[4].text()? == title
+    assert back.len() == 6 && back[4].text() == title
     let other = Writer.new("")?
     assert (try other.field("SUMMARY", "Line\r")) is .Err(_)
 }

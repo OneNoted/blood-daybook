@@ -42,7 +42,7 @@ pub fn Calendar.check(c: Calendar, home: Zone) -> CalendarCheck {
     for event in c.events {
         check.additions += event.additions.len()
         check.exclusions += event.exclusions.len()
-        check.detached += event.replacements.len()
+        check.detached += event.replacements.len() + (if event.original is .Some(_) { 1 } else { 0 })
         for change in event.replacements.values_view() { if change.details.status is .Cancelled { check.cancelled_instances += 1 } }
         if event.repeats() { check.recurring += 1 }
         if event.start.kind is .Date { check.all_day += 1 }

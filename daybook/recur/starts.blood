@@ -12,12 +12,8 @@ fn Budget.spend(mut b: Budget, steps: i64) fails { Error } {
 
 struct Batch { starts: Vec<Moment>, next: i64 }
 
-fn Rule.read(text: str, start: Moment, zone: Zone, mut budget: Budget) -> Rule fails { Error } {
-    let rule = Rule.parse(text, start.kind)?
-    if rule.limit is .Until(last) && last < start.key() { fail .Impossible("UNTIL is before DTSTART") }
-    let first = rule.first_batch(start, zone, mut budget)?
-    if !first.any({ other => other.wall == start.wall }) { fail .Impossible("DTSTART is not one of the times the rule describes") }
-    rule
+fn Rule.describes(r: Rule, start: Moment, zone: Zone, mut budget: Budget) -> bool fails { Error } {
+    r.first_batch(start, zone, mut budget)?.any { other => other.wall == start.wall }
 }
 
 priv fn Rule.first_batch(r: Rule, start: Moment, zone: Zone, mut budget: Budget) -> Vec<Moment> fails { Error } {
@@ -30,7 +26,11 @@ fn Rule.starts(r: Rule, start: Moment, zone: Zone, span: Span, mut budget: Budge
     let (lowest, highest) = zone.extremes()
     let from = Wall { seconds: span.start + lowest }
     let end = std.num.min(Wall { seconds: span.end + highest }, LAST_DAY.at(DAY_SECONDS))
-    if r.limit is .Until(last) { end = std.num.min(end, Wall { seconds: last + (if start.is_fixed() { highest } else { 0 }) + 1 }) }
+    match r.limit {
+        .Until(last) => end = std.num.min(end, Wall { seconds: last + highest + 1 }),
+        .Through(last) => end = std.num.min(end, last.plus(1)),
+        .Forever | .Count(_) => {}
+    }
     let index = r.batch_holding(start, from)
     let count: i64 = 0
     let most = if r.limit is .Count(n) { n } else { std.i64.MAX }
@@ -43,7 +43,7 @@ fn Rule.starts(r: Rule, start: Moment, zone: Zone, span: Span, mut budget: Budge
     while count < most {
         let batch = r.batch(start, zone, index, end, mut budget)? ?? break
         for moment in batch.starts {
-            if moment.wall < start.wall || r.limit is .Until(last) && moment.key() > last { continue }
+            if moment.wall < start.wall || !r.limit.allows(moment) { continue }
             count += 1
             if moment.instant >= span.start && moment.instant < span.end {
                 if found.len() >= MOST_OCCURRENCES { fail .TooMany { what: "occurrences, shorten the date range", most: MOST_OCCURRENCES } }
