@@ -55,7 +55,7 @@ function check(ok, what) {
   checks++
 }
 
-async function open(width, height, fragment = "") {
+async function open(width, height, fragment = "", timezoneId = "Asia/Tokyo") {
   const { targetId } = await call("Target.createTarget", { url: "about:blank" })
   const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true })
   const tab = (method, params) => call(method, params, sessionId)
@@ -66,7 +66,7 @@ async function open(width, height, fragment = "") {
   }
   for (const part of ["Runtime", "Log", "Network", "Page"]) await tab(part + ".enable")
   await tab("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 })
-  await tab("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" })
+  await tab("Emulation.setTimezoneOverride", { timezoneId })
   await tab("Page.navigate", { url: home + fragment })
   for (let i = 0; i < 200 && !await run(`!!document.querySelector("#board.ready")`); i++) await pause(50)
   const row = (person, part) => `document.querySelectorAll("#lanes li")[${person}].querySelector("${part}")`
@@ -134,12 +134,43 @@ async function edit(width) {
   await run(`(${files})("proofs.ics", ${JSON.stringify(readFileSync("examples/proofs.ics", "utf8"))})`)
   await pause(200)
   check((await text("team-file")).includes("calendar proofs.ics"), "drop a calendar")
+  for (const name of ["google.ics", "apple.ics", "microsoft.ics"]) {
+    await run(`(${files})("${name}", ${JSON.stringify(readFileSync("tests/exports/" + name, "utf8"))})`)
+    await pause(200)
+    check((await text("notice")) === `${name} now counts as busy time for Emil`, "read " + name)
+  }
   await run(`(${files})("broken.ics", "BEGIN:VCALENDAR\\nnonsense")`)
   await pause(200)
   check((await text("notice")) === "broken.ics:2: expected NAME:VALUE, found 'nonsense'", "refuse a broken calendar")
 
   const again = await open(width, 900, new URL(await run("location.href")).hash)
-  check((await again.text("team-file")) === (await text("team-file")).replace("calendar proofs.ics\n", ""), "the link keeps the board")
+  check((await again.text("team-file")) === (await text("team-file")).replace(/calendar .*\n/g, ""), "the link keeps the board")
+}
+
+async function refuse() {
+  const team = lines => "#" + new URLSearchParams({ team: lines.join("\n") })
+  const wrong = "This link does not hold a team that Daybook can read"
+  for (const [lines, message] of [
+    [["nonsense"], wrong],
+    [["team UTC A", "hours MO 09:00-10:00"], wrong],
+    [["team ../../secret A", "member a required UTC A", "hours MO 09:00-10:00"], wrong],
+    [["team UTC A", "member a required Mars/Base A", "hours MO 09:00-10:00"], "The clocks of Mars/Base could not be loaded"],
+    [["team UTC A", "member a required UTC A", "hours MO 09:00-09:00"], "team:4: the shift '09:00-09:00' has no length, write 00:00-24:00 for a whole day"]
+  ]) {
+    const { text } = await open(1280, 900, team(lines))
+    check((await text("notice")) === message, `refuse ${lines[1] ?? lines[0]}: ${await text("notice")}`)
+    check((await text("how")).includes("All five can make it."), "show the example instead")
+  }
+  const markup = await open(1280, 900, team(["team UTC <img src=x onerror=window.hurt=1>", "member a required UTC <img src=x onerror=window.hurt=1>", "hours MO 09:00-10:00"]))
+  check((await markup.run("window.hurt")) === undefined && (await markup.run(markup.row(0, "b") + ".textContent")).startsWith("<img"), "names are text")
+}
+
+async function visit(timezoneId, city) {
+  const { run, row, click } = await open(1280, 900, "", timezoneId)
+  check((await run("[...clock.options].map(option => option.text).join()")).includes(city + " (yours)"), `${timezoneId} is ${city}`)
+  await click(`document.getElementById("add")`)
+  await pause(200)
+  check((await run(row(5, ".city") + ".textContent")) === city, "a new person lives where the visitor does")
 }
 
 try {
@@ -150,11 +181,11 @@ try {
       throw new Error(`${error.message} at ${width} pixels`)
     }
   }
-  const broken = await open(1280, 900, "#team=nonsense")
-  check((await broken.text("notice")).startsWith("This link does not hold a team"), "a broken link")
-  check((await broken.text("when")).includes(" at "), "the example after a broken link")
+  await visit("Asia/Calcutta", "Kolkata")
+  await visit("Europe/Kiev", "Kyiv")
   const logged = events.filter(({ method }) => method === "Runtime.exceptionThrown" || method === "Log.entryAdded")
   check(!logged.length, "clean console: " + JSON.stringify(logged))
+  await refuse()
   const asked = events.filter(({ method }) => method === "Network.requestWillBeSent").map(({ params }) => params.request.url)
   check(asked.every(url => url.startsWith(home) || url.startsWith("data:")), "requests to other hosts")
   console.log(`${checks} checks`)

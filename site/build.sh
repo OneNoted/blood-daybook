@@ -7,6 +7,8 @@ zones=/usr/share/zoneinfo
 rm -rf "$out"
 mkdir -p "$out/zones" "$out/planner" "$out/agenda"
 umask 022
+parts=$(mktemp -d)
+trap 'rm -rf "$parts"' EXIT
 
 blood build -o build/daybook >&2
 blood build daybook.site --opt z --target wasm32-unknown-unknown --emit cdylib -o "$out/board.wasm" >&2
@@ -18,10 +20,16 @@ for region in Africa America Antarctica Arctic Asia Atlantic Australia Europe In
     [ ! -d "$zones/$region" ] || cp -RL "$zones/$region" "$out/zones/"
 done
 awk -F '\t' '!/^#/ { print $1 "\t" $3 }' "$zones/zone.tab" > "$out/zones/cities.txt"
+former=$zones/tzdata.zi
+[ -f "$former" ] || former=/dev/null
+awk 'NR == FNR { city[$2] = 1; next } $1 == "L" && $2 in city && $3 ~ /\// && !($3 in city) { print $2, $3 }' "$out/zones/cities.txt" "$former" > "$parts/former"
+while read -r now then; do
+    mkdir -p "$out/zones/${then%/*}"
+    [ -e "$out/zones/$then" ] || cp -L "$zones/$now" "$out/zones/$then"
+done < "$parts/former"
+awk 'BEGIN { print "export const NEW_NAMES = {" } { print "  \"" $2 "\": \"" $1 "\"," } END { print "}" }' "$parts/former" > "$out/names.js"
 chmod -R u=rwX,go=rX "$out/zones"
 
-parts=$(mktemp -d)
-trap 'rm -rf "$parts"' EXIT
 build/daybook planner 2026-03-02 2026-03-30 examples/workshop.team --html "$parts/planner.html" >&2
 build/daybook agenda 2026-03-01 2026-04-13 examples/spring-fair.ics examples/workshops.ics examples/reading-final.ics examples/reading-desk.ics \
     --zone Europe/Stockholm --title "Spring print fair" --html "$parts/agenda.html" >&2

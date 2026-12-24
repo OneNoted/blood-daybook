@@ -1,4 +1,5 @@
 import { DAY, WEEK, cityOf, idsOf, newPerson, readTeam, toClock, toMinutes, writeTeam } from "./team.js"
+import { NEW_NAMES } from "./names.js"
 import { needZones, openEngine, readCalendar, readCities } from "./engine.js"
 
 const STEP = 15
@@ -6,7 +7,8 @@ const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satu
 const id = name => document.getElementById(name)
 const lanes = id("lanes")
 const example = id("team-file").textContent
-const home = Intl.DateTimeFormat().resolvedOptions().timeZone
+const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
+const home = NEW_NAMES[timeZone] ?? timeZone
 
 const make = (tag, look = "", text = "") => {
   const item = document.createElement(tag)
