@@ -17,7 +17,7 @@ pub enum Error {
 
 pub fn Error.message(e: Error) -> str {
     match e {
-        .Expected { what, found } => "expected $what, found '$found'",
+        .Expected { what, found } => "expected $what, found '${excerpt(found)}'",
         .OutOfRange { what, low, high } => "$what must be between $low and $high",
         .TooMany { what, most } => "more than $most $what",
         .Missing { what, owner } => "$owner needs $what",
@@ -34,6 +34,8 @@ pub fn Error.message(e: Error) -> str {
         },
     }
 }
+
+priv fn excerpt(text: str) -> str { if text.len() <= 80 { text.clone() } else { "${text[..text.floor_char_boundary(77)]}..." } }
 
 pub fn Error.on_line(move e: Error, line: u64) -> Error {
     if e is .OnLine { .. } | .InFile { .. } { e } else { .OnLine { line, cause: Box.new(e) } }

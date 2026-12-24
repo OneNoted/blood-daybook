@@ -32,6 +32,8 @@ test "a damaged property is refused on the line where it begins" {
     }
     let .Err(error) = try read_properties("SUMMARY:First\n part\nSUMMARY;bad\n text\n") else { assert false; return }
     assert error.message().starts_with("line 3: ")
+    let .Err(error) = try read_properties("é".repeat(5000)) else { assert false; return }
+    assert error.message().len() < 160 && error.message().ends_with("é...'")
 }
 
 test "a document keeps alarms apart from events, and unknown parts apart from zones" {
