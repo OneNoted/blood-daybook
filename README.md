@@ -4,11 +4,10 @@ Daybook is a local calendar planner written in Blood. Combine iCalendar schedule
 
 ## Build
 
-Install [mise](https://mise.jdx.dev/) and review [mise.toml](mise.toml). Mise builds the pinned [Transfusion](https://github.com/AfkaraLP/transfusion) interpreter once and shares it between projects.
+Install [Blood](https://github.com/anomalyco/blood) and [mise](https://mise.jdx.dev/), and review [mise.toml](mise.toml).
 
 ```sh
 mise trust
-mise install
 mise run test
 mise run run -- --help
 ```
@@ -181,4 +180,4 @@ Monday’s two inventory checks overlap by half an hour. Week 53 has 37 hours an
 - [Named time zones in v0.2.0](docs/releases/v0.2.0.md)
 - [Date and deadline calculations in v0.1.0](docs/releases/v0.1.0.md)
 
-Run `mise run test` for the native suite or `mise run verify` to include independent Python 3.10+ checks. The optional `mise run test-demo` adds Node.js and Chromium checks for the two offline pages.
+Run `mise run test` for the test suite. The optional `mise run verify` compares time zones and recurrences with Python and needs [uv](https://docs.astral.sh/uv/). The optional `mise run test-demo` clicks through the two offline pages and needs Chromium.

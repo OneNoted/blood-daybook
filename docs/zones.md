@@ -40,4 +40,4 @@ The parser accepts versions 1 to 4, selects the wide block where present, and ch
 
 After the table, [recurring zone rules](https://man7.org/linux/man-pages/man3/tzset.3.html) can describe a fixed clock or an explicit pair of seasonal changes. Future projections use the installed rules. Historical and future answers can change when zone data is updated.
 
-`mise run verify` compares selected time zones, changes and local inversions with Python's `zoneinfo`. Run `mise exec -- python3 tests/zones.py --all` to test each installed named zone at historical and future instants, including diagnostics for unspecified clocks.
+`mise run verify` compares every installed named zone at historical and future instants, its changes and local inversions with Python's `zoneinfo`.

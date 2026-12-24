@@ -40,4 +40,4 @@ Both formats contain team and member names, member identifiers and roles, clock 
 
 Recipients can infer reservations by comparing available intervals with working hours and can inspect all dates and options regardless of the visible filters. Treat a planner like a schedule. Before sending it, review the team labels and the date range. For a smaller disclosure use a [free/busy file](freebusy.md). A snapshot never refreshes itself. Regenerate it when the calendars or clock rules change.
 
-`mise run verify` includes the independent Python checks. `mise run test-demo` additionally requires recent Node.js and Chromium. It rebuilds the example and exercises the display model, six window widths, keyboard controls, clock changes, empty results, printing, clipboard fallback and importing downloaded holds.
+`mise run test-demo` requires Chromium. It rebuilds the example and exercises six window widths, keyboard controls, clock changes, empty results, printing, clipboard fallback and downloaded holds.
