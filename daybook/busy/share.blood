@@ -1,0 +1,48 @@
+namespace daybook
+
+pub struct ShareOptions { pub uid: str, pub stamp: i64, pub round: i64 = 1, pub hide_gaps: i64 = 0, pub keep_tentative: bool = false }
+
+pub fn Agenda.share(a: Agenda, options: ShareOptions) -> str fails { Error } {
+    check_public_uid(options.uid)?
+    let window = a.window.outer()
+    let writer = Writer.new("")?
+    writer.line("BEGIN:VFREEBUSY")?
+    writer.field("UID", options.uid)?
+    writer.line("DTSTAMP:${basic_utc(options.stamp)}")?
+    writer.line("DTSTART:${basic_utc(window.start)}")?
+    writer.line("DTEND:${basic_utc(window.end)}")?
+    for period in public_periods(a.bookings(), window, options) {
+        let name = if period.tentative { "FREEBUSY;FBTYPE=BUSY-TENTATIVE" } else { "FREEBUSY" }
+        writer.line("$name:${basic_utc(period.span.start)}/${basic_utc(period.span.end)}")?
+    }
+    writer.line("END:VFREEBUSY")?
+    writer.finish()?
+}
+
+fn check_public_uid(uid: str) fails { Error } {
+    check_uid(uid)?
+    if uid.starts_with("-") || uid.contains(" ") || has_control_characters(uid) { fail .Expected { what: "a public UID without spaces", found: uid.clone() } }
+}
+
+fn public_periods(bookings: [Booking], window: Span, options: ShareOptions) -> Vec<Block> {
+    let rounded: Vec<Block> = []
+    for booking in bookings {
+        let span = round_outward(booking.block.span, options.round).overlap(window)
+        rounded.push(Block { span, tentative: options.keep_tentative && booking.block.tentative })
+    }
+    let periods: Vec<Block> = []
+    for band in Load.of(rounded).bands {
+        let period = Block { span: band.span, tentative: band.confirmed == 0 }
+        let n = periods.len()
+        if n > 0 && periods[n - 1].tentative == period.tentative {
+            let gap = period.span.start - periods[n - 1].span.end
+            if gap == 0 || gap < options.hide_gaps { periods[n - 1].span.end = period.span.end; continue }
+        }
+        periods.push(period)
+    }
+    periods
+}
+
+priv fn round_outward(span: Span, step: i64) -> Span {
+    Span { start: std.i64.div_floor(span.start, step) * step, end: -std.i64.div_floor(-span.end, step) * step }
+}

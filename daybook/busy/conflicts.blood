@@ -1,0 +1,66 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct ConflictView { pub zone: str, pub window: TimeRange, pub events: Vec<BookingName>, pub conflicts: Vec<Conflict> }
+
+@derive(std.Json)
+pub struct BookingName {
+    pub source: u64
+    pub calendar: str
+    pub uid: str
+    pub recurrence_id: str
+    pub summary: str
+    pub tentative: bool
+    pub snapshot: bool
+}
+
+@derive(std.Json)
+pub struct Conflict { pub first: u64, pub second: u64, pub overlap: TimeRange, pub actual_seconds: i64 }
+
+priv const MOST_CONFLICTS: u64 = 10_000
+
+pub fn Agenda.conflicts(a: Agenda, atlas: Atlas) -> ConflictView fails { Error } {
+    let zone = atlas.zone(a.home)
+    let view = ConflictView { zone: zone.name.clone(), window: zone.range(a.window.outer()), events: [], conflicts: [] }
+    let bookings = a.bookings()
+    let named: Vec<Option<u64>> = Vec.filled(bookings.len(), .None)
+    for i in 0..bookings.len() {
+        for j in i + 1..bookings.len() {
+            let (x, y) = (bookings[i], bookings[j])
+            let overlap = x.block.span.overlap(y.block.span)
+            if overlap.is_empty() { break }
+            if view.conflicts.len() >= MOST_CONFLICTS { fail .TooMany { what: "conflicts, shorten the date range or use busy", most: MOST_CONFLICTS } }
+            for k in [i, j] {
+                if named[k] is .Some(_) { continue }
+                named[k] = .Some(view.events.len())
+                view.events.push(a.booking_name(bookings[k]))
+            }
+            view.conflicts.push(Conflict {
+                first: named[i] ?? 0, second: named[j] ?? 0, overlap: zone.range(overlap),
+                actual_seconds: a.held(x.origin, overlap).overlap(a.held(y.origin, overlap)).seconds(),
+            })
+        }
+    }
+    view
+}
+
+priv fn Agenda.booking_name(a: Agenda, booking: Booking) -> BookingName {
+    let source = a.source(booking.origin)
+    let name = BookingName {
+        source, calendar: a.sources[source].name.clone(), uid: "", recurrence_id: "", summary: "", tentative: booking.block.tentative, snapshot: false,
+    }
+    match booking.origin {
+        .Event(i) => {
+            let details = a.details(a.items[i])
+            BookingName { uid: details.uid.clone(), recurrence_id: a.id(a.items[i]), summary: details.summary.clone(), ..name }
+        }
+        .Report { index, start, category } => {
+            let summary = match category {
+                .Unavailable => "Unavailable",
+                .Reserved => "Reserved",
+                .Tentative => "Tentative hold",
+            }
+            BookingName { uid: a.reports[index].busy.uid.clone(), recurrence_id: basic_utc(start), summary, snapshot: true, ..name }
+        }
+    }
+}

@@ -1,0 +1,94 @@
+namespace daybook
+
+@derive(Copy, Eq)
+pub enum Grouping { Day, Week(Weekday), Month }
+
+priv struct Period { label: str, first: Day, end: Day }
+
+@derive(std.Json)
+pub struct CapacityView {
+    pub zone: str
+    pub by: str
+    pub week_start: str
+    pub minimum_seconds: i64
+    pub total: CapacityRow
+    pub periods: Vec<CapacityRow>
+}
+
+@derive(std.Json)
+pub struct CapacityRow {
+    pub period: str
+    pub first: Day
+    pub end_exclusive: Day
+    pub partial: bool
+    pub elapsed_seconds: i64
+    pub open_seconds: i64 = 0
+    pub blocked_seconds: i64 = 0
+    pub free_seconds: i64 = 0
+    pub usable_seconds: i64 = 0
+    pub longest_free_seconds: i64 = 0
+    pub busy_seconds: i64 = 0
+    pub outside_seconds: i64 = 0
+    pub simultaneous_seconds: i64 = 0
+    pub tentative_only_seconds: i64 = 0
+    pub peak_events: i64 = 0
+}
+
+priv fn Grouping.period(g: Grouping, day: Day) -> Period {
+    match g {
+        .Day => Period { label: day.iso(), first: day, end: day.plus(1) },
+        .Week(starts) => {
+            let first = day.back_to(starts)
+            Period { label: day.week(starts).text(), first, end: first.plus(7) }
+        }
+        .Month => {
+            let date = day.date()
+            let first = day.plus(1 - date.day.to_i64())
+            Period { label: day.iso()[..7].clone(), first, end: first.plus(month_length(date.year.to_i64(), date.month.to_i64())) }
+        }
+    }
+}
+
+pub fn Agenda.capacity(a: Agenda, hours: Hours, minimum: i64, grouping: Grouping, atlas: Atlas) -> CapacityView fails { Error } {
+    let zone = atlas.zone(a.home)
+    let time = a.free_time(hours, minimum, atlas)?
+    let (by, week_start) = match grouping {
+        .Day => ("day", ""),
+        .Week(starts) => ("week", starts.code()),
+        .Month => ("month", ""),
+    }
+    let whole = Period { label: "Total", first: a.window.first, end: a.window.end }
+    let view = CapacityView {
+        zone: zone.name.clone(), by, week_start, minimum_seconds: minimum, total: a.capacity_row(zone, time, whole), periods: [],
+    }
+    let day = a.window.first
+    while day < a.window.end {
+        let period = grouping.period(day)
+        day = period.end
+        view.periods.push(a.capacity_row(zone, time, period))
+    }
+    view
+}
+
+priv fn Agenda.capacity_row(a: Agenda, zone: Zone, time: FreeTime, period: Period) -> CapacityRow {
+    let first = std.num.max(period.first, a.window.first)
+    let end = std.num.min(period.end, a.window.end)
+    let spans = zone.days(first, end, a.window.outer())
+    let row = CapacityRow {
+        period: period.label.clone(), first, end_exclusive: end, partial: first != period.first || end != period.end, elapsed_seconds: spans.seconds(),
+    }
+    for span in spans.view() {
+        let load = time.load.within(span)
+        row.busy_seconds += load.busy().seconds()
+        row.simultaneous_seconds += load.doubled().seconds()
+        row.tentative_only_seconds += load.unconfirmed().seconds()
+        row.peak_events = std.num.max(row.peak_events, load.peak())
+        row.open_seconds += time.open.seconds_in(span)
+        row.free_seconds += time.free.seconds_in(span)
+        row.usable_seconds += time.usable.seconds_in(span)
+        row.longest_free_seconds = std.num.max(row.longest_free_seconds, time.free.clip(span).longest())
+    }
+    row.blocked_seconds = row.open_seconds - row.free_seconds
+    row.outside_seconds = row.busy_seconds - row.blocked_seconds
+    row
+}

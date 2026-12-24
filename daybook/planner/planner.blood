@@ -1,0 +1,111 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct Planner {
+    pub team: str
+    pub zone: str
+    pub window: Span
+    pub required: u64
+    pub people: u64
+    pub step: i64
+    pub durations: Vec<i64>
+    pub clocks: Vec<PlannerClock>
+    pub rows: Vec<Seat>
+}
+
+@derive(std.Json)
+pub struct PlannerClock { pub name: str, pub sections: Vec<Section>, pub days: Vec<PlannerDay> }
+
+@derive(Copy, std.Json)
+pub struct PlannerDay { pub date: Day, pub weekday: i64, pub start: i64, pub end: i64 }
+
+@derive(std.Json)
+pub struct PlannerReport {
+    @std.Json(flatten: true)
+    pub planner: Planner
+    pub common: Spans
+    pub everyone: Spans
+    pub slots: Vec<PlannerSlots>
+}
+
+@derive(std.Json)
+pub struct PlannerSlots { pub duration: i64, pub choices: Vec<Slot> }
+
+priv const LONGEST_PLANNER: i64 = 42
+priv const MOST_DURATIONS: u64 = 8
+priv const MOST_PLANNER_SLOTS: u64 = 12_000
+
+pub fn Plan.planner(p: Plan, durations: [i64], step: i64, atlas: Atlas) -> Planner fails { Error } {
+    if p.window.days() > LONGEST_PLANNER { fail .TooMany { what: "days in one planner", most: LONGEST_PLANNER.to_u64() } }
+    if durations.len() > MOST_DURATIONS { fail .TooMany { what: "meeting durations", most: MOST_DURATIONS } }
+    let window = p.window.outer()
+    let planner = Planner {
+        team: p.team.clone(), zone: atlas.zone(p.zone).name.clone(), window, required: p.required(), people: p.people(), step,
+        durations: durations.to_vec(), clocks: [], rows: p.seats.clone(),
+    }
+    planner.add_clock(atlas.zone(p.zone))?
+    for zone in p.zones { planner.add_clock(atlas.zone(zone))? }
+    planner.add_clock(atlas.zone(UTC))?
+    let slots: u64 = 0
+    for i in 0..durations.len() {
+        if durations[..i].any({ other => other == durations[i] }) { fail .Repeated("a meeting duration") }
+        slots += planner.slots(durations[i])?.len()
+    }
+    if slots > MOST_PLANNER_SLOTS { fail .TooMany { what: "possible starts, use fewer days or a larger --step", most: MOST_PLANNER_SLOTS } }
+    planner
+}
+
+priv fn Planner.add_clock(mut p: Planner, zone: Zone) fails { Error } {
+    if p.clocks.any({ clock => clock.name == zone.name }) { return }
+    let clock = PlannerClock { name: zone.name.clone(), sections: zone.sections(Span { start: p.window.start, end: p.window.end + 1 }), days: [] }
+    let date = zone.wall(p.window.start).day()
+    let last = zone.wall(p.window.end - 1).day()
+    while date <= last {
+        let day = PlannerDay { date, weekday: date.weekday().number(), start: zone.midnight(date)?, end: zone.midnight(date.plus(1))? }
+        if day.end > day.start { clock.days.push(day) }
+        date = date.plus(1)
+    }
+    p.clocks.push(clock)
+}
+
+pub fn Planner.shared(p: Planner, with_optional: bool) -> Spans { shared_time(p.rows, Spans.of([p.window]), with_optional) }
+
+pub fn Planner.slots(p: Planner, duration: i64) -> Vec<Slot> fails { Error } {
+    let starts = grid(p.shared(false), p.clocks[0].sections, duration, p.step, p.rows.len())?
+    rank_starts(p.rows, starts, duration, p.required)
+}
+
+pub fn Planner.report(move p: Planner) -> PlannerReport fails { Error } {
+    let slots = [PlannerSlots { duration, choices: p.slots(duration)? } for duration in p.durations]
+    PlannerReport { common: p.shared(false), everyone: p.shared(true), slots, planner: p }
+}
+
+pub fn PlannerDay.span(d: PlannerDay) -> Span { Span { start: d.start, end: d.end } }
+
+pub fn PlannerClock.offset(c: PlannerClock, instant: i64) -> i64 {
+    for section in c.sections { if section.span.end > instant { return section.offset } }
+    c.sections[c.sections.len() - 1].offset
+}
+
+pub fn PlannerClock.wall(c: PlannerClock, instant: i64) -> Wall { Wall { seconds: instant + c.offset(instant) } }
+
+pub fn PlannerClock.is_repeated(c: PlannerClock, instant: i64) -> bool {
+    let wall = c.wall(instant).seconds
+    c.sections.any { section =>
+        let other = wall - section.offset
+        other != instant && other >= section.span.start && other < section.span.end
+    }
+}
+
+pub fn PlannerClock.time(c: PlannerClock, instant: i64) -> str {
+    let text = clock_text(c.wall(instant).clock())
+    if text.ends_with(":00") { text[..5].clone() } else { text }
+}
+
+pub fn PlannerClock.day_holding(c: PlannerClock, instant: i64) -> u64 {
+    std.num.min(std.slice.partition_point(c.days) { day => day.end <= instant }, c.days.len() - 1)
+}
+
+pub fn PlannerClock.city(c: PlannerClock) -> str { city_of(c.name) }
+
+pub fn city_of(zone: str) -> str { (std.path.file_name(zone) ?? zone.clone()).replace("_", " ") }

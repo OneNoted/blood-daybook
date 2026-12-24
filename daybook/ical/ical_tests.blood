@@ -1,0 +1,126 @@
+namespace daybook
+
+fn property(text: str) -> Property fails { Error } {
+    let found = read_properties(text)?
+    found[0].clone()
+}
+
+test "a property keeps quoted delimiters and several values of a parameter" {
+    let found = property("attendee;cn=\"A, B; C: D\";member=\"mailto:x@example.invalid\",\"mailto:y@example.invalid\":mailto:z@example.invalid")?
+    assert found.name == "ATTENDEE" && found.line == 1 && found.value == "mailto:z@example.invalid"
+    assert found.param("CN")? == .Some("A, B; C: D") && found.param("LANGUAGE")? == .None
+    assert found.params[1].values.len() == 2 && (try found.param("MEMBER")) is .Err(_)
+}
+
+test "unfolding removes one blank and remembers where the property began" {
+    let found = read_properties("BEGIN:VCALENDAR\r\nSUMMARY:Print\r\n  a poster\n\t today\n\nEND:VCALENDAR")?
+    assert found.len() == 3 && found[1].line == 2 && found[2].line == 6 && found[1].value == "Print a poster today"
+    let split: Vec<u8> = b"\xef\xbb\xbfX:\xc3\r\n \xa9\n"
+    assert read_properties(split)?[0].value == "é"
+}
+
+test "text values escape commas, semicolons, line ends and backslashes" {
+    assert property("X:Salt\\, ink\\; paper\\nA\\\\B\\Nø")?.text()? == "Salt, ink; paper\nA\\B\nø"
+    assert property("DESCRIPTION:")?.text()? == ""
+    for text in ["X:bad\\x", "X:bad\\"] { assert (try property(text)?.text()) is .Err(_) }
+}
+
+test "a damaged property is refused on the line where it begins" {
+    for text in [":empty", "no colon", "BAD NAME:value", "X;Y=:value", "X;Y=\"open:value", "X;Y=A;y=b:val", "X;Y=\"ok\"bad:val", "X;Y:foo",
+        "X;Y=a,:foo", "X:abc\rdef", " orphan", "X:a\n\n bad"] {
+        assert (try read_properties(text)) is .Err(_)
+    }
+    let .Err(error) = try read_properties("SUMMARY:First\n part\nSUMMARY;bad\n text\n") else { assert false; return }
+    assert error.message().starts_with("line 3: ")
+}
+
+test "a document keeps alarms apart from events, and unknown parts apart from zones" {
+    let found = document("X-WR-CALNAME:Ink\\, paper\nBEGIN:VEVENT\nUID:a\nSUMMARY:Reading\nBEGIN:VALARM\nDESCRIPTION:Later\nEND:VALARM\nEND:VEVENT")?
+    assert found.name == "Ink, paper" && found.events.len() == 1 && found.alarms == 1
+    assert found.events[0].text("DESCRIPTION")? == .None && found.events[0].need("UID")?.value == "a"
+    assert (try found.events[0].need("DTSTART")) is .Err(_)
+    let zone = "BEGIN:VTIMEZONE\nTZID:Europe/Paris\nBEGIN:STANDARD\nTZNAME:CET\nEND:STANDARD\nEND:VTIMEZONE"
+    let other = document("METHOD:PUBLISH\n$zone\nbegin:vtodo\nSUMMARY:A task\nend:vtodo")?
+    assert other.zones.len() == 1 && other.zones[0].children[0].name == "STANDARD" && other.others.len() == 1 && other.events.is_empty()
+    assert (try document("$zone\n$zone")) is .Err(_)
+}
+
+test "wrong nesting, doubled properties and scheduling messages are refused" {
+    for text in ["", "VERSION:2.0", "BEGIN:VCALENDAR\nEND:VCALENDAR", "BEGIN:VCALENDAR\nVERSION:1.0\nEND:VCALENDAR",
+        "BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\nBEGIN:VEVENT", "BEGIN:VTODO\nEND:VTODO", "BEGIN:VCALENDAR\nVERSION:2.0"] {
+        assert (try Document.parse(text)) is .Err(_)
+    }
+    for body in ["VERSION:2.0", "NAME:A\nNAME:B", "CALSCALE:MARTIAN", "METHOD:REQUEST", "BEGIN:VALARM\nEND:VALARM", "BEGIN:VEVENT\nEND:VTODO",
+        "BEGIN:VEVENT\nBEGIN:VEVENT\nEND:VEVENT\nEND:VEVENT", "BEGIN:VCALENDAR\nEND:VCALENDAR", "BEGIN;X=A:VEVENT\nEND:VEVENT", "BEGIN:VTIMEZONE\nEND:VTIMEZONE"] {
+        assert (try document(body)) is .Err(_)
+    }
+    let .Err(error) = try document("BEGIN:VEVENT\nEND:VTODO") else { assert false; return }
+    assert error.message() == "line 4: expected END:VEVENT, found 'END:VTODO'"
+}
+
+test "written lines fold at 75 bytes without cutting a character" {
+    let title = "Ink, paper; folders\\pens\n${"A🌱 blå".repeat(21)}"
+    let writer = Writer.new("")?
+    writer.field("SUMMARY", title)?
+    let text = writer.finish()?
+    for line in text.split("\r\n") { assert line.len() <= 75 }
+    let back = read_properties(text)?
+    assert back.len() == 6 && back[4].text()? == title
+    let other = Writer.new("")?
+    assert (try other.field("SUMMARY", "Line\r")) is .Err(_)
+}
+
+test "durations count days on the calendar and hours on the clock" {
+    assert Length.parse("+P2W")? == Length { days: 14 } && Length.parse("PT1H0M2S")? == Length { seconds: 3602 }
+    assert Length.parse("P1DT2H30M")? == Length { days: 1, seconds: 9000 }
+    for text in ["-P1D", "P", "PT", "P1DT", "PT0M", "P1M", "P1W1D", "P1D1D", "PT5M4H", "P99999999999W", "PT99999999999999999999S"] {
+        assert (try Length.parse(text)) is .Err(_)
+    }
+}
+
+test "a time is a date, a floating time, a time in a named zone or UTC" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let home = atlas.open("Asia/Kathmandu")?
+        let scope = Scope { home, zones: Map.new() }
+        scope.zones.insert("Europe/Paris", atlas.open("Europe/Paris")?)
+        for (text, kind, utc) in [
+            ("DTSTART;VALUE=DATE:20260204", Kind.Date, "2026-02-03T18:15:00Z"),
+            ("DTSTART:20260204T094500", .Floating, "2026-02-04T04:00:00Z"),
+            ("DTSTART:20260204T094500Z", .Utc, "2026-02-04T09:45:00Z"),
+            ("DTSTART;TZID=\"Europe/Paris\":20260204T094500", .Zoned, "2026-02-04T08:45:00Z"),
+        ] {
+            let moment = Moment.read(property(text)?, scope, atlas)?
+            assert moment.kind == kind && utc_text(moment.instant) == utc
+        }
+        for text in ["DTSTART:20260302", "DTSTART;VALUE=DATE;TZID=UTC:20260302", "DTSTART;TZID=UTC:20260303T010000Z", "DTSTART;VALUE=DATE:20250229",
+            "DTSTART:20260101T235960Z", "DTSTART:20260101T1100", "DTSTART;VALUE=PERIOD:20260301T090000Z/20260302T090000Z"] {
+            let .Err(error) = try Moment.read(property(text)?, scope, atlas) else { assert false; return }
+            assert error.message().starts_with("line 1: ")
+        }
+    }
+}
+
+test "a named time takes the first of two readings and moves on over a gap" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let scope = Scope { home: UTC, zones: Map.new() }
+        scope.zones.insert("America/New_York", atlas.open("America/New_York")?)
+        let prefix = "DTSTART;TZID=America/New_York:"
+        assert utc_text(Moment.read(property("${prefix}20241103T013000")?, scope, atlas)?.instant) == "2024-11-03T05:30:00Z"
+        assert utc_text(Moment.read(property("${prefix}20240310T023000")?, scope, atlas)?.instant) == "2024-03-10T07:30:00Z"
+    }
+}
+
+test "a nominal day and 24 hours differ when the clocks change" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let scope = Scope { home: atlas.open("America/New_York")?, zones: Map.new() }
+        let spring = Moment.read(property("DTSTART:20240309T160000")?, scope, atlas)?
+        for (text, seconds) in [("P1D", 82_800i64), ("PT24H", 86_400), ("P1DT2H30M", 91_800)] {
+            assert spring.end(Length.parse(text)?, atlas)? - spring.instant == seconds
+        }
+        let autumn = Moment.read(property("DTSTART;VALUE=DATE:20241103")?, scope, atlas)?
+        assert autumn.end(Length { days: 1 }, atlas)? - autumn.instant == 25 * 3600
+    }
+}

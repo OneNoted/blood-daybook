@@ -1,0 +1,38 @@
+namespace daybook
+
+priv const MOST_EXPORTED: u64 = 10_000
+
+pub fn Agenda.export(a: Agenda, stamp: i64) -> str fails { Error } {
+    if a.items.is_empty() { fail .Impossible("there are no events to export") }
+    if a.items.len() > MOST_EXPORTED { fail .TooMany { what: "events to export, shorten the date range", most: MOST_EXPORTED } }
+    let writer = Writer.new(if a.sources.len() == 1 { a.sources[0].name } else { "Combined agenda" })?
+    let written: Set<str> = Set.new()
+    for item in a.items {
+        let details = a.details(item)
+        let uid = if item.original is .Some(moment) { "${details.uid}/${moment.id()}" } else { details.uid.clone() }
+        check_uid(uid)?
+        if !written.insert(uid.clone()) { fail .Impossible("two events would get the UID '$uid', export the calendars one by one") }
+        writer.event(item, details, uid, stamp)?
+    }
+    writer.finish()?
+}
+
+priv fn Writer.event(mut w: Writer, item: Occurrence, details: Details, uid: str, stamp: i64) fails { Error } {
+    w.line("BEGIN:VEVENT")?
+    w.field("UID", uid)?
+    w.line("DTSTAMP:${basic_utc(stamp)}")?
+    if details.sequence > 0 { w.line("SEQUENCE:${details.sequence}")? }
+    if item.whole_days is .Some(days) {
+        w.line("DTSTART;VALUE=DATE:${days.first.basic()}")?
+        w.line("DTEND;VALUE=DATE:${days.first.plus(days.count).basic()}")?
+    } else {
+        w.line("DTSTART:${basic_utc(item.span.start)}")?
+        if !item.span.is_empty() { w.line("DTEND:${basic_utc(item.span.end)}")? }
+    }
+    w.field("SUMMARY", details.summary)?
+    w.field("LOCATION", details.location)?
+    w.field("DESCRIPTION", details.description)?
+    w.line(if details.status is .Tentative { "STATUS:TENTATIVE" } else { "STATUS:CONFIRMED" })?
+    if details.transparent { w.line("TRANSP:TRANSPARENT")? }
+    w.line("END:VEVENT")?
+}

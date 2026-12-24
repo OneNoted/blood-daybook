@@ -1,0 +1,64 @@
+namespace daybook
+
+test "a weekly meeting stays on the organizer's clock through both changes" {
+    provide { std.sys.SystemFs } {
+        let text = "team Europe/Stockholm Review\nmember a required Europe/Stockholm East\nhours MO 15:00-16:00\nmember b required America/New_York West\nhours MO 09:00-11:00\nprefer MO 09:00-10:00"
+        let (plan, atlas) = plan(text, "2026-03-02", 35)?
+        let view = plan.weekly(search(60, 15), 0, atlas)?
+        assert view.weeks == 5 && view.eligible == 1
+        let choice = view.choices[0]
+        assert choice.meetings == 5 && choice.total_attendance == 10 && choice.min_people == 2 && choice.total_outside_seconds == 10_800 && choice.worst_outside_seconds == 10_800
+        assert choice.dates[0].visit.clone().get()?.slot.start_utc == "2026-03-02T14:00:00Z" && choice.dates[4].visit.clone().get()?.slot.start_utc == "2026-03-30T13:00:00Z"
+    }
+}
+
+test "a skipped time is a missed week, not a moved meeting, and a repeated one is held once" {
+    provide { std.sys.SystemFs } {
+        let night = "team America/New_York Night watch\nmember p required America/New_York Watch\nhours SU"
+        let (spring, atlas) = plan("$night 02:15-02:45", "2026-03-08", 21)?
+        assert spring.weekly(search(30, 15), 0, atlas)?.eligible == 0 && (try spring.weekly(search(30, 15), 2, atlas)) is .Err(_)
+        let choice = spring.weekly(search(30, 15), 1, atlas)?.choices[0].clone()
+        assert choice.meetings == 2 && choice.clock == "02:15:00" && choice.dates[0].status == .ClockGap && choice.dates[1].status == .Scheduled
+        let (autumn, atlas) = plan("$night 01:15-01:45", "2026-10-25", 21)?
+        let view = autumn.weekly(search(30, 15), 0, atlas)?
+        assert view.eligible == 1 && view.choices[0].meetings == 3 && view.choices[0].dates[1].visit.clone().get()?.slot.start_utc == "2026-11-01T05:15:00Z"
+    }
+}
+
+test "meeting every week outranks more people" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Sample\nmember a required UTC A\nhours MO,TU 10:00-11:00\ndate 2026-03-09 closed\nmember b optional UTC B\nhours MO 10:00-11:00"
+        let (plan, atlas) = plan(text, "2026-03-02", 28)?
+        let view = plan.weekly(search(60, 15), 1, atlas)?
+        assert view.eligible == 2 && view.choices[0].meetings == 4 && view.choices[0].total_attendance == 4
+        assert view.choices[1].meetings == 3 && view.choices[1].total_attendance == 6
+        assert plan.weekly(Search { quorum: .Everyone, ..search(60, 15) }, 1, atlas)?.eligible == 1
+    }
+}
+
+test "choices differ in every week, and the range is a number of whole weeks" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = plan("team UTC Weekly\nmember a required UTC A\nhours MO,TU 08:00-10:00", "2026-03-02", 21)?
+        let apart = Search { allow_overlap: false, ..search(60, 30) }
+        assert plan.weekly(apart, 0, atlas)?.eligible == 6 && plan.weekly(apart, 0, atlas)?.choices.len() == 4
+        assert plan.weekly(Search { distinct_days: true, ..apart.clone() }, 0, atlas)?.choices.len() == 2
+        assert (try plan.weekly(Search { limit: 21, ..apart }, 0, atlas)) is .Err(_)
+        for days in [15i64, 7, 189] { assert (try Window.new(Zone.utc(), FIRST_DAY, FIRST_DAY.plus(days))?.weeks(0)) is .Err(_) }
+    }
+}
+
+test "a missed week says what was in the way" {
+    provide { std.sys.SystemFs } {
+        let (edition, atlas) = example_plan("edition", "2026-03-02", "2026-04-06")?
+        assert edition.weekly(search(45, 15), 0, atlas)?.choices.is_empty()
+        let choice = edition.weekly(Search { duration: 2700, limit: 1 }, 1, atlas)?.choices[0].clone()
+        assert choice.weekday == "Monday" && choice.meetings == 4 && choice.dates[2].status == .Required && choice.dates[2].unavailable[0] == "art"
+        assert choice.preferences.len() == 3 && choice.preferences[1].visits == 4
+        let text = "team America/New_York Watch\nmember a required America/New_York Desk\nhours SU 00:00-24:00\nmember b optional UTC Helper\nhours MO 10:00-12:00"
+        let (watch, atlas) = plan(text, "2026-03-02", 21)?
+        let zone = atlas.zone(watch.zone)
+        for (wall, status) in [("2026-03-08T02:05", VisitStatus.ClockGap), ("2026-03-08T01:00", .Quorum), ("2026-03-22T23:55", .OutsideWindow)] {
+            assert watch.missed(zone, Wall.parse(wall)?, 900).status == status
+        }
+    }
+}

@@ -1,0 +1,46 @@
+namespace daybook
+
+pub struct Window { pub first: Day, pub end: Day, pub spans: Spans }
+
+pub fn Window.new(zone: Zone, first: Day, end: Day) -> Window fails { Error } {
+    if first >= end { fail .Impossible("the end date must be after the first date") }
+    let until = match zone.read(end.at(0)) {
+        .Twice { last, .. } => last,
+        _ => zone.midnight(end)?,
+    }
+    let window = Window { first, end, spans: zone.days(first, end, Span { start: zone.midnight(first)?, end: until }) }
+    if window.spans.is_empty() { fail .Impossible("the clocks in ${zone.name} skip these dates") }
+    window
+}
+
+fn Zone.days(z: Zone, first: Day, end: Day, within: Span) -> Spans {
+    let local = Span { start: first.at(0).seconds, end: end.at(0).seconds }
+    let spans = Spans.new()
+    for section in z.sections(within) { spans.push(section.span.overlap(local.shift(-section.offset))) }
+    spans
+}
+
+pub fn Window.days(w: Window) -> i64 { w.first.until(w.end) }
+
+pub fn Window.outer(w: Window) -> Span { w.spans.outer() }
+
+pub fn Window.holds(w: Window, start: i64, end: i64) -> bool { touches(w.spans, start, end) }
+
+fn touches(spans: Spans, start: i64, end: i64) -> bool {
+    let later = spans.after(start)
+    later.len() > 0 && if start == end { start >= later[0].start } else { end > later[0].start }
+}
+
+@derive(std.Json)
+pub struct TimeRange { pub start: str, pub end_exclusive: str, pub start_utc: str, pub end_utc: str, pub seconds: i64 }
+
+pub fn TimeRange.span(r: TimeRange) -> Span fails { Error } { Span { start: parse_utc(r.start_utc)?, end: parse_utc(r.end_utc)? } }
+
+pub fn Zone.range(z: Zone, span: Span) -> TimeRange {
+    TimeRange {
+        start: z.label(span.start), end_exclusive: z.label(span.end),
+        start_utc: utc_text(span.start), end_utc: utc_text(span.end), seconds: span.seconds(),
+    }
+}
+
+pub fn Zone.ranges(z: Zone, spans: Spans) -> Vec<TimeRange> { [z.range(span) for span in spans.view()] }

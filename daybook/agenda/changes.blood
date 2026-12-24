@@ -1,0 +1,184 @@
+namespace daybook
+
+pub struct Comparison { pub old: Agenda, pub new: Agenda, pub against: Agenda, pub buffers: Buffers }
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "lowercase")
+pub enum Action { Entered, Left, Moved, Resized, Edited }
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "snake_case")
+pub enum Difference { Start, Duration, AllDay, Date, Days, SourceZone, Status, Transparency, Summary, Location, Description }
+
+@derive(Copy, std.Json)
+pub struct ChangeCounts {
+    pub entered: u64 = 0
+    pub left: u64 = 0
+    pub moved: u64 = 0
+    pub resized: u64 = 0
+    pub edited: u64 = 0
+    pub unchanged: u64 = 0
+    pub sequence_increased: u64 = 0
+    pub sequence_decreased: u64 = 0
+}
+
+priv struct Edit { action: Action, old: Option<u64>, new: Option<u64>, fields: Vec<Difference> }
+
+@derive(std.Json)
+pub struct TimeDelta {
+    pub before_seconds: i64
+    pub after_seconds: i64
+    pub gained_seconds: i64
+    pub lost_seconds: i64
+    pub gained: Vec<TimeRange>
+    pub lost: Vec<TimeRange>
+}
+
+@derive(std.Json)
+pub struct Impact { pub reserved: TimeDelta, pub simultaneous: TimeDelta, pub against: Option<TimeDelta> }
+
+@derive(std.Json)
+pub struct Version { pub event: AgendaEntry, pub sequence: i64 }
+
+@derive(std.Json)
+pub struct ChangedVisit {
+    pub action: Action
+    pub uid: str
+    pub recurrence_id: str
+    pub fields: Vec<Difference>
+    pub before: Option<Version>
+    pub after: Option<Version>
+}
+
+@derive(std.Json)
+pub struct ChangeReport {
+    pub zone: str
+    pub window: TimeRange
+    pub policy: Buffers
+    pub impact: Impact
+    pub counts: Option<ChangeCounts>
+    pub changes: Vec<ChangedVisit>
+}
+
+priv const MOST_CHANGES: u64 = 5000
+
+pub fn Comparison.report(c: Comparison, times_only: bool, atlas: Atlas) -> ChangeReport fails { Error } {
+    let zone = atlas.zone(c.old.home)
+    let report = ChangeReport {
+        zone: zone.name.clone(), window: zone.range(c.old.window.outer()), policy: c.buffers, impact: c.impact(zone), counts: .None, changes: [],
+    }
+    if times_only { return report }
+    if !c.old.reports.is_empty() || !c.new.reports.is_empty() { fail .Impossible("free and busy times have no events to compare, use --times-only") }
+    let counts = ChangeCounts {}
+    let edits = c.edits(mut counts)?
+    if edits.len() > MOST_CHANGES { fail .TooMany { what: "changed events, shorten the date range or use --times-only", most: MOST_CHANGES } }
+    report.changes = [c.changed_visit(edit, atlas) for edit in edits]
+    report.changes.sort_by { x, y => x.earliest().cmp(y.earliest()).then(x.uid.cmp(y.uid)).then(x.recurrence_id.cmp(y.recurrence_id)) }
+    report.counts = .Some(counts)
+    report
+}
+
+priv fn ChangedVisit.earliest(v: ChangedVisit) -> str {
+    match v.before {
+        .None => if v.after is .Some(after) { after.event.start_utc.clone() } else { "" },
+        .Some(before) => if v.after is .Some(after) && after.event.start_utc < before.event.start_utc { after.event.start_utc.clone() } else { before.event.start_utc.clone() },
+    }
+}
+
+priv fn Comparison.changed_visit(c: Comparison, edit: Edit, atlas: Atlas) -> ChangedVisit {
+    let before = edit.old.map { move i => c.old.version(i, atlas) }
+    let after = edit.new.map { move i => c.new.version(i, atlas) }
+    let (uid, recurrence_id) = match before {
+        .Some(version) => (version.event.uid.clone(), version.event.recurrence_id.clone()),
+        .None => if after is .Some(version) { (version.event.uid.clone(), version.event.recurrence_id.clone()) } else { ("", "") },
+    }
+    ChangedVisit { action: edit.action, uid, recurrence_id, fields: edit.fields.clone(), before, after }
+}
+
+priv fn Agenda.version(a: Agenda, i: u64, atlas: Atlas) -> Version {
+    Version { event: a.entry(a.items[i], atlas), sequence: a.details(a.items[i]).sequence }
+}
+
+priv fn Agenda.by_identity(a: Agenda) -> Map<(str, str), u64> fails { Error } {
+    let index: Map<(str, str), u64> = Map.new()
+    for i in 0..a.items.len() {
+        let item = a.items[i]
+        if !a.window.holds(item.span.start, item.span.end) { continue }
+        let identity = (a.details(item).uid.clone(), a.id(item))
+        if index.contains(identity) { fail .Repeated("an occurrence of '${identity.0}'") }
+        index.insert(identity, i)
+    }
+    index
+}
+
+priv fn Comparison.edits(c: Comparison, mut counts: ChangeCounts) -> Vec<Edit> fails { Error } {
+    let old = c.old.by_identity()?
+    let new = c.new.by_identity()?
+    let edits: Vec<Edit> = []
+    old.for_each { identity, i =>
+        let .Some(j) = new.get_cloned(identity) else {
+            counts.left += 1
+            edits.push(Edit { action: .Left, old: .Some(i), new: .None, fields: [] })
+            return
+        }
+        let fields = c.differences(i, j)
+        let sequence = c.old.details(c.old.items[i]).sequence.cmp(c.new.details(c.new.items[j]).sequence)
+        if sequence is .Less { counts.sequence_increased += 1 }
+        if sequence is .Greater { counts.sequence_decreased += 1 }
+        if fields.is_empty() { counts.unchanged += 1; return }
+        let action: Action = if fields.contains(.Start) || fields.contains(.Date) { counts.moved += 1; .Moved }
+            else if fields.contains(.Duration) || fields.contains(.Days) { counts.resized += 1; .Resized }
+            else { counts.edited += 1; .Edited }
+        edits.push(Edit { action, old: .Some(i), new: .Some(j), fields })
+    }
+    new.for_each { identity, j =>
+        if !old.contains(identity) {
+            counts.entered += 1
+            edits.push(Edit { action: .Entered, old: .None, new: .Some(j), fields: [] })
+        }
+    }
+    edits
+}
+
+priv fn Comparison.differences(c: Comparison, i: u64, j: u64) -> Vec<Difference> {
+    let (x, y) = (c.old.items[i], c.new.items[j])
+    let (a, b) = (c.old.details(x), c.new.details(y))
+    let found: Vec<Difference> = []
+    if x.span.start != y.span.start { found.push(.Start) }
+    if x.span.seconds() != y.span.seconds() { found.push(.Duration) }
+    match (x.whole_days, y.whole_days) {
+        (.Some(before), .Some(after)) => {
+            if before.first != after.first { found.push(.Date) }
+            if before.count != after.count { found.push(.Days) }
+        }
+        (.None, .None) => {}
+        _ => found.push(.AllDay),
+    }
+    if x.zone != y.zone { found.push(.SourceZone) }
+    if a.status != b.status { found.push(.Status) }
+    if a.transparent != b.transparent { found.push(.Transparency) }
+    if a.summary != b.summary { found.push(.Summary) }
+    if a.location != b.location { found.push(.Location) }
+    if a.description != b.description { found.push(.Description) }
+    found
+}
+
+priv fn Comparison.impact(c: Comparison, zone: Zone) -> Impact {
+    let (old, new) = (c.old.load(), c.new.load())
+    let (before, after) = (old.busy(), new.busy())
+    let impact = Impact { reserved: TimeDelta.between(zone, before, after), simultaneous: TimeDelta.between(zone, old.doubled(), new.doubled()), against: .None }
+    if !c.against.sources.is_empty() {
+        let other = c.against.load().busy()
+        impact.against = .Some(TimeDelta.between(zone, before.overlap(other), after.overlap(other)))
+    }
+    impact
+}
+
+priv fn TimeDelta.between(zone: Zone, old: Spans, new: Spans) -> TimeDelta {
+    let gained = new.minus(old)
+    let lost = old.minus(new)
+    TimeDelta {
+        before_seconds: old.seconds(), after_seconds: new.seconds(), gained_seconds: gained.seconds(), lost_seconds: lost.seconds(),
+        gained: zone.ranges(gained), lost: zone.ranges(lost),
+    }
+}

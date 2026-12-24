@@ -1,0 +1,159 @@
+namespace daybook
+
+pub enum Gesture {
+    Zone(str)
+    Duration(i64)
+    People(u64)
+    Week(i64)
+    Day(i64)
+    Date(u64)
+    Start(i64)
+    Pick(i64)
+    Near(i64)
+    Best
+    WholeDay
+}
+
+pub fn Gesture.parse(text: str) -> Gesture fails { Error } {
+    if text == "best" { return .Best }
+    if text == "whole-day" { return .WholeDay }
+    let unknown = Error.Expected { what: "a gesture such as week=1", found: text.clone() }
+    let pair = text.split_once("=") ?? fail unknown
+    if pair.before == "zone" { return .Zone(pair.after.clone()) }
+    let number = std.num.parse_i64(pair.after) ?? fail unknown
+    match pair.before {
+        "duration" => .Duration(number),
+        "people" => .People(std.num.max(0i64, number).to_u64()),
+        "week" => .Week(number),
+        "day" => .Day(number),
+        "date" => .Date(std.num.max(0i64, number).to_u64()),
+        "start" => .Start(number),
+        "pick" => .Pick(number),
+        "near" => .Near(number),
+        _ => fail unknown,
+    }
+}
+
+struct View { clock: u64, duration: i64, quorum: u64, day: u64, at: Option<i64>, whole_day: bool, slots: Vec<Slot> }
+
+fn View.read(p: Planner, fragment: str) -> View fails { Error } {
+    let view = View { clock: 0, duration: p.durations[0], quorum: p.required, day: 0, at: .None, whole_day: false, slots: [] }
+    let date: Option<Day> = .None
+    let at: Option<i64> = .None
+    for part in (fragment.strip_prefix("#") ?? fragment.clone()).split("&") {
+        let pair = part.split_once("=") ?? continue
+        let value = ""
+        std.enc.push_percent_decode_form_lossy(mut value, pair.after)
+        match pair.before {
+            "zone" => view.clock = p.clocks.find_index({ clock => clock.name == value }) ?? 0,
+            "minutes" => {
+                let seconds = (std.num.parse_i64(value) ?? 0).saturating_mul(60)
+                if p.durations.contains(seconds) { view.duration = seconds }
+            }
+            "people" => view.quorum = std.num.clamp(std.num.parse_u64(value) ?? 0, p.required, p.people),
+            "full" => view.whole_day = value == "1",
+            "date" => date = .Some(Day.parse(value) ?? continue),
+            "at" => at = .Some(std.num.parse_i64(value) ?? continue),
+            _ => {}
+        }
+    }
+    view.slots = p.slots(view.duration)?
+    if at is .Some(instant) && view.pick(p, instant) { return view }
+    let day: Option<u64> = if date is .Some(wanted) { p.clocks[view.clock].days.find_index({ day => day.date == wanted }) } else { .None }
+    if day is .Some(index) { view.open_day(p, index) } else if !view.pick_best(p) { view.open_day(p, 0) }
+    view
+}
+
+fn View.fragment(v: View, p: Planner) -> str {
+    let zone = ""
+    std.enc.push_percent(mut zone, p.clocks[v.clock].name, .Component)
+    let text = "#zone=$zone&date=${v.day_shown(p).date.iso()}&minutes=${v.duration / 60}&people=${v.quorum}"
+    if v.at is .Some(instant) { text.push("&at=$instant") }
+    if v.whole_day { text.push("&full=1") }
+    text
+}
+
+fn View.day_shown(v: View, p: Planner) -> PlannerDay { p.clocks[v.clock].days[v.day] }
+
+fn View.ranked(v: View) -> Vec<Slot> { [slot for slot in v.slots if slot.people >= v.quorum] }
+
+fn View.ranked_on(v: View, day: PlannerDay) -> Vec<Slot> {
+    [slot for slot in v.slots if slot.people >= v.quorum && slot.span.start >= day.start && slot.span.start < day.end]
+}
+
+fn View.starts(v: View, p: Planner) -> Vec<Slot> {
+    let slots = v.ranked_on(v.day_shown(p))
+    slots.sort_by_key { slot => slot.span.start }
+    slots
+}
+
+fn View.selected(v: View) -> Option<Slot> {
+    let at = v.at ?? return .None
+    let i = v.slots.find_index({ slot => slot.span.start == at && slot.people >= v.quorum }) ?? return .None
+    .Some(v.slots[i])
+}
+
+priv fn View.pick(mut v: View, p: Planner, at: i64) -> bool {
+    if !v.slots.any({ slot => slot.span.start == at && slot.people >= v.quorum }) { return false }
+    v.at = .Some(at)
+    v.day = p.clocks[v.clock].day_holding(at)
+    true
+}
+
+priv fn View.pick_best(mut v: View, p: Planner) -> bool {
+    let ranked = v.ranked()
+    !ranked.is_empty() && v.pick(p, ranked[0].span.start)
+}
+
+priv fn View.open_day(mut v: View, p: Planner, index: u64) {
+    v.day = std.num.min(index, p.clocks[v.clock].days.len() - 1)
+    let ranked = v.ranked_on(v.day_shown(p))
+    if v.at is .Some(at) && ranked.any({ slot => slot.span.start == at }) { return }
+    v.at = if ranked.is_empty() { .None } else { .Some(ranked[0].span.start) }
+}
+
+fn View.apply(mut v: View, p: Planner, action: Gesture) fails { Error } {
+    match action {
+        .Zone(name) => {
+            let day = v.day_shown(p)
+            let anchor = v.at ?? std.num.clamp((day.start + day.end) / 2, p.window.start, p.window.end - 1)
+            v.clock = p.clocks.find_index({ clock => clock.name == name }) ?? v.clock
+            v.open_day(p, p.clocks[v.clock].day_holding(anchor))
+        }
+        .Duration(seconds) => {
+            if !p.durations.contains(seconds) { return }
+            v.duration = seconds
+            v.slots = p.slots(seconds)?
+            v.open_day(p, v.day)
+        }
+        .People(count) => {
+            v.quorum = std.num.clamp(count, p.required, p.people)
+            v.open_day(p, v.day)
+        }
+        .Week(by) => {
+            let wanted = v.day_shown(p).date.plus(7 * by)
+            let days = p.clocks[v.clock].days
+            v.at = .None
+            v.open_day(p, days.find_index({ day => day.date >= wanted }) ?? days.len())
+        }
+        .Day(by) => {
+            v.at = .None
+            v.open_day(p, std.num.max(0i64, v.day.to_i64() + by).to_u64())
+        }
+        .Date(index) => v.open_day(p, index),
+        .Start(by) => {
+            let starts = v.starts(p)
+            let now = starts.find_index({ slot => v.at == .Some(slot.span.start) }) ?? return
+            if starts.get_cloned((now.to_i64() + by).to_u64()) is .Some(slot) { v.at = .Some(slot.span.start) }
+        }
+        .Pick(at) => { let _ = v.pick(p, at) }
+        .Near(at) => {
+            let starts = v.starts(p)
+            if starts.is_empty() { return }
+            starts.sort_by_key { slot => (slot.span.start - at).abs() }
+            v.at = .Some(starts[0].span.start)
+        }
+        .Best => { let _ = v.pick_best(p) }
+        .WholeDay => v.whole_day = !v.whole_day,
+    }
+}

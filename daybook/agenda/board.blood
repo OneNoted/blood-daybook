@@ -1,0 +1,133 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct Board {
+    pub title: str
+    pub zone: str
+    pub masked: bool
+    pub sources: Vec<str>
+    pub events: Vec<BoardEvent>
+    pub days: Vec<BoardDay>
+}
+
+@derive(std.Json)
+pub struct BoardEvent {
+    pub source: u64
+    pub title: str
+    pub location: str
+    pub all_day: bool
+    pub busy: bool
+    pub tentative: bool
+    pub start: str
+    pub end_exclusive: str
+    pub seconds: i64
+}
+
+@derive(std.Json)
+pub struct BoardDay {
+    pub date: Day
+    pub weekday: i64
+    pub seconds: i64
+    pub busy_seconds: i64
+    pub conflict_seconds: i64
+    pub lanes: u64
+    pub sections: Vec<Section>
+    pub parts: Vec<DayPart>
+}
+
+@derive(Copy, std.Json)
+pub struct DayPart {
+    pub event: u64
+    pub span: Span
+    pub position: Span
+    pub before: bool
+    pub after: bool
+    pub lane: u64 = 0
+    pub conflict_seconds: i64 = 0
+}
+
+priv const LONGEST_BOARD: i64 = 366
+priv const MOST_EVENTS_SHOWN: u64 = 5000
+priv const MOST_PARTS: u64 = 20_000
+priv const MOST_TEXT: u64 = 2_097_152
+
+pub fn Agenda.board(a: Agenda, title: str, masked: bool, atlas: Atlas) -> Board fails { Error } {
+    if a.window.days() > LONGEST_BOARD { fail .TooMany { what: "days on one page", most: LONGEST_BOARD.to_u64() } }
+    if a.items.len() > MOST_EVENTS_SHOWN { fail .TooMany { what: "events on one page, shorten the date range or filter them", most: MOST_EVENTS_SHOWN } }
+    let board = Board { title: title.clone(), zone: atlas.zone(a.home).name.clone(), masked, sources: [], events: [], days: [] }
+    let text: u64 = 0
+    for i in 0..a.sources.len() {
+        let name = a.sources[i].name
+        board.sources.push(if masked || name.ends_with(".ics") { "Calendar ${i + 1}" } else { one_line(name) })
+        text += name.len()
+    }
+    for item in a.items {
+        let event = a.board_event(item, masked, atlas)
+        text += event.title.len() + event.location.len()
+        board.events.push(event)
+    }
+    if text > MOST_TEXT { fail .Impossible("the titles and places take more than 2 MiB, shorten the date range or use --mask") }
+    let zone = atlas.zone(a.home)
+    let parts: u64 = 0
+    for i in 0..a.window.days() {
+        let day = a.board_day(zone, a.window.first.plus(i))
+        parts += day.parts.len()
+        if parts > MOST_PARTS { fail .TooMany { what: "entries on one page, shorten the date range", most: MOST_PARTS } }
+        board.days.push(day)
+    }
+    board
+}
+
+priv fn Agenda.board_event(a: Agenda, item: Occurrence, masked: bool, atlas: Atlas) -> BoardEvent {
+    let entry = a.entry(item, atlas)
+    let title = if !masked && !entry.summary.trim_view().is_empty() { one_line(entry.summary) }
+        else if entry.busy { "Reserved" } else if entry.all_day { "All-day notice" } else if entry.seconds == 0 { "Reminder" } else { "Notice" }
+    BoardEvent {
+        source: entry.source, title, location: if masked { "" } else { one_line(entry.location) }, all_day: entry.all_day, busy: entry.busy,
+        tentative: entry.status is .Tentative, start: entry.start, end_exclusive: entry.end_exclusive, seconds: entry.seconds,
+    }
+}
+
+fn Agenda.board_day(a: Agenda, zone: Zone, date: Day) -> BoardDay {
+    let near = Span { start: date.plus(-2).at(0).seconds, end: date.plus(3).at(0).seconds }
+    let pieces = zone.days(date, date.plus(1), near)
+    let day = BoardDay {
+        date, weekday: date.weekday().number(), seconds: pieces.seconds(), busy_seconds: 0, conflict_seconds: 0, lanes: 0, sections: [], parts: [],
+    }
+    let origin: i64 = 0
+    for piece in pieces.view() {
+        day.sections.append_move(zone.sections(piece))
+        for i in 0..a.items.len() {
+            let span = a.items[i].span
+            if span.start >= piece.end { break }
+            let part = span.overlap(piece)
+            if part.is_empty() && (!span.is_empty() || span.start < piece.start) { continue }
+            day.parts.push(DayPart {
+                event: i, span: part, position: part.shift(origin - piece.start), before: span.start < part.start, after: span.end > part.end,
+            })
+        }
+        origin += piece.seconds()
+    }
+    a.arrange(mut day)
+    day
+}
+
+priv fn Agenda.arrange(a: Agenda, mut day: BoardDay) {
+    let blocks: Vec<Block> = []
+    let ends: Vec<i64> = []
+    for part in mut day.parts {
+        let item = a.items[part.event]
+        if !a.is_busy(item) { continue }
+        blocks.push(Block { span: part.position, tentative: false })
+        let start = part.position.start
+        let lane = ends.find_index({ end => end <= start }) ?? ends.len()
+        if lane == ends.len() { ends.push(part.position.end) } else { ends[lane] = part.position.end }
+        part.lane = lane + 1
+    }
+    let load = Load.of(blocks)
+    let doubled = load.doubled()
+    day.lanes = ends.len()
+    day.busy_seconds = load.busy().seconds()
+    day.conflict_seconds = doubled.seconds()
+    for part in mut day.parts { if part.lane > 0 { part.conflict_seconds = doubled.seconds_in(part.position) } }
+}

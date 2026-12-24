@@ -43,6 +43,11 @@ pub fn Zone.utc() -> Zone {
     }
 }
 
+fn Zone.fixed(seconds: i64) -> Zone {
+    let offset = Offset { seconds, summer: false, name: "UTC${offset_text(seconds)}" }
+    Zone { name: "", offsets: [offset], changes: [Change { at: BEGINNING, offset: 0 }] }
+}
+
 fn Zone.build(name: str, move offsets: Vec<Offset>, first: u64, changes: [Change]) -> Zone {
     let zone = Zone { name: name.clone(), offsets, changes: [Change { at: BEGINNING, offset: first }] }
     for change in changes {
@@ -61,6 +66,16 @@ priv fn Zone.section_end(z: Zone, i: u64) -> i64 { if i + 1 < z.changes.len() { 
 pub fn Zone.offset(z: Zone, instant: i64) -> view Offset { z.offsets[z.changes[z.index(instant)].offset] }
 
 pub fn Zone.wall(z: Zone, instant: i64) -> Wall { Wall { seconds: instant + z.offset(instant).seconds } }
+
+fn Zone.extremes(z: Zone) -> (i64, i64) {
+    let lowest = z.offsets[0].seconds
+    let highest = lowest
+    for offset in z.offsets {
+        lowest = std.num.min(lowest, offset.seconds)
+        highest = std.num.max(highest, offset.seconds)
+    }
+    (lowest, highest)
+}
 
 pub fn Zone.label(z: Zone, instant: i64) -> str {
     let offset = z.offset(instant).seconds

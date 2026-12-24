@@ -1,0 +1,104 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct Person { pub id: str, pub label: str, pub role: Role, pub zone: str }
+
+@derive(std.Json)
+pub struct Seat { pub member: Person, pub open: Spans, pub free: Spans, pub preferred: Spans }
+
+pub struct Plan {
+    pub team: str
+    pub zone: ZoneId
+    pub window: Window
+    pub sections: Vec<Section>
+    pub seats: Vec<Seat>
+    pub zones: Vec<ZoneId>
+}
+
+priv const LONGEST_PLAN: i64 = 366
+
+pub fn Member.person(m: Member, atlas: Atlas) -> Person {
+    Person { id: m.id.clone(), label: m.label.clone(), role: m.role, zone: atlas.zone(m.zone).name.clone() }
+}
+
+pub fn Plan.open(team: Team, zone: ZoneId, first: Day, end: Day, mut atlas: Atlas) -> Plan needs { std.sys.Fs } fails { Error } {
+    let window = Window.new(atlas.zone(zone), first, end)?
+    if window.days() > LONGEST_PLAN { fail .TooMany { what: "days in one plan", most: LONGEST_PLAN.to_u64() } }
+    let sections = atlas.zone(zone).sections(window.outer())
+    let plan = Plan { team: team.name.clone(), zone, window, sections, seats: [], zones: [] }
+    for member in team.members {
+        plan.seats.push(member.seat(plan.window, mut atlas)?)
+        plan.zones.push(member.zone)
+    }
+    plan
+}
+
+priv fn Member.seat(m: Member, window: Window, mut atlas: Atlas) -> Seat needs { std.sys.Fs } fails { Error } {
+    let agenda = Agenda.open(m.calendars, m.zone, window.clone(), .Some(m.buffers), mut atlas)?
+    let sections = atlas.zone(m.zone).sections(window.outer())
+    let open = m.hours.open(sections)?.overlap(window.spans)
+    let free = open.minus(agenda.load().busy())
+    let preferred = if m.preferred is .Some(hours) { free.overlap(hours.open(sections)?) } else { free.clone() }
+    Seat { member: m.person(atlas), open, free, preferred }
+}
+
+pub fn Seat.outside(s: Seat, span: Span) -> i64 { if s.member.role is .Resource { 0 } else { span.seconds() - s.preferred.seconds_in(span) } }
+
+pub fn shared_time(seats: [Seat], window: Spans, with_optional: bool) -> Spans {
+    let shared = window.clone()
+    for seat in seats { if with_optional || seat.member.role != .Optional { shared = shared.overlap(seat.free) } }
+    shared
+}
+
+pub fn Plan.shared(p: Plan, with_optional: bool) -> Spans { shared_time(p.seats, p.window.spans, with_optional) }
+
+pub fn count_seats(seats: [Seat], role: Role) -> u64 {
+    let count: u64 = 0
+    for seat in seats { if seat.member.role == role { count += 1 } }
+    count
+}
+
+pub fn Plan.required(p: Plan) -> u64 { count_seats(p.seats, .Required) }
+
+pub fn Plan.people(p: Plan) -> u64 { p.required() + count_seats(p.seats, .Optional) }
+
+pub fn Plan.range(p: Plan, atlas: Atlas) -> TimeRange { atlas.zone(p.zone).range(p.window.outer()) }
+
+@derive(std.Json)
+pub struct SharedTime {
+    pub team: str
+    pub zone: str
+    pub window: TimeRange
+    pub include_optional: bool
+    pub common_seconds: i64
+    pub all_seconds: i64
+    pub usable_seconds: i64
+    pub members: Vec<MemberTime>
+    pub ranges: Vec<TimeRange>
+}
+
+@derive(std.Json)
+pub struct MemberTime {
+    pub member: Person
+    pub open_seconds: i64
+    pub occupied_on_shift_seconds: i64
+    pub free_seconds: i64
+    pub preferred_free_seconds: i64
+}
+
+pub fn Plan.together(p: Plan, everyone: bool, minimum: i64, atlas: Atlas) -> SharedTime {
+    let zone = atlas.zone(p.zone)
+    let common = p.shared(false)
+    let all = p.shared(true)
+    let usable = if everyone { all.at_least(minimum) } else { common.at_least(minimum) }
+    SharedTime {
+        team: p.team.clone(), zone: zone.name.clone(), window: p.range(atlas), include_optional: everyone,
+        common_seconds: common.seconds(), all_seconds: all.seconds(), usable_seconds: usable.seconds(),
+        members: [seat.time() for seat in p.seats], ranges: zone.ranges(usable),
+    }
+}
+
+priv fn Seat.time(s: Seat) -> MemberTime {
+    let (open, free) = (s.open.seconds(), s.free.seconds())
+    MemberTime { member: s.member.clone(), open_seconds: open, occupied_on_shift_seconds: open - free, free_seconds: free, preferred_free_seconds: s.preferred.seconds() }
+}

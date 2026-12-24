@@ -1,0 +1,283 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct ScreenRequest { pub planner: Planner, pub fragment: str, pub gesture: Option<str>, pub uid: str, pub now: i64 }
+
+@derive(std.Json)
+pub struct Screen {
+    pub fragment: str
+    pub zone: str
+    pub city: str
+    pub duration: i64
+    pub quorum: u64
+    pub whole_day: bool
+    pub month: str
+    pub year: i64
+    pub date: str
+    pub earlier_week: bool
+    pub later_week: bool
+    pub week: Vec<Tile>
+    pub note: str
+    pub domain: Span
+    pub ticks: Vec<Tick>
+    pub rows: Vec<Row>
+    pub starts: Vec<Start>
+    pub advice: Option<Advice>
+    pub earlier_start: bool
+    pub later_start: bool
+    pub meeting: Option<Meeting>
+    pub place: str
+    pub attendance: str
+    pub hint: str
+    pub announcement: str
+    pub people: Vec<Guest>
+    pub best_date: Option<str>
+}
+
+@derive(std.Json)
+pub struct Tile {
+    pub date: Day
+    pub weekday: str
+    pub index: Option<u64>
+    pub name: str
+    pub span: Span
+    pub starts: u64
+    pub shared: Spans
+    pub everyone: Spans
+}
+
+@derive(std.Json)
+pub struct Tick { pub at: i64, pub hour: i64, pub title: str, pub repeated: bool }
+
+@derive(std.Json)
+pub struct Row { pub label: str, pub place: str, pub zone: str, pub role: Role, pub bands: Vec<RowBand>, pub description: str }
+
+@derive(std.Json)
+pub struct RowBand { pub span: Span, pub kind: RowBandKind, pub title: str }
+
+@derive(Copy, Eq, std.Json)
+@std.Json(rename_all: "lowercase")
+pub enum RowBandKind { Reserved, Free, Preferred }
+
+@derive(std.Json)
+pub struct Start { pub at: i64, pub label: str, pub title: str, pub people: u64, pub best: bool, pub selected: bool }
+
+@derive(std.Json)
+pub struct Advice { pub at: i64, pub text: str }
+
+@derive(std.Json)
+pub struct Meeting { pub span: Span, pub start: str, pub end: str, pub rank: u64, pub of: u64, pub copy: str, pub file: str, pub hold: str }
+
+@derive(std.Json)
+pub struct Guest { pub label: str, pub title: str, pub hours: str, pub status: Option<Presence>, pub reason: str }
+
+pub fn ScreenRequest.answer(r: ScreenRequest) -> Screen fails { Error } {
+    if r.planner.clocks.is_empty() || r.planner.durations.is_empty() || r.planner.clocks.any({ clock => clock.days.is_empty() || clock.sections.is_empty() }) {
+        fail .Impossible("the planner has no clocks or durations")
+    }
+    let view = View.read(r.planner, r.fragment)?
+    if r.gesture is .Some(gesture) { view.apply(r.planner, Gesture.parse(gesture)?)? }
+    r.planner.screen(view, r.uid, r.now)?
+}
+
+fn Planner.screen(p: Planner, v: View, uid: str, now: i64) -> Screen fails { Error } {
+    let clock = p.clocks[v.clock]
+    let day = v.day_shown(p)
+    let domain = p.domain(v)
+    let ranked = v.ranked()
+    let starts = v.starts(p)
+    let selected = v.selected()
+    let at = starts.find_index({ slot => v.at == .Some(slot.span.start) })
+    let best = v.ranked_on(day)
+    let resources = count_seats(p.rows, .Resource)
+    let screen = Screen {
+        fragment: v.fragment(p), zone: clock.name.clone(), city: clock.city(), duration: v.duration, quorum: v.quorum, whole_day: v.whole_day,
+        month: std.time.month_long(day.date.date().month), year: day.date.year(), date: long_date(day),
+        earlier_week: day.date.back_to(.Monday) > clock.days[0].date,
+        later_week: day.date.back_to(.Monday).plus(6) < clock.days[clock.days.len() - 1].date,
+        week: p.week(v), note: p.note(clock, day, domain, selected), domain, ticks: clock.ticks(domain),
+        rows: [p.row(seat, clock, day, domain) for seat in p.rows],
+        starts: [Start {
+            at: slot.span.start, label: clock.start_label(slot.span.start), title: std.text.join(clock.local_range(slot.span, day.date), "–"),
+            people: slot.people, best: slot == best[0], selected: v.at == .Some(slot.span.start),
+        } for slot in starts],
+        advice: p.advice(v, best.is_empty()), earlier_start: at is .Some(i) && i > 0, later_start: at is .Some(i) && i + 1 < starts.len(),
+        meeting: .None, place: "${short_date(day)} · ${clock.city()}", attendance: "Available time on this date", hint: "Local shifts within the snapshot, less reservations",
+        announcement: "${long_date(day)}, no available starts", people: [p.guest(seat, day, selected) for seat in p.rows],
+        best_date: if ranked.is_empty() { .None } else { .Some(short_date(clock.days[clock.day_holding(ranked[0].span.start)])) },
+    }
+    let slot = selected ?? return screen
+    let meeting = p.meeting(slot, clock, day.date, uid, now)?
+    meeting.rank = (ranked.find_index({ other => other == slot }) ?? 0) + 1
+    meeting.of = ranked.len()
+    screen.place.push(" · ${v.duration / 60} min")
+    screen.attendance = "${slot.people} of ${p.people} people"
+    if resources > 0 { screen.attendance.push(" · ${counted_noun(resources, "resource")} free") }
+    screen.hint = if slot.worst > 0 { "${spoken(slot.worst)} maximum outside preference" } else { "Within all attendees’ preferences" }
+    screen.announcement = "${short_date(day)}, ${meeting.start} to ${meeting.end}, ${clock.city()}. ${screen.attendance}. ${screen.hint}."
+    screen.meeting = .Some(meeting)
+    screen
+}
+
+priv fn long_date(day: PlannerDay) -> str {
+    let date = day.date.date()
+    "${day.date.weekday().name()}, ${date.day.to_u64()} ${std.time.month_long(date.month)}"
+}
+
+priv fn short_date(day: PlannerDay) -> str {
+    let date = day.date.date()
+    "${day.date.weekday().name()[..3]}, ${date.day.to_u64()} ${std.time.month_short(date.month)}"
+}
+
+priv fn counted_noun(n: u64, noun: str) -> str { if n == 1 { "1 $noun" } else { "$n ${noun}s" } }
+
+priv fn spoken(seconds: i64) -> str { duration_text(seconds).replace("h", "h ").trim() }
+
+priv fn shown_offset(seconds: i64) -> str { offset_text(seconds).replace("-", "−") }
+
+priv fn Planner.week(p: Planner, v: View) -> Vec<Tile> {
+    let days = p.clocks[v.clock].days
+    let monday = v.day_shown(p).date.back_to(.Monday)
+    let (shared, everyone) = (p.shared(false), p.shared(true))
+    let tiles: Vec<Tile> = []
+    for i in 0i64..7 {
+        let date = monday.plus(i)
+        let tile = Tile {
+            date, weekday: date.weekday().name()[..3].clone(), index: .None, name: date.iso(), span: Span { start: 0, end: 0 }, starts: 0,
+            shared: Spans.new(), everyone: Spans.new(),
+        }
+        if days.find_index({ day => day.date == date }) is .Some(index) {
+            let day = days[index]
+            tile.index = .Some(index)
+            tile.name = long_date(day)
+            tile.span = day.span()
+            tile.starts = v.ranked_on(day).len()
+            tile.shared = shared.clip(day.span())
+            tile.everyone = everyone.clip(day.span())
+        }
+        tiles.push(tile)
+    }
+    tiles
+}
+
+priv fn Planner.domain(p: Planner, v: View) -> Span {
+    let day = v.day_shown(p).span()
+    let whole = day.overlap(p.window)
+    if v.whole_day { return whole }
+    let shifts = Spans.new()
+    for seat in p.rows { if seat.member.role != .Optional { shifts = shifts.plus(seat.open.clip(whole)) } }
+    if shifts.is_empty() { return whole }
+    let first = std.i64.div_floor(shifts.outer().start - day.start - 900, 3600)
+    let last = -std.i64.div_floor(-(shifts.outer().end - day.start + 900), 3600)
+    Span { start: day.start + 3600 * first, end: day.start + 3600 * last }.overlap(whole)
+}
+
+priv fn PlannerClock.ticks(c: PlannerClock, domain: Span) -> Vec<Tick> {
+    let ticks: Vec<Tick> = []
+    for section in c.sections {
+        let part = section.span.overlap(domain)
+        let at = -std.i64.div_floor(-(part.start + section.offset), 3600) * 3600 - section.offset
+        while at < part.end {
+            ticks.push(Tick { at, hour: c.wall(at).clock() / 3600, title: "${c.time(at)} UTC${shown_offset(section.offset)}", repeated: c.is_repeated(at) })
+            at += 3600
+        }
+    }
+    ticks
+}
+
+priv fn PlannerClock.start_label(c: PlannerClock, at: i64) -> str {
+    if c.is_repeated(at) { "${c.time(at)} ${shown_offset(c.offset(at))}" } else { c.time(at) }
+}
+
+fn PlannerClock.local_range(c: PlannerClock, span: Span, basis: Day) -> Vec<str> {
+    let with_offset = c.offset(span.start) != c.offset(span.end) || c.is_repeated(span.start) || c.is_repeated(span.end)
+    let labels: Vec<str> = []
+    for at in [span.start, span.end] {
+        let label = c.time(at)
+        if with_offset { label.push(" ${shown_offset(c.offset(at))}") }
+        let days = basis.until(c.wall(at).day())
+        if days != 0 { label.push(" (${if days > 0 { "+" } else { "" }}${days}d)") }
+        labels.push(label)
+    }
+    labels
+}
+
+priv fn Planner.note(p: Planner, clock: PlannerClock, day: PlannerDay, domain: Span, selected: Option<Slot>) -> str {
+    let notes: Vec<str> = []
+    if p.window.start > day.start || p.window.end < day.end { notes.push("Partial day in this clock") }
+    for i in 1..clock.sections.len() {
+        let at = clock.sections[i].span.start
+        if at < day.start || at >= day.end { continue }
+        let shift = clock.sections[i].offset - clock.sections[i - 1].offset
+        notes.push("Clocks move ${if shift > 0 { "forward" } else { "back" }} ${spoken(shift.abs())} at ${clock.time(at)} (new time)")
+    }
+    if selected is .Some(slot) && slot.span.end > domain.end { notes.push("Meeting continues into the next date") }
+    std.text.join(notes, " · ")
+}
+
+priv fn Planner.row(p: Planner, seat: Seat, clock: PlannerClock, day: PlannerDay, domain: Span) -> Row {
+    let member = seat.member
+    let row = Row { label: member.label.clone(), place: city_of(member.zone), zone: member.zone.clone(), role: member.role, bands: [], description: "" }
+    let free: Vec<str> = []
+    for span in seat.open.clip(domain).view() { row.bands.push(clock.band(span, .Reserved, "Reserved", day.date)) }
+    for span in seat.free.clip(domain).view() {
+        let band = clock.band(span, .Free, "Available", day.date)
+        free.push(band.title.clone())
+        row.bands.push(band)
+    }
+    let preferred = if member.role is .Resource { "Available" } else { "Preferred" }
+    for span in seat.preferred.clip(domain).view() { row.bands.push(clock.band(span, .Preferred, preferred, day.date)) }
+    row.description = "${if free.is_empty() { "No openings" } else { std.text.join(free, ", ") }} in ${clock.name}"
+    row
+}
+
+priv fn PlannerClock.band(c: PlannerClock, span: Span, kind: RowBandKind, word: str, basis: Day) -> RowBand {
+    RowBand { span, kind, title: "$word ${std.text.join(c.local_range(span, basis), "–")}" }
+}
+
+priv fn Planner.advice(p: Planner, v: View, empty: bool) -> Option<Advice> {
+    if !empty { return .None }
+    let clock = p.clocks[v.clock]
+    let best: Option<Slot> = .None
+    for i in v.day + 1..clock.days.len() {
+        let ranked = v.ranked_on(clock.days[i])
+        if !ranked.is_empty() { best = .Some(ranked[0]); break }
+    }
+    let ranked = v.ranked()
+    if best is .None && !ranked.is_empty() { best = .Some(ranked[0]) }
+    let slot = best ?? return .None
+    .Some(Advice { at: slot.span.start, text: "Try ${long_date(clock.days[clock.day_holding(slot.span.start)])}" })
+}
+
+priv fn Planner.guest(p: Planner, seat: Seat, day: PlannerDay, selected: Option<Slot>) -> Guest {
+    let member = seat.member
+    let guest = Guest { label: member.label.clone(), title: member.label.clone(), hours: "Off", status: .None, reason: "" }
+    let slot = selected ?? {
+        let free = seat.free.seconds_in(day.span())
+        if free > 0 { guest.hours = spoken(free) }
+        return guest
+    }
+    let status = seat.presence(slot.span)
+    let words = match status {
+        .Available => if member.role is .Resource { "Available" } else { "Preferred" },
+        .OutsidePreference => "${spoken(seat.outside(slot.span))} outside preference",
+        .Busy => "Reserved",
+        .OutsideHours => "Outside hours",
+    }
+    let clock = p.clocks[p.clocks.find_index({ clock => clock.name == member.zone }) ?? 0]
+    guest.hours = std.text.join(clock.local_range(slot.span, day.date), "–")
+    guest.title = "${member.label} · ${member.zone} · $words"
+    guest.status = .Some(status)
+    guest.reason = words
+    guest
+}
+
+priv fn Planner.meeting(p: Planner, slot: Slot, clock: PlannerClock, date: Day, uid: str, now: i64) -> Meeting fails { Error } {
+    let labels = clock.local_range(slot.span, date)
+    let hold = Hold { uid: uid.clone(), stamp: now, title: "Meeting hold" }
+    Meeting {
+        span: slot.span, start: labels[0].clone(), end: labels[1].clone(), rank: 0, of: 0,
+        copy: "${date.iso()} · ${std.text.join(labels, "–")} ${clock.name} (${spoken(slot.span.seconds())})\n${utc_text(slot.span.start)} – ${utc_text(slot.span.end)}",
+        file: "meeting-${basic_utc(slot.span.start)}.ics", hold: hold.calendar([slot.span])?,
+    }
+}

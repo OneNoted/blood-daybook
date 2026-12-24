@@ -1,0 +1,35 @@
+namespace daybook
+
+@derive(Copy, Eq)
+pub struct Length { pub days: i64 = 0, pub seconds: i64 = 0 }
+
+priv const LONGEST_DAYS: i64 = 3_652_059
+
+pub fn Length.is_zero(l: Length) -> bool { l.days == 0 && l.seconds == 0 }
+
+pub fn Length.parse(text: str) -> Length fails { Error } {
+    let length = read_length(text.ascii_upper_str()) ?? fail .Expected { what: "a duration such as PT45M or P1DT2H", found: text.clone() }
+    if length.is_zero() { fail .Impossible("the duration '$text' is empty") }
+    if length.days > LONGEST_DAYS || length.seconds > LONGEST_DAYS * DAY_SECONDS { fail .Impossible("the duration '$text' is longer than the calendar") }
+    length
+}
+
+priv fn read_length(text: str) -> Option<Length> {
+    let body = (text.strip_prefix("+") ?? text.clone()).strip_prefix("P") ?? return .None
+    if body.ends_with("W") { return .Some(Length { days: 7 * amount(body[..body.len() - 1])? }) }
+    let parts = body.split("T")
+    let length = Length {}
+    if !parts[0].is_empty() { length.days = amount(parts[0].strip_suffix("D") ?? return .None)? }
+    if parts.len() == 1 { return .Some(length) }
+    if parts.len() > 2 || parts[1].is_empty() { return .None }
+    let rest = parts[1].clone()
+    for (unit, seconds) in [("H", 3600i64), ("M", 60), ("S", 1)] {
+        if (try rest.split_once(unit)) is .Ok(pair) {
+            length.seconds += seconds * amount(pair.before)?
+            rest = pair.after.clone()
+        }
+    }
+    if rest.is_empty() { .Some(length) } else { .None }
+}
+
+priv fn amount(text: str) -> Option<i64> { if text.len() > 12 { .None } else { digits(text) } }

@@ -1,0 +1,99 @@
+namespace daybook
+
+fn weeks(p: Plan, options: Search, quorum: u64, atlas: Atlas) -> Vec<RotationWeek> fails { Error } { p.rotation_weeks(options, quorum, 0, atlas.zone(p.zone))? }
+
+fn try_all(weeks: [RotationWeek], path: Path) -> Path {
+    if weeks.is_empty() { return path.clone() }
+    if weeks[0].options.is_empty() { return try_all(weeks[1..], path) }
+    let best: Option<Path> = .None
+    for i in 0..weeks[0].options.len() {
+        let end = try_all(weeks[1..], path.extend(weeks[0].options[i], i))
+        if best is .None || best is .Some(known) && end.is_fairer(known) { best = .Some(end) }
+    }
+    best ?? path.clone()
+}
+
+test "each week offers its best attended times with what they cost everybody" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = example_plan("rotation", "2026-02-23", "2026-04-06")?
+        let found = weeks(plan, search(60, 15), 2, atlas)?
+        assert found.len() == 6 && found[0].eligible == 2 && found[0].best_people == 3 && found[0].options.len() == 2 && found[2].eligible == 1 && found[4].eligible == 1
+        let (early, late) = (found[0].options[0].clone(), found[0].options[1].clone())
+        assert early.slot.span.start == instant("2026-02-24T13:00")? && early.slot.people == 3
+        assert early.costs.missed.view_of().eq([0, 0, 0, 1]) && early.costs.outside.view_of().eq([0, 3600, 0, 0])
+        assert late.costs.missed.view_of().eq([0, 0, 1, 0]) && late.costs.outside.view_of().eq([3600, 0, 0, 0])
+    }
+}
+
+test "larger groups displace smaller ones, and equal costs keep the earliest time" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = plan("team UTC Studio\nmember a required UTC Team\nhours MO 08:00-13:00\nmember b optional UTC Guest\nhours MO 10:00-13:00", "2026-03-02", 14)?
+        for week in weeks(plan, search(60, 30), 1, atlas)? {
+            assert week.eligible == 9 && week.options.len() == 1 && week.best_people == 2 && week.options[0].slot.span.start % DAY_SECONDS == 36_000
+        }
+    }
+}
+
+test "a rotating meeting ends within its own week, also when the clocks change" {
+    provide { std.sys.SystemFs } {
+        let (sundays, atlas) = plan("team UTC Review\nmember a required UTC Studio\nhours SU 22:30-01:30", "2026-03-02", 21)?
+        for week in weeks(sundays, search(60, 30), 1, atlas)? { assert week.eligible == 4 && week.options[0].slot.span.start == week.first.at(0).seconds }
+        let (nights, atlas) = plan("team America/New_York Desk\nmember a required America/New_York Night\nhours SU 01:00-03:00", "2026-10-28", 14)?
+        let found = weeks(nights, search(30, 30), 1, atlas)?
+        assert found[0].eligible == 6 && found[1].eligible == 4 && found[0].first.weekday() == .Wednesday
+    }
+}
+
+test "guests take turns at missing a meeting and hosts at bad hours" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = example_plan("rotation", "2026-02-23", "2026-04-06")?
+        let found = weeks(plan, search(60, 15), 3, atlas)?
+        let path = fairest_path(found, 4, RotationLimits {})?
+        assert path.score == RotationScore { max_missed: 3, worst_outside: 10_800, total_outside: 21_600, running_missed: 12, running_outside: 43_200 }
+        assert path.costs.missed[2] == 3 && path.costs.missed[3] == 3 && path.picks[..2].eq([0, 1])
+        let checked = try_all(found, Path.start(4))
+        assert checked.score == path.score && checked.picks == path.picks
+        let view = plan.rotate(search(60, 15), 0, atlas)?
+        assert view.meetings == 6 && view.total_attendance == 18 && view.preferences.len() == 4 && view.preferences[2].member.id == "index" && view.preferences[2].visits == 3
+        let first = view.weeks[0].visit.clone().get()?
+        assert first.slot.start_utc == "2026-02-24T13:00:00Z" && first.attendance[0].local_start == "2026-02-24T18:30:00+05:30" && !first.attendance[4].available
+    }
+}
+
+test "the search looks ahead to weeks with less choice" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Desk\nmember a required UTC Team\nhours MO 08:00-10:00\nprefer MO 08:00-09:00\ndate 2026-03-09 08:00-09:00\nmember b required UTC B\nhours MO 08:00-10:00\nprefer MO 09:00-10:00"
+        let (plan, atlas) = plan(text, "2026-03-02", 14)?
+        let path = fairest_path(weeks(plan, search(60, 60), 2, atlas)?, 2, RotationLimits {})?
+        assert path.picks.view_of().eq([1, 0]) && path.score.worst_outside == 3600
+    }
+}
+
+test "the search is exact and stops at its limits" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Review\nmember a required UTC A\nhours MO 08:00-12:00\nprefer MO 08:00-09:45\nmember b required UTC B\nhours MO 08:00-12:00\nprefer MO 10:00-11:30"
+        let (plan, atlas) = plan(text, "2026-03-02", 28)?
+        let found = weeks(plan, search(60, 30), 2, atlas)?
+        let path = fairest_path(found, 2, RotationLimits {})?
+        assert try_all(found, Path.start(2)).picks == path.picks
+        assert (try fairest_path(found, 2, RotationLimits { states: 1 })) is .Err(_) && (try fairest_path(found, 2, RotationLimits { steps: 2 })) is .Err(_)
+    }
+}
+
+test "a week with an ideal time offers nothing worse for the same people" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = plan("team UTC Desk\nmember a required UTC Team\nhours MO 08:00-14:00\nprefer MO 10:00-11:00", "2026-03-02", 182)?
+        let path = fairest_path(weeks(plan, search(60, 10), 1, atlas)?, 1, RotationLimits { steps: 26 })?
+        assert path.picks.len() == 26 && path.score.total_outside == 0
+    }
+}
+
+test "empty weeks are named and need permission" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = example_plan("edition", "2026-03-02", "2026-04-06")?
+        let strict = plan.rotate(search(45, 15), 0, atlas)?
+        assert strict.score is .None && strict.empty_weeks == 1 && strict.meetings == 0 && strict.weeks[0].status == .Unselected && strict.weeks[2].status == .Unavailable
+        let relaxed = plan.rotate(search(45, 15), 1, atlas)?
+        assert relaxed.meetings == 4 && relaxed.weeks[2].visit is .None && relaxed.weeks[0].status == .Scheduled
+    }
+}

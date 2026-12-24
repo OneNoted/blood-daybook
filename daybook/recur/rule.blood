@@ -1,0 +1,123 @@
+namespace daybook
+
+@derive(Copy, Eq, std.FromName)
+pub enum Frequency { Secondly, Minutely, Hourly, Daily, Weekly, Monthly, Yearly }
+
+@derive(Copy, Eq)
+pub enum Limit { Forever, Count(i64), Until(i64) }
+
+@derive(Copy, Eq)
+pub struct NthWeekday { pub weekday: Weekday, pub nth: Option<i64> }
+
+pub struct Rule {
+    pub frequency: Frequency = .Daily
+    pub every: i64 = 1
+    pub limit: Limit = .Forever
+    pub week_start: Weekday = .Monday
+    pub months: Vec<i64> = []
+    pub weeks: Vec<i64> = []
+    pub month_days: Vec<i64> = []
+    pub year_days: Vec<i64> = []
+    pub weekdays: Vec<NthWeekday> = []
+    pub hours: Vec<i64> = []
+    pub minutes: Vec<i64> = []
+    pub seconds: Vec<i64> = []
+    pub positions: Vec<i64> = []
+}
+
+priv const LARGEST_NUMBER: i64 = 2_147_483_647
+
+pub fn Rule.parse(text: str, kind: Kind) -> Rule fails { Error } {
+    let rule = Rule {}
+    let seen: Set<str> = Set.new()
+    for part in text.ascii_upper_str().split(";") {
+        let pair = part.split_once("=") ?? fail .Expected { what: "a rule part such as FREQ=DAILY", found: part.clone() }
+        if !seen.insert(pair.before.clone()) { fail .Repeated(pair.before.clone()) }
+        rule.set(pair.before, pair.after, kind)?
+    }
+    if !seen.contains("FREQ") { fail .Missing { what: "FREQ", owner: "the rule" } }
+    if seen.contains("COUNT") && seen.contains("UNTIL") { fail .Together { one: "COUNT", other: "UNTIL" } }
+    rule.check(kind)?
+    rule
+}
+
+priv fn Rule.set(mut r: Rule, name: str, value: str, kind: Kind) fails { Error } {
+    match name {
+        "FREQ" => r.frequency = std.FromName.from_name<Frequency>(value.ascii_lower_str()) ?? fail .Expected { what: "a frequency such as DAILY", found: value.clone() },
+        "INTERVAL" => r.every = whole_number(value, name, 1, LARGEST_NUMBER)?,
+        "COUNT" => r.limit = .Count(whole_number(value, name, 1, LARGEST_NUMBER)?),
+        "UNTIL" => r.limit = .Until(match kind {
+            .Date => Day.parse_basic(value)?.at(0).seconds,
+            .Floating => Wall.parse_basic(value)?.seconds,
+            .Zoned | .Utc => basic_instant(value)?,
+        }),
+        "WKST" => r.week_start = Weekday.parse(value)?,
+        "BYDAY" => r.weekdays = read_weekdays(value)?,
+        "BYMONTH" => r.months = numbers(value, name, 1, 12)?,
+        "BYWEEKNO" => r.weeks = numbers(value, name, -53, 53)?,
+        "BYMONTHDAY" => r.month_days = numbers(value, name, -31, 31)?,
+        "BYYEARDAY" => r.year_days = numbers(value, name, -366, 366)?,
+        "BYHOUR" => r.hours = numbers(value, name, 0, 23)?,
+        "BYMINUTE" => r.minutes = numbers(value, name, 0, 59)?,
+        "BYSECOND" => r.seconds = numbers(value, name, 0, 59)?,
+        "BYSETPOS" => r.positions = numbers(value, name, -366, 366)?,
+        _ => fail .Unsupported("the rule part $name"),
+    }
+}
+
+priv fn whole_number(text: str, name: str, low: i64, high: i64) -> i64 fails { Error } {
+    let size = if low < 0 { text.strip_prefix("-") ?? text.strip_prefix("+") ?? text.clone() } else { text.clone() }
+    let n = digits(size) ?? fail .Expected { what: "numbers for $name", found: text.clone() }
+    if text.starts_with("-") { n = -n }
+    if n < low || n > high || n == 0 && low < 0 { fail .OutOfRange { what: "$name", low, high } }
+    n
+}
+
+priv fn numbers(text: str, name: str, low: i64, high: i64) -> Vec<i64> fails { Error } {
+    let list = [whole_number(word, name, low, high)? for word in text.split(",")]
+    list.sort()
+    list.dedup()
+    list
+}
+
+priv fn read_weekdays(text: str) -> Vec<NthWeekday> fails { Error } {
+    let list: Vec<NthWeekday> = []
+    for word in text.split(",") {
+        if word.len() < 2 || !word.is_ascii() { fail .Expected { what: "weekdays such as MO or -1FR", found: text.clone() } }
+        let (number, code) = (word[..word.len() - 2].clone(), word[word.len() - 2..].clone())
+        let weekday = Weekday.parse(code)?
+        let nth: Option<i64> = if number.is_empty() { .None } else { .Some(whole_number(number, "BYDAY", -53, 53)?) }
+        let entry = NthWeekday { weekday, nth }
+        if !list.contains(entry) { list.push(entry) }
+    }
+    list
+}
+
+pub fn Rule.unit(r: Rule) -> Option<i64> {
+    match r.frequency {
+        .Secondly => .Some(1),
+        .Minutely => .Some(60),
+        .Hourly => .Some(3600),
+        _ => .None,
+    }
+}
+
+fn Rule.picks_days(r: Rule) -> bool {
+    !(r.weekdays.is_empty() && r.month_days.is_empty() && r.year_days.is_empty() && r.weeks.is_empty())
+}
+
+priv fn Rule.picks_clocks(r: Rule) -> bool { !(r.hours.is_empty() && r.minutes.is_empty() && r.seconds.is_empty()) }
+
+priv fn Rule.check(r: Rule, kind: Kind) fails { Error } {
+    let within_day = r.unit() is .Some(_)
+    let yearly = r.frequency is .Yearly
+    if kind is .Date && (within_day || r.picks_clocks()) { fail .Impossible("a rule for whole days cannot pick hours, minutes or seconds") }
+    if r.frequency is .Weekly && !r.month_days.is_empty() { fail .Together { one: "BYMONTHDAY", other: "WEEKLY" } }
+    if !within_day && !yearly && !r.year_days.is_empty() { fail .Impossible("BYYEARDAY needs a yearly rule") }
+    if !yearly && !r.weeks.is_empty() { fail .Impossible("BYWEEKNO needs a yearly rule") }
+    let counts_weekdays = r.frequency is .Monthly || yearly && r.weeks.is_empty()
+    if !counts_weekdays && r.weekdays.any({ day => day.nth is .Some(_) }) {
+        fail .Impossible("numbered weekdays need a monthly or yearly rule without BYWEEKNO")
+    }
+    if !r.positions.is_empty() && !r.picks_clocks() && !r.picks_days() && r.months.is_empty() { fail .Impossible("BYSETPOS needs another BY part") }
+}

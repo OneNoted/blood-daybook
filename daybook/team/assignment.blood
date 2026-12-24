@@ -1,0 +1,55 @@
+namespace daybook
+
+@derive(Copy, Eq, Ord, std.Json)
+pub struct Cost { pub unplaced: i64 = 0, pub outside: i64 = 0, pub positions: i64 = 0 }
+
+fn Cost.plus(a: Cost, b: Cost) -> Cost { Cost { unplaced: a.unplaced + b.unplaced, outside: a.outside + b.outside, positions: a.positions + b.positions } }
+
+fn Cost.minus(a: Cost, b: Cost) -> Cost { Cost { unplaced: a.unplaced - b.unplaced, outside: a.outside - b.outside, positions: a.positions - b.positions } }
+
+@derive(Copy)
+struct Choice { slot: u64, cost: Cost }
+
+@derive(Copy)
+priv struct Step { guest: u64, cost: Cost }
+
+fn assign(choices: [Vec<Choice>], slots: u64) -> Vec<Option<u64>> {
+    let guests = choices.len()
+    let places = slots + guests
+    let guest_at: Vec<Option<u64>> = Vec.filled(places, .None)
+    let held: Vec<Choice> = [Choice { slot: slots + guest, cost: Cost { unplaced: 1 } } for guest in 0..guests]
+    for newcomer in 0..guests {
+        let spare = Choice { slot: slots + newcomer, cost: Cost { unplaced: 1 } }
+        let steps: Vec<Option<Step>> = Vec.filled(places, .None)
+        let costs: Vec<Cost> = Vec.filled(guests, Cost {})
+        let waiting: Vec<u64> = [newcomer]
+        while waiting.try_pop() is .Some(guest) {
+            let count = choices[guest].len()
+            for i in 0..=count {
+                let choice = if i < count { choices[guest][i] } else { Choice { slot: slots + guest, ..spare } }
+                let cost = costs[guest].plus(choice.cost)
+                if steps[choice.slot] is .Some(step) && step.cost <= cost { continue }
+                steps[choice.slot] = .Some(Step { guest, cost })
+                let .Some(displaced) = guest_at[choice.slot] else { continue }
+                costs[displaced] = cost.minus(held[displaced].cost)
+                waiting.push(displaced)
+            }
+        }
+        let best: Option<(Cost, u64)> = .None
+        for slot in 0..places {
+            if guest_at[slot] is .Some(_) { continue }
+            let .Some(step) = steps[slot] else { continue }
+            if best is .None || best is .Some(known) && step.cost < known.0 { best = .Some((step.cost, slot)) }
+        }
+        let slot = if best is .Some(found) { found.1 } else { spare.slot }
+        loop {
+            let guest = if steps[slot] is .Some(step) { step.guest } else { newcomer }
+            let previous = held[guest].slot
+            guest_at[slot] = .Some(guest)
+            held[guest] = choices[guest].get_cloned(choices[guest].find_index({ choice => choice.slot == slot }) ?? choices[guest].len()) ?? Choice { slot, ..spare }
+            if guest == newcomer { break }
+            slot = previous
+        }
+    }
+    [if held[guest].slot < slots { .Some(held[guest].slot) } else { .None } for guest in 0..guests]
+}

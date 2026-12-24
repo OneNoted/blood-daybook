@@ -1,0 +1,32 @@
+namespace daybook
+
+pub struct FreeTime { pub open: Spans, pub free: Spans, pub usable: Spans, pub load: Load }
+
+pub fn Agenda.free_time(a: Agenda, hours: Hours, minimum: i64, atlas: Atlas) -> FreeTime fails { Error } {
+    let open = hours.open(atlas.zone(a.home).sections(a.window.outer()))?.overlap(a.window.spans)
+    let load = a.load()
+    let free = open.minus(load.busy())
+    FreeTime { usable: free.at_least(minimum), open, free, load }
+}
+
+@derive(std.Json)
+pub struct FreeView {
+    pub zone: str
+    pub window: TimeRange
+    pub open_seconds: i64
+    pub blocked_seconds: i64
+    pub free_seconds: i64
+    pub minimum_seconds: i64
+    pub usable_seconds: i64
+    pub ranges: Vec<TimeRange>
+}
+
+pub fn Agenda.free_view(a: Agenda, hours: Hours, minimum: i64, atlas: Atlas) -> FreeView fails { Error } {
+    let zone = atlas.zone(a.home)
+    let time = a.free_time(hours, minimum, atlas)?
+    let (open_seconds, free_seconds) = (time.open.seconds(), time.free.seconds())
+    FreeView {
+        zone: zone.name.clone(), window: zone.range(a.window.outer()), open_seconds, blocked_seconds: open_seconds - free_seconds, free_seconds,
+        minimum_seconds: minimum, usable_seconds: time.usable.seconds(), ranges: zone.ranges(time.usable),
+    }
+}

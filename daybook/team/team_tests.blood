@@ -1,0 +1,105 @@
+namespace daybook
+
+fn team(text: str) -> Team needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    Team.parse(text, "examples/test.team", mut atlas)?
+}
+
+fn plan(text: str, first: str, days: i64) -> (Plan, Atlas) needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let team = Team.parse(text, "examples/test.team", mut atlas)?
+    let start = Day.parse(first)?
+    let plan = Plan.open(team, team.zone, start, start.plus(days), mut atlas)?
+    (plan, atlas)
+}
+
+fn example_plan(name: str, first: str, end: str) -> (Plan, Atlas) needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let team = Team.open("examples/$name.team", mut atlas)?
+    let plan = Plan.open(team, team.zone, Day.parse(first)?, Day.parse(end)?, mut atlas)?
+    (plan, atlas)
+}
+
+test "a team file keeps clocks, hours, files and buffers of each member" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let team = Team.open("examples/press.team", mut atlas)?
+        assert team.name == "Press and courier handover" && atlas.zone(team.zone).name == "Europe/Stockholm"
+        assert team.count(.Required) == 2 && team.count(.Optional) == 1 && team.count(.Resource) == 1
+        let studio = team.members[0]
+        assert studio.label == "Riverbend studio" && studio.calendars[0] == "examples/press.ics" && studio.buffers.before == 600 && studio.buffers.after == 300
+        assert studio.hours.on(Day.parse("2026-03-07")?).len() == 2
+        let relay = team.members[1]
+        assert atlas.zone(relay.zone).name == "America/New_York" && relay.preferred is .Some(_)
+        assert relay.hours.on(Day.parse("2026-03-10")?).view().eq([Span { start: 34_200, end: 43_200 }])
+        let roster = team.roster(mut atlas)?
+        let json = std.json.encode(roster)
+        assert roster.members[3].reports[0].end_utc == "2026-04-02T00:00:00Z" && !json.contains("Ink clinic")
+    }
+}
+
+test "hours can differ by day, and file names may contain spaces" {
+    provide { std.sys.SystemFs } {
+        let west = team("team UTC Sample\nmember west required America/Phoenix West gate\nhours FR,SA 22:00-03:00\nhours MO 10:00-15:00\ncalendar days off.ics\ntentative ignore")?.members[0].clone()
+        assert west.calendars[0] == "examples/days off.ics" && west.buffers.ignore_tentative && west.label == "West gate"
+        assert west.hours.on(Day.parse("2026-03-06")?).view().eq([Span { start: 79_200, end: 97_200 }])
+        assert west.hours.on(Day.parse("2026-03-02")?).view().eq([Span { start: 36_000, end: 54_000 }])
+    }
+}
+
+test "incomplete and ambiguous team files are refused" {
+    provide { std.sys.SystemFs } {
+        let person = "team UTC Press\nmember a required UTC A\nhours MO 09:00-17:00\n"
+        for extra in ["member a required UTC A\nhours MO 12:00-21:00", "member B required UTC B", "member b optional UTC B", "member b wrong UTC B",
+            "member b resource UTC Bench\nhours MO 10:00-12:00\nprefer MO 10:00-11:00", "date 2026-04-04 closed\ndate 2026-04-04 10:00-12:00", "hours MO 09:00-17:00",
+            "calendar no.ics\ncalendar no.ics", "calendar", "buffer 5 10\nbuffer 0 0", "buffer 0 -7", "buffer 5", "tentative unknown", "work 12:00-19:00 press.work",
+            "team UTC Second title", "hours SA,SA 05:00-08:00", "member b required UTC"] {
+            assert (try team("$person$extra")) is .Err(_)
+        }
+        for text in ["", "member a required UTC A", "team UTC Press\nhours WE 08:00-17:00", "team UTC Press\nmember a optional UTC A\nhours MO 08:00-10:00"] {
+            assert (try team(text)) is .Err(_)
+        }
+    }
+}
+
+test "shared time moves while Europe and America change their clocks on different Sundays" {
+    provide { std.sys.SystemFs } {
+        let text = "team Europe/Stockholm Handoff\nmember a required Europe/Stockholm East\nhours MO 09:00-17:00\nmember b required America/New_York West\nhours MO 09:00-17:00"
+        for (day, seconds) in [("2026-03-02", 7200i64), ("2026-03-09", 10_800), ("2026-03-30", 7200)] {
+            let (plan, atlas) = plan(text, day, 1)?
+            let shared = plan.shared(false)
+            assert shared.seconds() == seconds
+            if seconds == 10_800 { assert atlas.zone(plan.zone).label(shared.view()[0].start) == "2026-03-09T14:00:00+01:00" }
+        }
+    }
+}
+
+test "resources limit the shared time, optional members only the time for everyone" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Study\nmember a required UTC A\nhours MO 09:00-17:00\nprefer MO 10:00-12:00\nmember b optional UTC B\nhours MO 14:00-16:00\nmember c resource UTC Room\nhours MO 11:00-15:00"
+        let (plan, atlas) = plan(text, "2026-03-09", 1)?
+        let shared = plan.together(false, 3600, atlas)
+        assert shared.common_seconds == 14_400 && shared.all_seconds == 3600 && shared.usable_seconds == 14_400
+        assert shared.members[0].preferred_free_seconds == 7200 && shared.members[0].free_seconds == 28_800
+        assert shared.ranges.len() == 1 && shared.ranges[0].start_utc == "2026-03-09T11:00:00Z" && plan.together(true, 3601, atlas).ranges.is_empty()
+    }
+}
+
+test "floating events and whole days follow the clock of the member" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Cover\nmember p required America/New_York Print\nhours SA 13:30-16:00\ncalendar press.ics"
+        let (saturday, _) = plan(text, "2026-03-07", 1)?
+        let shared = saturday.shared(false)
+        assert shared.len() == 2 && shared.view()[0].end == instant("2026-03-07T19:15")? && shared.view()[1].start == instant("2026-03-07T20:00")?
+        let (friday, _) = plan("$text\nhours FR 09:00-17:00", "2026-03-06", 1)?
+        assert friday.shared(false).is_empty()
+    }
+}
+
+test "a missing file, missing coverage or too many days stop the plan" {
+    provide { std.sys.SystemFs } {
+        assert (try example_plan("press", "2026-04-01", "2026-04-05")) is .Err(_) && (try example_plan("press", "2026-01-01", "2028-01-01")) is .Err(_)
+        let .Err(error) = try plan("team UTC Cover\nmember p required UTC Print\nhours MO 07:00-16:00\ncalendar missing.ics", "2026-03-09", 1) else { assert false; return }
+        assert error.message() == "examples/missing.ics: there is no such file"
+    }
+}

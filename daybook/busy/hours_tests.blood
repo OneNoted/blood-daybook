@@ -1,0 +1,99 @@
+namespace daybook
+
+fn opened(zone_name: str, first: str, days: i64, week: str, shifts: str) -> Spans needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let zone = atlas.zone(atlas.open(zone_name)?)
+    let start = Day.parse(first)?
+    let window = Window.new(zone, start, start.plus(days))?
+    Hours.weekly(Weekdays.parse(week)?, parse_shifts(shifts)?).open(zone.sections(window.outer()))?
+}
+
+const ALL_WEEK: str = "MO,TU,WE,TH,FR,SA,SU"
+
+test "a work calendar can close weekdays and open weekends" {
+    let work = WorkCalendar.parse("week we TH fr sa\r\nclosed 2026-03-05 Lunch   service\r\nopen 2026-03-02\n")?
+    assert work.days.len() == 4 && work.exceptions.get(day("2026-03-05")?)?.label == "Lunch   service"
+    assert work.is_open(day("2026-03-02")?) && !work.is_open(day("2026-03-05")?) && work.is_open(day("2026-03-07")?) && !work.is_open(day("2026-03-08")?)
+    assert work.count(day("2026-03-02")?, day("2026-03-09")?) == 4
+    provide { std.sys.SystemFs } {
+        let press = WorkCalendar.open("examples/press.work")?
+        assert press.exceptions.get(day("2026-03-22")?)?.label == "Print fair" && press.count(day("2026-03-01")?, day("2026-04-01")?) == 21
+    }
+}
+
+test "counted working days agree with a walk through the calendar" {
+    let first = day("1999-12-31")?
+    let work = WorkCalendar.parse("week MO TU WE TH FR\nclosed 2000-01-02\nopen 2000-01-03\nclosed 2000-02-29 Maintenance")?
+    let walked: i64 = 0
+    for i in 0i64..400 {
+        if work.is_open(first.plus(i)) { walked += 1 }
+        assert work.count(first, first.plus(i + 1)) == walked
+    }
+    assert work.count(first, first) == 0 && WorkCalendar.office().count(FIRST_DAY, FIRST_DAY.plus(146_097)) == 104_355
+}
+
+test "a move by working days agrees with a walk in both directions" {
+    let work = WorkCalendar.parse("week TU FR SU\nopen 1999-12-31\nclosed 2000-01-02\nopen 2000-01-01\nclosed 2000-01-04")?
+    let start = day("2000-01-02")?
+    for direction in [-1i64, 1] {
+        let there = start
+        let steps: i64 = 0
+        while steps < 60 {
+            there = there.plus(direction)
+            if !work.is_open(there) { continue }
+            steps += 1
+            assert work.move_by(start, direction * steps)? == there
+        }
+    }
+}
+
+test "a move leaves out its first day and stops at the ends of the calendar" {
+    let office = WorkCalendar.office()
+    let friday = day("2024-03-01")?
+    for (from, steps, to) in [(friday, 1i64, friday.plus(3)), (friday.plus(1), -1, friday), (friday.plus(2), 1, friday.plus(3)), (friday.plus(2), 0, friday.plus(2)),
+        (friday, -1, friday.plus(-1)), (friday, 104_355, friday.plus(146_097)), (friday, -104_355, friday.plus(-146_097)), (FIRST_DAY.plus(1), -1, FIRST_DAY), (LAST_DAY.plus(-1), 1, LAST_DAY)] {
+        assert office.move_by(from, steps)? == to
+    }
+    assert (try office.move_by(FIRST_DAY, -1)) is .Err(_) && (try office.move_by(friday, 9_000_000)) is .Err(_)
+    assert (try WorkCalendar.parse("week SA")?.move_by(LAST_DAY.plus(-2), 1)) is .Err(_)
+}
+
+test "a wrong line in a work calendar is named" {
+    for text in ["", "week", "week MO mo", "week MON", "open 2022-01-01", "week MO\nclosed 2024-04-31", "week MO TU\nweek MO", "week TU\npaused 2024-01-10", "week MO\nopen"] {
+        assert (try WorkCalendar.parse(text)) is .Err(_)
+    }
+    let .Err(error) = try WorkCalendar.parse("week MO\nopen 2025-01-01\n\nclosed 2025-01-01") else { assert false; return }
+    assert error.message() == "line 4: 2025-01-01 appears more than once"
+}
+
+test "shifts merge, and a night shift belongs to the day it begins" {
+    let shifts = parse_shifts("22:00-04:00,01:00-04:00,03:00-05:30,05:30-06:00")?
+    assert shifts.view().eq([Span { start: 3600, end: 21_600 }, Span { start: 79_200, end: 100_800 }])
+    let hours = Hours.working(WorkCalendar.parse("week MO TU WE TH FR\nclosed 2026-03-06\nopen 2026-03-07")?, parse_shifts("22:00-04:00")?)
+    let friday = day("2026-03-06")?.at(0).seconds
+    let open = hours.open(Zone.utc().sections(Span { start: friday, end: friday + 3 * DAY_SECONDS }))?
+    assert open.view().eq([Span { start: friday, end: friday + 14_400 }, Span { start: friday + 46 * 3600, end: friday + 52 * 3600 }])
+    assert (try hours.set_date(day("2026-03-06")?, Spans.new())) is .Err(_)
+}
+
+test "hours in a skipped hour vanish and hours in a repeated hour come twice" {
+    provide { std.sys.SystemFs } {
+        assert opened("America/New_York", "2026-03-08", 1, ALL_WEEK, "02:05-02:55")?.is_empty()
+        assert opened("America/New_York", "2026-03-08", 1, ALL_WEEK, "01:40-03:20")?.seconds() == 2400
+        assert opened("America/New_York", "2026-03-08", 1, ALL_WEEK, "00:00-24:00")?.seconds() == 82_800
+        assert opened("Australia/Lord_Howe", "2026-10-04", 1, ALL_WEEK, "00:00-24:00")?.seconds() == 84_600
+        let twice = opened("America/New_York", "2026-11-01", 1, ALL_WEEK, "01:15-01:45")?
+        let first = Wall.parse("2026-11-01T05:15")?.seconds
+        assert twice.view().eq([Span { start: first, end: first + 1800 }, Span { start: first + 3600, end: first + 5400 }])
+        assert opened("America/New_York", "2026-11-01", 1, ALL_WEEK, "00:00-24:00")?.seconds() == 90_000
+        assert opened("Pacific/Apia", "2011-12-29", 3, "FR", "09:00-17:00")?.is_empty()
+    }
+}
+
+test "empty shifts, impossible clocks and very long ranges are refused" {
+    for text in ["", "09:00", "09:00-09:00", "00:00-00:00", "24:00-04:00", "06:00-24:01", "09:00-14:00,", "09:00-12:00-14:00", "09:00-18:00:60"] {
+        assert (try parse_shifts(text)) is .Err(_)
+    }
+    assert parse_shifts("00:00-24:00:00")?.seconds() == DAY_SECONDS
+    assert (try Hours.none().open(Zone.utc().sections(Span { start: 0, end: 4000 * DAY_SECONDS }))) is .Err(_)
+}

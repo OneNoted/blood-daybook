@@ -1,0 +1,81 @@
+namespace daybook
+
+pub struct FreeBusy {
+    pub uid: str
+    pub coverage: Span
+    pub stamp: i64
+    pub periods: u64
+    pub busy: Spans
+    pub tentative: Spans
+    pub unavailable: Spans
+}
+
+fn FreeBusy.read(part: Component) -> FreeBusy fails { Error } {
+    if !part.children.is_empty() { fail part.wrong("VFREEBUSY has no parts of its own") }
+    for property in part.properties {
+        if property.name is "RRULE" | "RDATE" | "EXDATE" | "EXRULE" | "RECURRENCE-ID" | "DURATION" {
+            fail Error.Impossible("${property.name} does not belong in VFREEBUSY").on_line(property.line)
+        }
+    }
+    let uid = part.need("UID")?.text()?
+    try { check_uid(uid)? } catch { e => fail e.on_line(part.line) }
+    let stamp = read_utc(part, "DTSTAMP")?
+    let coverage = Span { start: read_utc(part, "DTSTART")?, end: read_utc(part, "DTEND")? }
+    if coverage.is_empty() { fail part.wrong("DTEND must follow DTSTART") }
+    let report = FreeBusy { uid, coverage, stamp, periods: 0, busy: Spans.new(), tentative: Spans.new(), unavailable: Spans.new() }
+    let busy: Vec<Span> = []
+    let tentative: Vec<Span> = []
+    let unavailable: Vec<Span> = []
+    for property in part.properties {
+        if property.name != "FREEBUSY" { continue }
+        let kind = (property.param("FBTYPE")? ?? "BUSY").ascii_upper_str()
+        if property.param("TZID")? is .Some(_) || property.kind("PERIOD")? != "PERIOD" { fail Error.Impossible("FREEBUSY lists periods in UTC").on_line(property.line) }
+        for text in property.value.split(",") {
+            let span = try { read_period(text)? } catch { e => fail e.on_line(property.line) }
+            if span.overlap(coverage) != span { fail Error.Impossible("the period $text lies outside DTSTART and DTEND").on_line(property.line) }
+            report.periods += 1
+            if report.periods > MOST_OCCURRENCES { fail part.wrong("more than $MOST_OCCURRENCES periods") }
+            match kind {
+                "FREE" => {}
+                "BUSY-TENTATIVE" => tentative.push(span),
+                "BUSY-UNAVAILABLE" => unavailable.push(span),
+                _ => busy.push(span),
+            }
+        }
+    }
+    report.settle(Spans.of(busy), Spans.of(tentative), Spans.of(unavailable))
+    report
+}
+
+priv fn FreeBusy.settle(mut r: FreeBusy, busy: Spans, tentative: Spans, move unavailable: Spans) {
+    r.busy = busy.minus(unavailable)
+    r.tentative = tentative.minus(unavailable).minus(r.busy)
+    r.unavailable = unavailable
+}
+
+fn FreeBusy.widened(r: FreeBusy, buffers: Buffers) -> FreeBusy {
+    let wide = FreeBusy { uid: r.uid.clone(), coverage: r.coverage, stamp: r.stamp, periods: r.periods, busy: Spans.new(), tentative: Spans.new(), unavailable: Spans.new() }
+    let tentative = if buffers.ignore_tentative { Spans.new() } else { r.tentative.widen(buffers) }
+    wide.settle(r.busy.widen(buffers), tentative, r.unavailable.widen(buffers))
+    wide
+}
+
+fn FreeBusy.held(r: FreeBusy, buffers: Buffers) -> Spans {
+    let all = r.busy.plus(r.unavailable)
+    if buffers.ignore_tentative { all } else { all.plus(r.tentative) }
+}
+
+priv fn read_utc(part: Component, name: str) -> i64 fails { Error } {
+    let property = part.need(name)?
+    if property.param("TZID")? is .Some(_) || property.kind("DATE-TIME")? != "DATE-TIME" { fail Error.Impossible("$name must be a time in UTC").on_line(property.line) }
+    try { basic_instant(property.value)? } catch { e => fail e.on_line(property.line) }
+}
+
+priv fn read_period(text: str) -> Span fails { Error } {
+    let pair = text.split_once("/") ?? fail .Expected { what: "a period written start/end", found: text.clone() }
+    let start = basic_instant(pair.before)?
+    let length = if pair.after.ascii_upper_str().contains("P") { Length.parse(pair.after)? } else { Length { seconds: basic_instant(pair.after)? - start } }
+    let span = Span { start, end: start + length.days * DAY_SECONDS + length.seconds }
+    if span.is_empty() { fail .Impossible("the period $text is empty") }
+    span
+}

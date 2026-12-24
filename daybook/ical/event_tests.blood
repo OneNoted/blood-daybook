@@ -1,0 +1,159 @@
+namespace daybook
+
+test "a calendar keeps its texts, statuses and skipped alarms" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let home = atlas.open("Europe/Stockholm")?
+        let press = Calendar.open("examples/press.ics", home, mut atlas)?
+        let check = press.check(atlas.zone(home))
+        assert check.name == "Riverbend Press" && check.events == 7 && check.all_day == 3 && check.floating == 1 && check.points == 1
+        assert check.cancelled == 1 && check.tentative == 1 && check.transparent == 1 && check.ignored_alarms == 1 && check.ignored_components == 0
+        assert press.events[0].length.days == 1 && press.events[5].length.days == 2 && press.events[2].start.instant == instant("2026-03-07T13:15")?
+        let studio = press.events[1].details
+        assert studio.description.contains("\nBring the small roller and the linen-bound") && studio.sequence == 2
+        assert studio.summary == "Open studio, spring session" && studio.location == "Room 2; North Mill"
+    }
+}
+
+test "an event without an end is a point, and a date lasts one day" {
+    provide { std.sys.SystemFs } {
+        assert event("DTSTART:20261010T000000Z")?.events[0].length.is_zero()
+        assert event("DTSTART;VALUE=DATE:20261010")?.events[0].length == Length { days: 1 }
+        let atlas = Atlas.new()
+        let shifts = Calendar.open("examples/shift.ics", UTC, mut atlas)?
+        assert shifts.events[1].length.seconds == 3600 && shifts.events[2].length.seconds == 3600
+        let night = shifts.events[3]
+        assert atlas.zone(night.start.zone).wall(night.start.end(night.length, atlas)?) == night.start.wall
+    }
+}
+
+test "contradictory lengths, missing identities and unknown values are refused" {
+    provide { std.sys.SystemFs } {
+        for extra in ["DTEND:20260301T120000Z", "DTEND;VALUE=DATE:20260302", "DTEND:20260301T130000Z\nDURATION:PT1H", "SEQUENCE:-1", "STATUS:DRAFT",
+            "DTSTAMP:20260301T110000", "TRANSP:FREE", "UID:b", "DURATION:P-1D", "EXRULE:FREQ=DAILY"] {
+            assert (try event("DTSTART:20260301T120000Z\n$extra")) is .Err(_)
+        }
+        let one = "BEGIN:VEVENT\nUID:a\nDTSTART:20260301T120000Z\nEND:VEVENT"
+        assert (try events("$one\n$one")) is .Err(_)
+        for body in ["UID:x", "UID:x\nDTSTART;VALUE=DATE:20260302\nDURATION:PT24H", "DTSTART:20260301T120000Z", "UID: \nDTSTART:20260301T120000Z",
+            "UID:x\nDTSTART;TZID=Nowhere/Land:20260301T120000"] {
+            assert (try events("BEGIN:VEVENT\n$body\nEND:VEVENT")) is .Err(_)
+        }
+    }
+}
+
+test "excluded starts still count, and additions are merged before exclusions" {
+    provide { std.sys.SystemFs } {
+        let fields = "DTSTART;VALUE=DATE:20260301\nRRULE:FREQ=DAILY;COUNT=4\nRDATE;VALUE=DATE:20260304,20260307,20260307\nEXDATE;VALUE=DATE:20260301,20260304\nEXDATE;VALUE=DATE:20260304"
+        assert ids(fields, "2026-03-01", "2026-03-10")? == "20260302 20260303 20260307"
+        let check = event(fields)?.check(Zone.utc())
+        assert check.recurring == 1 && check.additions == 2 && check.exclusions == 2
+    }
+}
+
+test "a period sets the length of one occurrence or adds another" {
+    provide { std.sys.SystemFs } {
+        let fields = "DTSTART:20260301T090000Z\nDURATION:PT1H\nRRULE:FREQ=DAILY;COUNT=2\nRDATE:20260302T090000Z\nRDATE;VALUE=PERIOD:20260302T090000Z/PT3H,20260304T180000Z/20260305T040000Z"
+        let found = series(fields, "2026-03-01", "2026-03-06")?
+        assert found.len() == 3 && found[1].end - found[1].start == 3 * 3600 && found[2].end - found[2].start == 10 * 3600
+        assert series(fields, "2026-03-05", "2026-03-06")?.len() == 1
+    }
+}
+
+test "the same instant in another zone matches and takes the nominal length of the series" {
+    provide { std.sys.SystemFs } {
+        let fields = "DTSTART;TZID=America/New_York:20260301T100000\nDURATION:P1D\nRDATE:20260307T150000Z,20260310T140000Z\nEXDATE;TZID=Europe/Stockholm:20260310T150000"
+        let found = series(fields, "2026-03-01", "2026-03-12")?
+        assert found.len() == 2 && found[1].end - found[1].start == 23 * 3600
+        assert ids("DTSTART:20260301T100000\nRDATE:20260302T110000,20260301T100000\nEXDATE:20260301T100000", "2026-03-01", "2026-03-03")? == "20260302T110000"
+    }
+}
+
+test "extra dates of another kind, empty periods and contradictions are refused" {
+    provide { std.sys.SystemFs } {
+        for extra in ["RDATE;VALUE=PERIOD:20260301T090000Z/PT0H", "EXDATE;VALUE=PERIOD:20260301T090000Z/PT1H", "EXDATE:20260301T090000", "RDATE;VALUE=DATE:20260302",
+            "RDATE:20260301T090000Z,", "RDATE;VALUE=PERIOD:20260301T090000Z/20260301T080000Z", "RDATE;VALUE=PERIOD:20260301T090000Z/PT1H,20260301T090000Z/PT2H"] {
+            assert (try event("DTSTART:20260301T090000Z\n$extra")) is .Err(_)
+        }
+    }
+}
+
+test "a changed occurrence moves but keeps its identity and the details it does not mention" {
+    provide { std.sys.SystemFs } {
+        let (march, _) = example("edits", "Europe/Stockholm", "2026-03-01", "2026-04-01")?
+        let early = seen(march)
+        assert early.len() == 2 && early[0].id == "20260304T140000Z" && early[1].start == instant("2026-03-14T09:00")? && early[1].end - early[1].start == 7200
+        assert march.sources[0].detached == 2 && march.sources[0].cancelled_instances == 1
+        let (april, _) = example("edits", "UTC", "2026-04-01", "2026-04-03")?
+        let late = seen(april)
+        assert late.len() == 2 && late[0].id == "20260401T130000Z" && late[1].id == "20260318T140000Z"
+        assert late[1].start == instant("2026-04-02T15:30")? && late[1].end - late[1].start == 5400 && late[1].summary == "Late session for the new press"
+        let moved = april.details(april.items[1])
+        assert moved.location == "Mixing desk" && moved.sequence == 2 && april.export(0)?.contains("UID:clinic/20260318T140000Z")
+    }
+}
+
+test "a replacement wins over an exclusion and can share a start with another occurrence" {
+    provide { std.sys.SystemFs } {
+        let master = "DTSTART;VALUE=DATE:20260605\nDURATION:P2D\nRRULE:FREQ=WEEKLY;COUNT=3\nEXDATE;VALUE=DATE:20260612\nSUMMARY:Base\nTRANSP:TRANSPARENT"
+        let change = "RECURRENCE-ID;VALUE=DATE:20260612\nDTSTART;VALUE=DATE:20260605\nSUMMARY:Change"
+        let found = series("$master\nEND:VEVENT\nBEGIN:VEVENT\nUID:study\n$change", "2026-06-05", "2026-06-15")?
+        assert found.len() == 2 && found[0].summary == "Base" && found[1].summary == "Change" && found[1].id == "20260612"
+        assert found[1].end - found[1].start == 2 * DAY_SECONDS && found[1].transparent
+    }
+}
+
+test "a changed addition inherits the length of its own period" {
+    provide { std.sys.SystemFs } {
+        let master = "DTSTART:20260605T090000Z\nRDATE;VALUE=PERIOD:20260607T090000Z/PT3H"
+        let found = series("$master\nEND:VEVENT\nBEGIN:VEVENT\nUID:study\nRECURRENCE-ID:20260607T090000Z\nDTSTART:20260607T110000Z", "2026-06-07", "2026-06-08")?
+        assert found.len() == 1 && found[0].end - found[0].start == 10_800
+    }
+}
+
+test "changes of unknown, repeated, mismatched or open-ended occurrences are refused" {
+    provide { std.sys.SystemFs } {
+        let master = "BEGIN:VEVENT\nUID:s\nDTSTART:20260401T090000Z\nRRULE:FREQ=DAILY;COUNT=2\nEND:VEVENT\n"
+        let change = "BEGIN:VEVENT\nUID:s\nRECURRENCE-ID:20260402T090000Z\nSTATUS:CANCELLED\nEND:VEVENT\n"
+        assert events("$master$change")?.events[0].replacements.len() == 1
+        assert (try events(change)) is .Err(_) && (try events("$master$change$change")) is .Err(_)
+        for (old, new) in [("0402T", "0403T"), ("RECURRENCE-ID:", "RECURRENCE-ID;RANGE=THISANDFUTURE:"), ("CANCELLED", "TENTATIVE"), ("0402T090000Z", "0402T090000"),
+            ("STATUS:", "RDATE:20260409T090000Z\nSTATUS:")] {
+            assert (try events("$master${change.replace(old, new)}")) is .Err(_)
+        }
+    }
+}
+
+test "a free/busy file keeps unavailable, reserved and tentative time apart" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let bench = Calendar.open("examples/bench.ics", UTC, mut atlas)?
+        let report = bench.report.clone().get()?
+        assert bench.events.is_empty() && report.uid == "bench-window-03" && report.periods == 4 && report.busy.len() == 2
+        assert report.unavailable.seconds() == 14_400 && report.busy.seconds() == 8100 && report.tentative.seconds() == 2700
+        assert report.tentative.view()[0].start == instant("2026-03-07T15:15")? && bench.check(Zone.utc()).freebusy is .Some(_)
+        let fields = "FREEBUSY;FBTYPE=FREE:20260307T010000Z/PT20H\nFREEBUSY;FBTYPE=X-HELD:20260307T100000Z/PT3H\nFREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20260307T110000Z/PT1H\nFREEBUSY;FBTYPE=BUSY-TENTATIVE:20260307T090000Z/PT5H"
+        let mixed = published(fields)?
+        assert mixed.unavailable.seconds() == 3600 && mixed.busy.seconds() == 7200 && mixed.tentative.seconds() == 7200 && mixed.busy.len() == 2
+        assert published("")?.coverage.seconds() == DAY_SECONDS
+    }
+}
+
+fn published(fields: str) -> FreeBusy needs { std.sys.Fs } fails { Error } {
+    let head = "UID:one\nDTSTAMP:20260301T100000Z\nDTSTART:20260307T000000Z\nDTEND:20260308T000000Z"
+    events("BEGIN:VFREEBUSY\n$head\n$fields\nEND:VFREEBUSY")?.report ?? fail .Impossible("there is no report")
+}
+
+test "periods outside the coverage, local times and mixed files are refused" {
+    provide { std.sys.SystemFs } {
+        for field in ["FREEBUSY:20260307T093000/PT2H", "FREEBUSY:20260307T093000Z/PT0H", "FREEBUSY:20260307T093000Z/20260307T090000Z", "FREEBUSY:20260307T230000Z/PT2H",
+            "FREEBUSY:20260306T230000Z/PT2H", "FREEBUSY:20260307T093000Z/PT1H,", "FREEBUSY;VALUE=DATE:20260307", "FREEBUSY;TZID=UTC:20260307T100000Z/PT1H",
+            "DTSTART:20260307T010000Z", "RRULE:FREQ=DAILY", "BEGIN:VALARM\nEND:VALARM", "DURATION:P1D"] {
+            assert (try published(field)) is .Err(_)
+        }
+        let report = "BEGIN:VFREEBUSY\nUID:a\nDTSTAMP:20260301T100000Z\nDTSTART:20260307T000000Z\nDTEND:20260308T000000Z\nEND:VFREEBUSY"
+        assert (try events("$report\n$report")) is .Err(_)
+        assert (try events("$report\nBEGIN:VEVENT\nUID:b\nDTSTART:20260307T010000Z\nEND:VEVENT")) is .Err(_)
+        assert (try events("BEGIN:VFREEBUSY\nUID:a\nDTSTAMP:20260301T100000Z\nEND:VFREEBUSY")) is .Err(_)
+    }
+}

@@ -1,0 +1,72 @@
+namespace daybook
+
+pub struct Calendar {
+    pub name: str
+    pub events: Vec<Event>
+    pub report: Option<FreeBusy>
+    pub ignored: u64
+    pub alarms: u64
+    pub zones: Vec<str>
+}
+
+pub fn Calendar.read(document: Document, scope: Scope, atlas: Atlas, label: str) -> Calendar fails { Error } {
+    let calendar = Calendar {
+        name: if document.name.trim_view().is_empty() { label.clone() } else { document.name.clone() },
+        events: [], report: .None, ignored: 0, alarms: document.alarms,
+        zones: [part.need("TZID")?.value.clone() for part in document.zones],
+    }
+    for part in document.others {
+        if part.name != "VFREEBUSY" { calendar.ignored += 1; continue }
+        if calendar.report is .Some(_) || !document.events.is_empty() { fail part.wrong("VFREEBUSY must be alone in its file") }
+        calendar.report = .Some(FreeBusy.read(part)?)
+    }
+    let budget = Budget {}
+    let known: Map<str, u64> = Map.new()
+    for part in document.events {
+        if part.find("RECURRENCE-ID")? is .Some(_) { continue }
+        let event = Event.read(part, scope, atlas, mut budget)?
+        if known.contains(event.details.uid) { fail Error.Repeated("the UID '${event.details.uid}'").on_line(part.line) }
+        known.insert(event.details.uid.clone(), calendar.events.len())
+        calendar.events.push(event)
+    }
+    for part in document.events {
+        if part.find("RECURRENCE-ID")? is .None { continue }
+        let uid = part.need("UID")?.text()?
+        let i = known.get_cloned(uid) ?? fail part.wrong("there is no series with the UID '$uid'")
+        calendar.events[i].replace(part, scope, atlas, mut budget)?
+    }
+    calendar
+}
+
+pub fn Event.occurrences(e: Event, atlas: Atlas, reach: Span, mut budget: Budget) -> Vec<Visit> fails { Error } {
+    let visits: Vec<Visit> = []
+    if e.details.status is .Cancelled { return visits }
+    if !e.repeats() { return [Visit { start: e.start, length: e.length, original: .None, replacement: .None }] }
+    let starts: Vec<Moment> = match e.rule {
+        .None => [e.start],
+        .Some(rule) => {
+            let zone = atlas.zone(e.start.zone)
+            let (lowest, highest) = zone.extremes()
+            let longest = e.length.seconds + e.length.days * DAY_SECONDS + highest - lowest
+            rule.starts(e.start, zone, Span { start: reach.start - longest, end: reach.end }, mut budget)?
+        }
+    }
+    for start in starts {
+        if e.additions.contains(start.key()) || e.is_dropped(start.key()) { continue }
+        visits.push(Visit { start, length: e.length, original: .Some(start), replacement: .None })
+    }
+    for addition in e.additions.values_view() {
+        if e.is_dropped(addition.start.key()) { continue }
+        visits.push(Visit { start: addition.start, length: addition.length ?? e.length, original: .Some(addition.start), replacement: .None })
+    }
+    for i in 0..e.replacements.len() {
+        let change = e.replacements.values_view()[i]
+        if change.details.status is .Cancelled { continue }
+        visits.push(Visit { start: change.start, length: change.length, original: .Some(change.original), replacement: .Some(i) })
+    }
+    visits
+}
+
+pub struct Visit { pub start: Moment, pub length: Length, pub original: Option<Moment>, pub replacement: Option<u64> }
+
+priv fn Event.is_dropped(e: Event, key: i64) -> bool { e.replacements.contains(key) || e.exclusions.contains(key) }

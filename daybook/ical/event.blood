@@ -1,0 +1,186 @@
+namespace daybook
+
+@derive(Copy, Eq, std.Json, std.FromName)
+@std.Json(rename_all: "UPPERCASE")
+pub enum Status {
+    @std.Name(text: "CONFIRMED")
+    Confirmed
+    @std.Name(text: "TENTATIVE")
+    Tentative
+    @std.Name(text: "CANCELLED")
+    Cancelled
+}
+
+pub struct Details {
+    pub uid: str
+    pub summary: str = ""
+    pub location: str = ""
+    pub description: str = ""
+    pub status: Status = .Confirmed
+    pub transparent: bool = false
+    pub sequence: i64 = 0
+}
+
+pub struct Event {
+    pub line: u64
+    pub details: Details
+    pub start: Moment
+    pub length: Length
+    pub rule: Option<Rule>
+    pub additions: Map<i64, Addition>
+    pub exclusions: Set<i64>
+    pub replacements: Map<i64, Replacement>
+}
+
+@derive(Copy)
+pub struct Addition { pub start: Moment, pub length: Option<Length> }
+
+pub struct Replacement { pub original: Moment, pub details: Details, pub start: Moment, pub length: Length }
+
+const LONGEST_UID: u64 = 1024
+
+pub fn Event.repeats(e: Event) -> bool { e.rule is .Some(_) || !e.additions.is_empty() || !e.exclusions.is_empty() }
+
+fn check_uid(uid: str) fails { Error } {
+    if uid.trim_view().is_empty() || uid.len() > LONGEST_UID || uid != one_line(uid) {
+        fail .Expected { what: "a UID on one line of at most $LONGEST_UID bytes", found: uid.clone() }
+    }
+}
+
+pub fn one_line(text: str) -> str { text.replace("\n", " ").replace("\t", " ") }
+
+priv fn Details.read(part: Component, usual: Details) -> Details fails { Error } {
+    let property = part.need("UID")?
+    let uid = property.text()?
+    try { check_uid(uid)? } catch { e => fail e.on_line(property.line) }
+    if part.find("DTSTAMP")? is .Some(stamp) {
+        let _ = try { basic_instant(stamp.value)? } catch { e => fail e.on_line(stamp.line) }
+    }
+    let status = usual.status
+    if part.word("STATUS")? is .Some(word) {
+        status = std.FromName.from_name<Status>(word) ?? fail part.wrong("'$word' is not the STATUS of an event")
+    }
+    let transparent = match part.word("TRANSP")? {
+        .None => usual.transparent,
+        .Some(word) => word == "TRANSPARENT" || word != "OPAQUE" && fail part.wrong("TRANSP is OPAQUE or TRANSPARENT"),
+    }
+    let sequence = usual.sequence
+    if part.find("SEQUENCE")? is .Some(number) {
+        sequence = digits(number.value) ?? fail Error.Expected { what: "a SEQUENCE number", found: number.value.clone() }.on_line(number.line)
+    }
+    Details {
+        uid, status, transparent, sequence,
+        summary: part.text("SUMMARY")? ?? usual.summary.clone(),
+        location: part.text("LOCATION")? ?? usual.location.clone(),
+        description: part.text("DESCRIPTION")? ?? usual.description.clone(),
+    }
+}
+
+priv fn read_event_length(part: Component, start: Moment, scope: Scope, atlas: Atlas) -> Option<Length> fails { Error } {
+    let end = part.find("DTEND")?
+    let duration = part.find("DURATION")?
+    if end is .Some(property) {
+        if duration is .Some(_) { fail Error.Together { one: "DTEND", other: "DURATION" }.on_line(property.line) }
+        let finish = Moment.read(property, scope, atlas)?
+        if (finish.kind is .Date) != (start.kind is .Date) || finish.instant <= start.instant {
+            fail Error.Impossible("DTEND must follow DTSTART and be of the same kind").on_line(property.line)
+        }
+        if start.kind is .Date { return .Some(Length { days: start.wall.day().until(finish.wall.day()) }) }
+        return .Some(Length { seconds: finish.instant - start.instant })
+    }
+    let property = duration ?? return .None
+    let length = try { Length.parse(property.value)? } catch { e => fail e.on_line(property.line) }
+    if start.kind is .Date && length.seconds > 0 { fail Error.Impossible("an all-day event lasts whole days").on_line(property.line) }
+    .Some(length)
+}
+
+fn Event.read(part: Component, scope: Scope, atlas: Atlas, mut budget: Budget) -> Event fails { Error } {
+    if part.find("EXRULE")? is .Some(property) { fail Error.Unsupported("EXRULE").on_line(property.line) }
+    let details = Details.read(part, Details { uid: "" })?
+    let start = Moment.read(part.need("DTSTART")?, scope, atlas)?
+    let length = read_event_length(part, start, scope, atlas)? ?? if start.kind is .Date { Length { days: 1 } } else { Length {} }
+    check_end(part, start, length, atlas)?
+    let event = Event {
+        line: part.line, details, start, length, rule: .None, additions: Map.new(), exclusions: Set.new(), replacements: Map.new(),
+    }
+    if part.find("RRULE")? is .Some(property) {
+        event.rule = .Some(try { Rule.read(property.value, start, atlas.zone(start.zone), mut budget)? } catch { e => fail e.on_line(property.line) })
+    }
+    for property in part.properties {
+        if property.name == "RDATE" || property.name == "EXDATE" {
+            try { event.read_dates(property, scope, atlas)? } catch { e => fail e.on_line(property.line) }
+        }
+    }
+    event
+}
+
+priv fn check_end(part: Component, start: Moment, length: Length, atlas: Atlas) fails { Error } {
+    let end = try { start.end(length, atlas)? } catch { e => fail e.on_line(part.line) }
+    if end <= start.instant && !length.is_zero() { fail part.wrong("a change of the clocks leaves no time for this event") }
+}
+
+priv fn Event.read_dates(mut e: Event, property: Property, scope: Scope, atlas: Atlas) fails { Error } {
+    let kind = property.kind("DATE-TIME")?
+    let periods = kind == "PERIOD"
+    if periods && property.name == "EXDATE" { fail .Together { one: "EXDATE", other: "VALUE=PERIOD" } }
+    for text in property.value.split(",") {
+        let pair = if periods { text.split_once("/") ?? fail .Expected { what: "a period written start/end", found: text.clone() } } else { std.text.Pair { before: text.clone(), after: "" } }
+        let start = read_moment(property, pair.before, if periods { "DATE-TIME" } else { kind }, scope, atlas)?
+        if !e.start.mixes_with(start) { fail .Impossible("'$text' is not the same kind of time as DTSTART") }
+        if property.name == "EXDATE" { let _ = e.exclusions.insert(start.key()) }
+        else if periods { e.add_period(start, read_period_length(property, pair.after, start, scope, atlas)?, atlas)? }
+        else if !e.additions.contains(start.key()) {
+            let wall = if start.is_fixed() { atlas.zone(e.start.zone).wall(start.instant) } else { start.wall }
+            e.additions.insert(start.key(), Addition { start: Moment { wall, instant: start.instant, zone: e.start.zone, kind: e.start.kind }, length: .None })
+        }
+        if e.additions.len() + e.exclusions.len() > MOST_OCCURRENCES { fail .TooMany { what: "extra dates", most: MOST_OCCURRENCES } }
+    }
+}
+
+priv fn read_period_length(property: Property, text: str, start: Moment, scope: Scope, atlas: Atlas) -> Length fails { Error } {
+    let length = if text.ascii_upper_str().contains("P") { Length.parse(text)? } else {
+        let end = read_moment(property, text, "DATE-TIME", scope, atlas)?
+        if end.kind != start.kind { fail .Impossible("a period must start and end on the same clock") }
+        Length { seconds: end.instant - start.instant }
+    }
+    if start.end(length, atlas)? <= start.instant { fail .Impossible("the period '$text' is empty") }
+    length
+}
+
+priv fn Event.add_period(mut e: Event, start: Moment, length: Length, atlas: Atlas) fails { Error } {
+    if e.additions.get_cloned(start.key()) is .Some(Addition { start: other, length: .Some(old) }) {
+        if other.end(old, atlas)? != start.end(length, atlas)? { fail .Impossible("two periods start at ${start.id()} and end at different times") }
+        return
+    }
+    e.additions.insert(start.key(), Addition { start, length: .Some(length) })
+}
+
+fn Event.replace(mut e: Event, part: Component, scope: Scope, atlas: Atlas, mut budget: Budget) fails { Error } {
+    for name in ["RRULE", "RDATE", "EXRULE", "EXDATE"] {
+        if part.find(name)? is .Some(property) { fail Error.Impossible("a changed occurrence cannot have $name").on_line(property.line) }
+    }
+    let id = part.need("RECURRENCE-ID")?
+    if id.param("RANGE")? is .Some(_) { fail Error.Unsupported("RANGE, which changes several occurrences at once,").on_line(id.line) }
+    let original = Moment.read(id, scope, atlas)?
+    if !e.start.mixes_with(original) { fail Error.Impossible("RECURRENCE-ID is not the same kind of time as DTSTART").on_line(id.line) }
+    if e.replacements.contains(original.key()) { fail Error.Repeated("a change of ${original.id()}").on_line(id.line) }
+    let usual = e.length_of(original, atlas, mut budget)? ?? fail Error.Impossible("the series has no occurrence at ${original.id()}").on_line(id.line)
+    let details = Details.read(part, e.details)?
+    let start = original
+    if part.find("DTSTART")? is .Some(property) {
+        start = Moment.read(property, scope, atlas)?
+        if !e.start.mixes_with(start) { fail Error.Impossible("the new DTSTART is not the same kind of time").on_line(property.line) }
+    } else if details.status != .Cancelled { fail part.wrong("only a cancelled occurrence can do without DTSTART") }
+    let length = read_event_length(part, start, scope, atlas)? ?? usual
+    check_end(part, start, length, atlas)?
+    e.replacements.insert(original.key(), Replacement { original, details, start, length })
+}
+
+priv fn Event.length_of(e: Event, original: Moment, atlas: Atlas, mut budget: Budget) -> Option<Length> fails { Error } {
+    if !e.repeats() { return .None }
+    if e.additions.get_cloned(original.key()) is .Some(addition) { return .Some(addition.length ?? e.length) }
+    if original.key() == e.start.key() { return .Some(e.length) }
+    let rule = e.rule ?? return .None
+    let starts = rule.starts(e.start, atlas.zone(e.start.zone), Span { start: original.instant, end: original.instant + 1 }, mut budget)?
+    if starts.any({ start => start.key() == original.key() }) { .Some(e.length) } else { .None }
+}

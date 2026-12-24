@@ -23,6 +23,11 @@ pub fn Atlas.add(mut a: Atlas, move zone: Zone) -> ZoneId {
     ZoneId { index: a.zones.len() - 1 }
 }
 
+pub fn Atlas.name(mut a: Atlas, move zone: Zone) {
+    let name = zone.name.clone()
+    a.known.insert(name, a.add(move zone))
+}
+
 pub fn Atlas.open(mut a: Atlas, name: str) -> ZoneId needs { std.sys.Fs } fails { Error } {
     if a.known.get_cloned(name) is .Some(id) { return id }
     if !is_zone_name(name) { fail .Expected { what: "a time zone such as Europe/Paris or UTC", found: name.clone() } }

@@ -1,0 +1,106 @@
+namespace daybook
+
+pub struct Property { pub line: u64, pub name: str, pub params: Vec<Param>, pub value: str }
+
+pub struct Param { pub name: str, pub values: Vec<str> }
+
+const LARGEST_CALENDAR: u64 = 4_194_304
+const LONGEST_PROPERTY: u64 = 32_768
+const MOST_PROPERTIES: u64 = 100_000
+
+fn read_properties(data: [u8]) -> Vec<Property> fails { Error } {
+    if data.len() > LARGEST_CALENDAR { fail .TooMany { what: "bytes in a calendar", most: LARGEST_CALENDAR } }
+    let properties: Vec<Property> = []
+    let logical = std.bytes.Bytes.new()
+    let first: u64 = 0
+    let number: u64 = 0
+    let at: u64 = if data.len() >= 3 && data[..3].eq(b"\xef\xbb\xbf") { 3 } else { 0 }
+    while at < data.len() {
+        number += 1
+        let newline = std.bytes.find_byte(data, at, data.len(), '\n')
+        let end = if newline < data.len() && newline > at && data[newline - 1] == '\r' { newline - 1 } else { newline }
+        if data[at] == ' ' || data[at] == '\t' {
+            if logical.is_empty() { fail Error.Impossible("a continuation line has nothing to continue").on_line(number) }
+            logical.push_bytes(data[at + 1..end])
+        } else {
+            if !logical.is_empty() { properties.push(read_property(first, logical)?) }
+            logical.clear()
+            logical.push_bytes(data[at..end])
+            first = number
+        }
+        if logical.len() > LONGEST_PROPERTY { fail Error.TooMany { what: "bytes in one property", most: LONGEST_PROPERTY }.on_line(first) }
+        if properties.len() >= MOST_PROPERTIES { fail .TooMany { what: "properties in a calendar", most: MOST_PROPERTIES } }
+        at = newline + 1
+    }
+    if !logical.is_empty() { properties.push(read_property(first, logical)?) }
+    properties
+}
+
+priv fn read_property(line: u64, bytes: [u8]) -> Property fails { Error } {
+    let text = std.text.from_utf8_slice(bytes) ?? fail Error.Impossible("the text is not UTF-8").on_line(line)
+    try { parse_property(line, text)? } catch { e => fail e.on_line(line) }
+}
+
+priv fn parse_property(line: u64, text: str) -> Property fails { Error } {
+    if has_control_characters(text) { fail .Impossible("control characters are not allowed in a property") }
+    let at = text.skip_bytes(0) { c => c != ':' && c != ';' }
+    let property = Property { line, name: property_name(text[..at].clone())?, params: [], value: "" }
+    while at < text.len() && text.byte(at) == ';' {
+        let from = at + 1
+        at = text.skip_bytes(from) { c => c != '=' }
+        let param = Param { name: property_name(text[from..at].clone())?, values: [] }
+        if property.params.any({ other => other.name == param.name }) { fail .Repeated("parameter ${param.name}") }
+        while at < text.len() && (param.values.is_empty() || text.byte(at) == ',') { param.values.push(param_value(text, mut at)?) }
+        property.params.push(param)
+    }
+    if at >= text.len() || text.byte(at) != ':' { fail .Expected { what: "NAME:VALUE", found: text.clone() } }
+    property.value = text[at + 1..].clone()
+    property
+}
+
+fn has_control_characters(text: str) -> bool {
+    std.slice.any(std.bytes.of_str(text)) { c => c < ' ' && c != '\t' || c == 127 }
+}
+
+fn property_name(text: str) -> str fails { Error } {
+    let valid = text.len() > 0 && text.len() <= 128 && std.slice.all(std.bytes.of_str(text)) { c => std.text.is_ascii_alnum(c) || c == '-' }
+    if valid { text.ascii_upper_str() } else { fail .Expected { what: "a property or parameter name", found: text.clone() } }
+}
+
+priv fn param_value(text: str, mut at: u64) -> str fails { Error } {
+    let quoted = text[at + 1..].starts_with("\"")
+    let from = if quoted { at + 2 } else { at + 1 }
+    at = text.skip_bytes(from) { c => c != '"' && (quoted || c != ':' && c != ';' && c != ',') }
+    let value = text[from..at].clone()
+    let closed = at < text.len() && text.byte(at) == '"'
+    if quoted != closed || !quoted && value.is_empty() { fail .Expected { what: "a parameter value", found: text[from..].clone() } }
+    if quoted { at += 1 }
+    value
+}
+
+pub fn Property.param(p: Property, name: str) -> Option<str> fails { Error } {
+    let i = p.params.find_index({ param => param.name == name }) ?? return .None
+    let values = p.params[i].values
+    if values.len() != 1 || values[0].is_empty() { fail Error.Expected { what: "one $name", found: std.text.join(values, ",") }.on_line(p.line) }
+    .Some(values[0].clone())
+}
+
+pub fn Property.kind(p: Property, usual: str) -> str fails { Error } { (p.param("VALUE")? ?? usual.clone()).ascii_upper_str() }
+
+pub fn Property.text(p: Property) -> str fails { Error } {
+    let text = ""
+    let at: u64 = 0
+    loop {
+        let stop = p.value.skip_bytes(at) { c => c != '\\' }
+        text.push(p.value[at..stop])
+        if stop == p.value.len() { return text }
+        text.push(match if stop + 1 < p.value.len() { p.value.byte(stop + 1) } else { 0 } {
+            'n' | 'N' => "\n",
+            ',' => ",",
+            ';' => ";",
+            '\\' => "\\",
+            _ => fail Error.Expected { what: "n, a comma, a semicolon or a backslash after a backslash", found: p.value.clone() }.on_line(p.line),
+        })
+        at = stop + 2
+    }
+}

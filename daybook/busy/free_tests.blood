@@ -1,0 +1,108 @@
+namespace daybook
+
+fn press_hours(shifts: str) -> Hours needs { std.sys.Fs } fails { Error } { Hours.working(WorkCalendar.open("examples/press.work")?, parse_shifts(shifts)?) }
+
+fn all_week(shifts: str) -> Hours fails { Error } { Hours.weekly(EVERY_DAY, parse_shifts(shifts)?) }
+
+fn office() -> Hours fails { Error } { Hours.weekly(OFFICE_DAYS, parse_shifts("09:00-17:00")?) }
+
+fn capacity(names: [str], home: str, first: str, end: str, hours: Hours, minimum: i64, by: Grouping, buffers: Buffers) -> CapacityView needs { std.sys.Fs } fails { Error } {
+    let (agenda, atlas) = planned(names, home, first, end, buffers)?
+    agenda.capacity(hours, minimum, by, atlas)?
+}
+
+test "free time respects shifts, special openings, two calendars and a shortest length" {
+    provide { std.sys.SystemFs } {
+        let hours = press_hours("09:00-12:00,13:00-19:00")?
+        let (agenda, atlas) = planned(["press", "shift"], "Europe/Stockholm", "2026-03-07", "2026-03-08", Buffers {})?
+        let view = agenda.free_view(hours, minutes(90), atlas)?
+        assert view.open_seconds == 9 * 3600 && view.blocked_seconds == 5 * 3600 && view.free_seconds == 4 * 3600 && view.usable_seconds == 2 * 3600
+        assert view.ranges.len() == 1 && view.ranges[0].start == "2026-03-07T15:00:00+01:00" && view.ranges[0].end_exclusive == "2026-03-07T17:00:00+01:00"
+        let (padded, atlas) = planned(["press", "shift"], "Europe/Stockholm", "2026-03-07", "2026-03-08", Buffers { before: minutes(15), after: minutes(15) })?
+        let view = padded.free_view(hours, minutes(90), atlas)?
+        assert view.ranges.len() == 1 && view.ranges[0].start == "2026-03-07T15:15:00+01:00" && view.usable_seconds == 5400
+    }
+}
+
+test "opening hours can be looked at without any calendar" {
+    provide { std.sys.SystemFs } {
+        let (week, atlas) = planned([], "UTC", "2026-03-02", "2026-03-09", Buffers {})?
+        assert week.free_view(office()?, 1, atlas)?.free_seconds == 40 * 3600
+        let (closed, atlas) = planned([], "UTC", "2026-03-06", "2026-03-07", Buffers {})?
+        assert closed.free_view(press_hours("09:00-17:00")?, 1, atlas)?.open_seconds == 0
+    }
+}
+
+test "an event before the first date can block its beginning" {
+    provide { std.sys.SystemFs } {
+        for (ignore_tentative, blocked) in [(false, 10_800i64), (true, 9000)] {
+            let (agenda, atlas) = planned(["press"], "Europe/Stockholm", "2026-03-08", "2026-03-09", Buffers { after: minutes(720), ignore_tentative })?
+            let view = agenda.free_view(all_week("00:00-07:00")?, 1, atlas)?
+            assert view.blocked_seconds == blocked && view.free_seconds == 7 * 3600 - blocked
+        }
+    }
+}
+
+test "parts of weeks keep the number of the whole week" {
+    provide { std.sys.SystemFs } {
+        let view = capacity(["inventory"], "Europe/Stockholm", "2026-12-23", "2027-01-09", office()?, minutes(90), .Week(.Monday), Buffers {})?
+        assert view.periods.len() == 3 && view.periods[0].partial && !view.periods[1].partial && view.periods[2].period == "2027-W01" && view.periods[2].partial
+        let row = view.periods[1]
+        assert row.period == "2026-W53" && row.first.iso() == "2026-12-28" && row.end_exclusive.iso() == "2027-01-04" && row.peak_events == 2
+        assert row.open_seconds == 144_000 && row.blocked_seconds == 8100 && row.busy_seconds == 8100 && row.simultaneous_seconds == 1800 && row.outside_seconds == 0
+        assert view.total.free_seconds == 364_500 && view.total.usable_seconds == view.total.free_seconds
+        let padded = capacity(["inventory"], "Europe/Stockholm", "2026-12-28", "2026-12-29", office()?, minutes(360), .Week(.Monday), Buffers { before: 900, after: 900 })?
+        assert padded.total.busy_seconds == 9900 && padded.total.blocked_seconds == 9000 && padded.total.outside_seconds == 900 && padded.total.usable_seconds == 0
+    }
+}
+
+test "the shortest opening is measured across midnight, before the days are cut" {
+    provide { std.sys.SystemFs } {
+        let hours = all_week("22:00-03:00")?
+        let days = capacity([], "America/New_York", "2026-10-30", "2026-11-03", hours, minutes(300), .Day, Buffers {})?
+        assert days.total.longest_free_seconds == 21_600 && days.total.usable_seconds == 57_600
+        assert days.periods[2].elapsed_seconds == 90_000 && days.periods[2].usable_seconds == 21_600 && days.periods[2].longest_free_seconds == 14_400
+        assert days.periods[0].usable_seconds == 7200 && days.periods[3].usable_seconds == 10_800 && days.periods[3].free_seconds == 18_000
+        let months = capacity([], "America/New_York", "2026-10-30", "2026-11-03", hours, minutes(300), .Month, Buffers {})?
+        assert months.periods.len() == 2 && months.periods[0].period == "2026-10" && months.total.usable_seconds == days.total.usable_seconds
+    }
+}
+
+test "work outside hours, tentative time and overlaps stay apart" {
+    provide { std.sys.SystemFs } {
+        let hours = Hours.weekly(OFFICE_DAYS, parse_shifts("10:00-14:00")?)
+        let view = capacity(["reading-final", "reading-desk"], "Europe/Stockholm", "2026-03-27", "2026-03-31", hours, minutes(90), .Day, Buffers {})?
+        assert view.periods[2].elapsed_seconds == 82_800 && view.periods[2].tentative_only_seconds == 3600
+        assert view.periods[0].outside_seconds == 600 && view.periods[1].outside_seconds == 9900
+        assert view.periods[1].blocked_seconds == 0 && view.periods[1].simultaneous_seconds == 5400
+        let firm = capacity(["reading-final", "reading-desk"], "Europe/Stockholm", "2026-03-27", "2026-03-31", hours, minutes(90), .Day, Buffers { ignore_tentative: true })?
+        assert firm.total.tentative_only_seconds == 0 && firm.total.outside_seconds == 10_500 && firm.total.free_seconds == view.total.free_seconds
+        let bench = capacity(["bench"], "UTC", "2026-03-07", "2026-03-09", all_week("08:00-16:00")?, 1, .Week(.Sunday), Buffers {})?
+        let row = bench.periods[0]
+        assert bench.week_start == "SU" && bench.periods.len() == 2 && row.partial && row.open_seconds == 28_800 && row.busy_seconds == 10_800 && row.blocked_seconds == 9000
+        assert row.outside_seconds == 1800 && row.tentative_only_seconds == 2700 && row.free_seconds == 19_800
+    }
+}
+
+test "a skipped date is a day of no length" {
+    provide { std.sys.SystemFs } {
+        let view = capacity([], "Pacific/Apia", "2011-12-29", "2012-01-01", all_week("00:00-24:00")?, 1, .Day, Buffers {})?
+        assert view.periods.len() == 3 && view.periods[1].elapsed_seconds == 0 && view.periods[1].peak_events == 0 && view.periods[1].free_seconds == 0
+        assert view.total.free_seconds == 172_800 && view.total.longest_free_seconds == 172_800
+    }
+}
+
+test "when midnight comes twice, the second evening still belongs to its own date" {
+    provide { std.sys.SystemFs } {
+        for by in [Grouping.Day, .Month] {
+            let view = capacity(["midnight"], "America/St_Johns", "2009-10-31", "2009-11-02", all_week("23:15-23:45")?, 1, by, Buffers {})?
+            assert view.total.elapsed_seconds == 49 * 3600 && view.total.busy_seconds == 1800
+            assert view.periods[0].elapsed_seconds == 89_940 && view.periods[0].blocked_seconds == 1800 && view.periods[0].open_seconds == 3600
+            assert view.periods[1].elapsed_seconds == 86_460 && view.periods[1].blocked_seconds == 0 && view.periods[1].open_seconds == 1800
+        }
+        let one = capacity([], "America/St_Johns", "2009-10-31", "2009-11-01", all_week("00:00-24:00")?, minutes(1441), .Day, Buffers {})?
+        assert one.total.usable_seconds == 0 && one.total.longest_free_seconds == DAY_SECONDS
+        let both = capacity([], "America/St_Johns", "2009-10-31", "2009-11-02", all_week("00:00-24:00")?, minutes(1441), .Day, Buffers {})?
+        assert both.total.usable_seconds == 49 * 3600 && both.periods[0].longest_free_seconds == DAY_SECONDS && both.periods[1].longest_free_seconds == DAY_SECONDS
+    }
+}

@@ -1,0 +1,264 @@
+namespace daybook
+
+fn reading_room(names: [str]) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let home = atlas.open("Europe/Stockholm")?
+    let window = Window.new(atlas.zone(home), Day.parse("2026-03-27")?, Day.parse("2026-03-31")?)?
+    let paths = ["examples/$name.ics" for name in names]
+    let agenda = Agenda.open(paths, home, window, .None, mut atlas)?
+    (agenda, atlas)
+}
+
+fn program(version: str, buffers: Buffers, mut atlas: Atlas) -> Agenda needs { std.sys.Fs } fails { Error } {
+    let home = atlas.open("Europe/Stockholm")?
+    let window = Window.new(atlas.zone(home), Day.parse("2026-03-27")?, Day.parse("2026-03-31")?)?
+    Agenda.open(["examples/reading-$version.ics"], home, window, .Some(buffers), mut atlas)?
+}
+
+fn compared(old: str, new: str, buffers: Buffers, times_only: bool) -> ChangeReport needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let comparison = Comparison { old: program(old, buffers, mut atlas)?, new: program(new, buffers, mut atlas)?, against: program("desk", buffers, mut atlas)?, buffers }
+    comparison.report(times_only, atlas)?
+}
+
+fn altered(change: (mut Agenda) -> ()) -> ChangeReport needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let old = program("draft", Buffers {}, mut atlas)?
+    let new = old.clone()
+    change(mut new)
+    let against = Agenda.new(old.home, old.window.clone(), .Some(Buffers {}))
+    Comparison { old, new, against, buffers: Buffers {} }.report(false, atlas)?
+}
+
+test "several calendars are listed in the order of real time" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let home = atlas.open("Europe/Stockholm")?
+        let window = Window.new(atlas.zone(home), Day.parse("2026-03-07")?, Day.parse("2026-03-08")?)?
+        let agenda = Agenda.open(["examples/press.ics", "examples/shift.ics"], home, window, .None, mut atlas)?
+        let view = agenda.view(atlas)
+        assert view.events.len() == 6 && view.sources.len() == 2
+        assert view.events[0].all_day && view.events[0].end_exclusive == "2026-03-09" && !view.events[0].busy
+        assert view.events[1].source == 0 && view.events[1].start == "2026-03-07T10:00:00+01:00"
+        assert view.events[2].source == 1 && view.events[2].start == "2026-03-07T13:00:00+01:00"
+        assert view.events[3].status == .Tentative && view.events[3].busy && !view.events[4].busy && view.events[4].uid == "press-collect-26"
+        assert view.events[5].uid == "relay-handoff" && view.events[5].calendar == "Courier relay"
+        agenda.keep(true, "")
+        assert agenda.items.len() == 4
+        agenda.keep(false, "North MILL")
+        assert agenda.items.len() == 1 && agenda.details(agenda.items[0]).uid == "press-open-26"
+    }
+}
+
+test "a window holds points at its start and events that reach into it" {
+    let day = window("1970-01-01", "1970-01-02")?
+    assert day.holds(0, 0) && !day.holds(-30, 0) && !day.holds(86_400, 86_400) && !day.holds(86_400, 90_000) && day.holds(-1, 86_600)
+    assert (try window("1970-01-02", "1970-01-02")) is .Err(_)
+    provide { std.sys.SystemFs } {
+        let (agenda, atlas) = example("press", "UTC", "2026-03-17", "2026-03-18")?
+        let entry = agenda.view(atlas).events[0]
+        assert agenda.items.len() == 1 && entry.start == "2026-03-16" && entry.end_exclusive == "2026-03-18"
+    }
+}
+
+test "an hour that begins and ends at the same reading shows two offsets" {
+    provide { std.sys.SystemFs } {
+        let (agenda, atlas) = example("shift", "America/New_York", "2026-11-01", "2026-11-02")?
+        let entry = agenda.view(atlas).events[0]
+        assert entry.start == "2026-11-01T01:30:00-04:00" && entry.end_exclusive == "2026-11-01T01:30:00-05:00" && entry.seconds == 3600
+    }
+}
+
+test "both parts of a date with two midnights belong to it" {
+    provide { std.sys.SystemFs } {
+        let (prior, atlas) = example("midnight", "America/St_Johns", "2009-10-31", "2009-11-01")?
+        assert prior.items.len() == 2 && prior.details(prior.items[1]).uid == "inspection" && prior.items[1].span.start - prior.items[0].span.start == 3600
+        let day = prior.board("Night", false, atlas)?.days[0]
+        assert day.seconds == 89_940 && day.parts.len() == 2 && day.busy_seconds == 1800
+        let (next, atlas) = example("midnight", "America/St_Johns", "2009-11-01", "2009-11-02")?
+        assert next.items.len() == 1 && next.details(next.items[0]).uid == "ledger" && next.board("Day", false, atlas)?.days[0].seconds == 86_460
+    }
+}
+
+test "an exported calendar reads back the same" {
+    provide { std.sys.SystemFs } {
+        let (agenda, _) = example("press", "Europe/Stockholm", "2026-03-01", "2026-03-18")?
+        let text = agenda.export(parse_utc("2026-02-20T08:30:45Z")?)?
+        assert text.ends_with("END:VCALENDAR\r\n") && !text.contains("CANCELLED") && !text.contains("VALARM") && text.contains("DTSTAMP:20260220T083045Z")
+        assert text.contains("DTSTART;VALUE=DATE:20260316\r\nDTEND;VALUE=DATE:20260318\r\n") && text.contains("DTSTART:20260307T131500Z\r\nDTEND:20260307T140000Z")
+        assert text.contains("DTSTART:20260307T160000Z\r\nSUMMARY:Last courier") && text.contains("SEQUENCE:2\r\n")
+        let atlas = Atlas.new()
+        let scope = Scope { home: atlas.open("Europe/Stockholm")?, zones: Map.new() }
+        let copy = Agenda.new(scope.home, agenda.window.clone(), .None)
+        copy.add(Calendar.read(Document.parse(text)?, scope, atlas, "Copy")?, atlas)?
+        copy.sort()
+        assert copy.items.len() == agenda.items.len()
+        for i in 0..copy.items.len() {
+            let (a, b) = (agenda.items[i], copy.items[i])
+            assert a.span == b.span && a.whole_days == b.whole_days && std.json.encode(agenda.view(atlas).events[i].summary) == std.json.encode(copy.view(atlas).events[i].summary)
+            assert agenda.details(a).description == copy.details(b).description && agenda.details(a).status == copy.details(b).status
+        }
+    }
+}
+
+test "every occurrence of a series is exported under its own UID" {
+    provide { std.sys.SystemFs } {
+        let agenda = Agenda.new(UTC, window("2026-02-01", "2026-02-03")?, .None)
+        assert (try agenda.export(0)) is .Err(_)
+        let work = event("DTSTART;VALUE=DATE:20260201\nRRULE:FREQ=DAILY;COUNT=2")?
+        agenda.add(work, Atlas.new())?
+        let text = agenda.export(0)?
+        assert !text.contains("RRULE") && text.contains("UID:study/20260201\r\n") && text.contains("UID:study/20260202\r\n")
+        agenda.add(work, Atlas.new())?
+        assert (try agenda.export(0)) is .Err(_)
+    }
+}
+
+test "a page keeps titles and places but no UIDs, notes or file names" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let home = atlas.open("Europe/Stockholm")?
+        let window = Window.new(atlas.zone(home), Day.parse("2026-03-01")?, Day.parse("2026-04-13")?)?
+        let agenda = Agenda.open(["examples/spring-fair.ics", "examples/workshops.ics", "examples/reading-final.ics", "examples/reading-desk.ics"], home, window, .None, mut atlas)?
+        let board = agenda.board("Spring program", false, atlas)?
+        assert board.sources[0] == "Print floor" && board.sources.len() == 4 && board.days.len() == 43
+        assert board.days[27].parts.len() == 7 && board.days[27].lanes == 2 && board.days[27].conflict_seconds == 5400
+        assert board.days[28].seconds == 82_800 && board.days[28].sections.len() == 2
+        let json = std.json.encode(board)
+        for word in ["Marbled paper", "Wash room", "Gallery, door 2"] { assert json.contains(word) }
+        for secret in ["midnight-colours", "Enter at the gallery", "Use the garden exit", "20260328T090000Z", ".ics"] { assert !json.contains(secret) }
+        let masked = agenda.board("Hours", true, atlas)?
+        let json = std.json.encode(masked)
+        assert masked.sources[0] == "Calendar 1" && masked.events.len() == agenda.items.len()
+        for secret in ["Reading room", "Woodcut", "Studio A", "Door desk", "Gallery", "tour", "workshops"] { assert !json.contains(secret) }
+        for event in masked.events { assert event.location == "" && (!event.busy || event.title == "Reserved") }
+    }
+}
+
+test "a calendar without a name is numbered instead of showing its file name" {
+    provide { std.sys.SystemFs } {
+        let agenda = Agenda.new(UTC, window("2026-03-01", "2026-03-05")?, .None)
+        let document = document("BEGIN:VEVENT\nUID:a\nDTSTART:20260301T100000Z\nEND:VEVENT")?
+        agenda.add(Calendar.read(document, Scope { home: UTC, zones: Map.new() }, Atlas.new(), "private.ics")?, Atlas.new())?
+        let board = agenda.board("Program", false, Atlas.new())?
+        assert board.sources[0] == "Calendar 1" && board.events[0].title == "Reminder" && board.days.len() == 4 && board.days[1].busy_seconds == 0
+        assert (try Agenda.new(UTC, window("2026-01-01", "2027-01-03")?, .None).board("Long", false, Atlas.new())) is .Err(_)
+    }
+}
+
+test "days of a page measure elapsed time and skip dates that never happened" {
+    provide { std.sys.SystemFs } {
+        for (name, first, end, seconds) in [("America/New_York", "2026-11-01", "2026-11-03", [90_000i64, 86_400, 0]), ("Pacific/Apia", "2011-12-29", "2012-01-01", [86_400, 0, 86_400])] {
+            let atlas = Atlas.new()
+            let home = atlas.open(name)?
+            let window = Window.new(atlas.zone(home), Day.parse(first)?, Day.parse(end)?)?
+            let board = Agenda.new(home, window, .None).board("Days", false, atlas)?
+            for i in 0..board.days.len() { assert board.days[i].seconds == seconds[i] && board.days[i].sections.is_empty() == (seconds[i] == 0) }
+        }
+    }
+}
+
+test "a visit over midnight appears on both days" {
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let home = atlas.open("Europe/Stockholm")?
+        let window = Window.new(atlas.zone(home), Day.parse("2026-03-27")?, Day.parse("2026-03-31")?)?
+        let agenda = Agenda.new(home, window, .None)
+        let visit = "BEGIN:VEVENT\nUID:a\nDTSTART:20260328T220000Z\nDTEND:20260329T220000Z\nEND:VEVENT"
+        agenda.add(calendar("$visit\nBEGIN:VEVENT\nUID:b\nDTSTART:20260329T220000Z\nEND:VEVENT", "UTC", mut atlas)?, atlas)?
+        agenda.sort()
+        let days = agenda.board("Visit", false, atlas)?.days
+        assert days[1].parts.len() == 1 && days[1].parts[0].after && !days[1].parts[0].before && days[1].busy_seconds == 3600
+        assert days[2].parts.len() == 1 && days[2].parts[0].before && !days[2].parts[0].after && days[2].busy_seconds == 23 * 3600
+        assert days[3].parts.len() == 1 && days[3].parts[0].position.start == 0 && days[3].parts[0].lane == 0 && days[3].busy_seconds == 0
+    }
+}
+
+test "overlapping visits take the fewest lanes, and touching ones share a lane" {
+    provide { std.sys.SystemFs } {
+        let (program, atlas) = reading_room(["reading-final"])?
+        let days = program.board("Program", false, atlas)?.days
+        assert days[1].lanes == 2 && days[1].conflict_seconds == 1800 && days[1].parts[0].conflict_seconds == 1800 && days[1].parts[1].conflict_seconds == 1800
+        assert days[2].parts[0].lane == 0 && days[2].parts[1].lane == 1 && days[2].busy_seconds == 3600 && days[2].seconds == 82_800
+        let agenda = Agenda.new(UTC, window("2026-03-01", "2026-03-02")?, .None)
+        agenda.add(event("DTSTART:20260301T100000Z\nDURATION:PT9M\nRRULE:FREQ=MINUTELY;COUNT=100")?, Atlas.new())?
+        let day = agenda.board("Minutes", false, Atlas.new())?.days[0]
+        assert day.lanes == 9 && day.busy_seconds == 108 * 60 && day.conflict_seconds == 106 * 60
+        let ends: Vec<i64> = Vec.filled(9, 0)
+        for part in day.parts {
+            assert part.span.start >= ends[part.lane - 1]
+            ends[part.lane - 1] = part.span.end
+        }
+    }
+}
+
+test "a comparison names what moved, changed, came and went" {
+    provide { std.sys.SystemFs } {
+        let report = compared("draft", "final", Buffers {}, false)?
+        let counts = report.counts.get()?
+        assert report.changes.len() == 6 && counts.unchanged == 3 && counts.entered == 1 && counts.left == 2 && counts.moved == 1 && counts.resized == 1 && counts.edited == 1
+        assert counts.sequence_increased == 6 && compared("final", "draft", Buffers {}, false)?.counts.get()?.sequence_decreased == 6
+        let tour = report.changes[1]
+        assert tour.uid == "tour" && tour.action == .Moved && tour.recurrence_id == "20260328T090000Z" && tour.fields.view_of().eq([Difference.Start, .Location])
+        let (before, after) = (tour.before.clone().get()?, tour.after.clone().get()?)
+        assert before.sequence == 0 && after.sequence == 1 && before.event.start == "2026-03-28T10:00:00+01:00"
+        assert after.event.start == "2026-03-28T11:30:00+01:00" && after.event.location == "Gallery, door 2"
+        assert compared("final", "final", Buffers {}, false)?.changes.is_empty()
+    }
+}
+
+test "a comparison of times alone gives away no names" {
+    provide { std.sys.SystemFs } {
+        let report = compared("draft", "final", Buffers {}, true)?
+        assert report.changes.is_empty() && report.counts is .None
+        let json = std.json.encode(report)
+        for secret in ["Lantern", "projection", "Gallery", "School arrival", "Reading room", "door desk", ".ics"] { assert !json.contains(secret) }
+    }
+}
+
+test "new and lost time are measured as unions" {
+    provide { std.sys.SystemFs } {
+        let impact = compared("draft", "final", Buffers {}, true)?.impact
+        assert impact.reserved.before_seconds == 19_800 && impact.reserved.after_seconds == 18_000
+        assert impact.reserved.gained_seconds == 7200 && impact.reserved.lost_seconds == 9000
+        assert impact.simultaneous.gained_seconds == 1800 && impact.simultaneous.lost_seconds == 0
+        let against = impact.against.get()?
+        assert against.gained_seconds == 3600 && against.lost_seconds == 1200 && against.gained[0].start == "2026-03-28T11:30:00+01:00"
+        assert against.gained[1].end_exclusive == "2026-03-28T13:30:00+01:00"
+        assert compared("draft", "final", Buffers { ignore_tentative: true }, true)?.impact.reserved.after_seconds == 14_400
+        assert compared("draft", "final", Buffers { before: 600, after: 900 }, true)?.impact.simultaneous.gained_seconds == 3300
+    }
+}
+
+test "comparing the other way round swaps gained and lost time" {
+    provide { std.sys.SystemFs } {
+        let buffers = Buffers { before: 300, after: 600 }
+        let there = compared("draft", "final", buffers, true)?.impact
+        let back = compared("final", "draft", buffers, true)?.impact
+        assert std.json.encode(there.reserved.gained) == std.json.encode(back.reserved.lost)
+        assert std.json.encode(there.simultaneous.gained) == std.json.encode(back.simultaneous.lost)
+        assert std.json.encode(there.against.get()?.lost) == std.json.encode(back.against.get()?.gained)
+    }
+}
+
+test "identity is the UID together with the original time, and doubles are refused" {
+    provide { std.sys.SystemFs } {
+        assert (try altered { new => new.items.push(new.items[0].clone()) }) is .Err(_)
+        let report = altered { new => new.items[0].original = .None }?
+        let counts = report.counts.get()?
+        assert counts.left == 1 && counts.entered == 1
+    }
+}
+
+test "events that only their buffers bring into the window are not changes" {
+    provide { std.sys.SystemFs } {
+        let start = instant("2026-03-26T23:00")?
+        let early = altered { new =>
+            let visit = Occurrence { span: Span { start: start - 900, end: start }, original: .None, ..new.items[0] }
+            new.items.push(visit)
+        }?
+        assert early.changes.is_empty()
+        let longer = altered { new => new.items[0].span = Span { start: new.items[0].span.start + 30, end: new.items[0].span.end + 900 } }?
+        assert longer.changes.len() == 1 && longer.changes[0].action == .Moved && longer.changes[0].fields.view_of().eq([Difference.Start, .Duration])
+    }
+}

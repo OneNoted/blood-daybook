@@ -1,0 +1,97 @@
+namespace daybook
+
+fn search(minutes: i64, step: i64) -> Search { Search { duration: minutes * 60, step: step * 60, allow_overlap: true, limit: 20 } }
+
+test "the grid follows local clocks and starts again at midnight" {
+    assert next_on_grid(-1, 900) == 0 && next_on_grid(-901, 900) == -900 && next_on_grid(20_700, 3600) == 21_600
+    assert next_on_grid(86_399, 420) == 86_400 && next_on_grid(86_400, 420) == 86_400
+    let day = Span { start: 0, end: 7200 }
+    let open = Spans.of([Span { start: 1, end: 3600 }, Span { start: 3800, end: 7200 }])
+    assert grid(open, [Section { span: day, offset: 0 }], 1800, 900, 2)?.view_of().eq([900, 1800, 4500, 5400])
+    for (duration, step, members) in [(60i64, 0i64, 2u64), (0, 60, 2), (60, 60, 400)] {
+        assert (try grid(Spans.of([Span { start: 0, end: DAY_SECONDS }]), [Section { span: Span { start: 0, end: DAY_SECONDS }, offset: 0 }], duration, step, members)) is .Err(_)
+    }
+}
+
+test "a repeated hour offers both of its starts, and a meeting can run through it" {
+    provide { std.sys.SystemFs } {
+        let text = "team America/New_York Review\nmember a required America/New_York East\nhours SU 00:00-04:00"
+        let (autumn, atlas) = plan(text, "2026-11-01", 1)?
+        let found = autumn.suggest(search(60, 30), atlas)?
+        assert found.eligible == 9 && found.choices.len() == 9
+        let (first, second) = (found.choices[2].slot.clone(), found.choices[4].slot.clone())
+        assert first.end_utc == second.start_utc && first.start == "2026-11-01T01:00:00-04:00" && second.start == "2026-11-01T01:00:00-05:00"
+        let (spring, atlas) = plan(text, "2026-03-08", 1)?
+        assert spring.suggest(search(60, 30), atlas)?.eligible == 5
+    }
+}
+
+test "attendance comes first, then the smallest burden on one person" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Ranking\nmember a required UTC A\nhours MO 08:00-13:00\nprefer MO 08:00-10:30\nmember b required UTC B\nhours MO 08:00-13:00\nprefer MO 10:30-13:00\nmember c optional UTC C\nhours MO 09:00-12:00"
+        let (plan, atlas) = plan(text, "2026-03-09", 1)?
+        let apart = Search { allow_overlap: false, limit: 10, ..search(60, 30) }
+        let found = plan.suggest(apart, atlas)?
+        assert found.eligible == 9 && found.choices.len() == 5
+        let best = found.choices[0]
+        assert best.people == 3 && best.worst_outside_seconds == 1800 && best.total_outside_seconds == 3600 && best.slot.start_utc == "2026-03-09T10:00:00Z"
+        assert found.choices[1].people == 3 && found.choices[3].people == 2
+        assert plan.suggest(Search { quorum: .People(3), ..search(60, 30) }, atlas)?.choices.len() == 5
+        assert plan.suggest(Search { distinct_days: true, ..search(60, 30) }, atlas)?.choices.len() == 1
+    }
+}
+
+test "a resource must be free but is not a person" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Samples\nmember a required UTC A\nhours MO 08:00-12:00\nmember b optional UTC B\nhours MO 09:00-10:00\nmember r resource UTC Room\nhours MO 09:00-11:00"
+        let (plan, atlas) = plan(text, "2026-03-09", 1)?
+        let found = plan.suggest(search(60, 60), atlas)?
+        assert found.people == 2 && found.choices.len() == 2 && found.choices[0].people == 2 && found.choices[1].people == 1
+        assert found.choices[1].worst_outside_seconds == 0 && found.choices[1].total_outside_seconds == 0
+        assert Quorum.Everyone.count(plan)? == 2 && (try Quorum.People(3).count(plan)) is .Err(_) && (try Quorum.People(0).count(plan)) is .Err(_)
+    }
+}
+
+test "suggestions show every local clock and who cannot come" {
+    provide { std.sys.SystemFs } {
+        let (week, atlas) = example_plan("press", "2026-03-09", "2026-03-14")?
+        let found = week.suggest(Search { duration: 2700, distinct_days: true, limit: 3 }, atlas)?
+        assert found.choices.len() == 3 && found.people == 3 && found.quorum == 2
+        let best = found.choices[0]
+        assert best.slot.start == "2026-03-09T15:00:00+01:00" && best.people == 3 && best.total_outside_seconds == 0
+        assert best.attendance[1].local_start == "2026-03-09T10:00:00-04:00" && best.attendance[2].local_start == "2026-03-09T14:00:00+00:00"
+        assert best.attendance[3].member.role == .Resource && best.attendance[3].available
+        let (thursday, atlas) = example_plan("press", "2026-03-12", "2026-03-13")?
+        let one = thursday.suggest(Search { duration: 1800, limit: 1 }, atlas)?.choices[0].clone()
+        assert one.people == 2 && !one.attendance[2].available && one.attendance[2].status == .OutsideHours
+        assert thursday.suggest(Search { duration: 1800, quorum: .People(3) }, atlas)?.choices.is_empty()
+    }
+}
+
+test "the organizer can limit weekdays and hours on their own clock" {
+    provide { std.sys.SystemFs } {
+        let (fortnight, atlas) = example_plan("workshop", "2026-03-02", "2026-03-16")?
+        let mondays = Search { days: Weekdays.parse("MO")?, shifts: .Some(parse_shifts("15:00-15:50,16:15-16:45")?), ..search(45, 15) }
+        let found = fortnight.suggest(mondays, atlas)?
+        assert found.eligible == 1 && found.choices[0].slot.start == "2026-03-02T15:00:00+01:00"
+        let (night, atlas) = example_plan("overnight", "2026-11-01", "2026-11-02")?
+        let found = night.suggest(Search { days: Weekdays.parse("SA")?, shifts: .Some(parse_shifts("23:00-02:00")?), ..search(30, 30) }, atlas)?
+        assert found.eligible == 6 && found.choices.filter({ choice => choice.slot.start.starts_with("2026-11-01T01:00") }).len() == 2
+    }
+}
+
+test "a hold is a tentative event with nothing but the given words" {
+    let hold = Hold { uid: "meet-1", stamp: 0, title: "Press, ink; trial", location: "Counter 4" }
+    let visits = [Span { start: 3600, end: 6300 }, Span { start: 90_000, end: 92_700 }]
+    let text = hold.calendar(visits)?
+    provide { std.sys.SystemFs } {
+        let agenda = Agenda.new(UTC, window("1970-01-01", "1970-01-05")?, .None)
+        agenda.add(Calendar.read(Document.parse(text)?, Scope { home: UTC, zones: Map.new() }, Atlas.new(), "Hold")?, Atlas.new())?
+        assert agenda.items.len() == 2 && agenda.items[1].span == visits[1] && agenda.is_busy(agenda.items[0])
+        let details = agenda.details(agenda.items[0])
+        assert details.uid == "meet-1" && details.summary == "Press, ink; trial" && details.location == "Counter 4" && details.status == .Tentative
+    }
+    for word in ["ATTENDEE", "ORGANIZER", "METHOD", "RRULE"] { assert !text.contains(word) }
+    assert (try hold.calendar([])) is .Err(_)
+    for title in ["", " ", "bad\nname"] { assert (try Hold { title: title.clone(), ..hold.clone() }.calendar(visits)) is .Err(_) }
+}

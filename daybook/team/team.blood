@@ -1,0 +1,139 @@
+namespace daybook
+
+@derive(Copy, Eq, std.Json, std.Name, std.FromName)
+@std.Json(rename_all: "lowercase")
+pub enum Role { Required, Optional, Resource }
+
+pub struct Member {
+    pub id: str
+    pub label: str
+    pub role: Role
+    pub zone: ZoneId
+    pub calendars: Vec<str>
+    pub hours: Hours
+    pub preferred: Option<Hours>
+    pub buffers: Buffers
+}
+
+pub struct Team { pub name: str, pub zone: ZoneId, pub members: Vec<Member> }
+
+priv const MOST_MEMBERS: u64 = 32
+priv const MOST_TEAM_CALENDARS: u64 = 64
+priv const LONGEST_NAME: u64 = 180
+
+@derive(Copy)
+priv struct Said { work: bool = false, buffer: bool = false, tentative: bool = false }
+
+pub fn Team.open(path: str, mut atlas: Atlas) -> Team needs { std.sys.Fs } fails { Error } {
+    let data = read_file(path, LARGEST_NOTE)?
+    try { Team.parse(read_text(data)?, path, mut atlas)? } catch { e => fail e.in_file(path) }
+}
+
+fn Team.parse(text: str, path: str, mut atlas: Atlas) -> Team needs { std.sys.Fs } fails { Error } {
+    let team = Team { name: "", zone: UTC, members: [] }
+    let folder = std.path.parent(path) ?? ""
+    let said = Said {}
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        if line.trim_view().is_empty() { continue }
+        try { team.read_line(line, folder, mut said, mut atlas)? } catch { e => fail e.on_line(number) }
+    }
+    if team.count(.Required) == 0 { fail .Missing { what: "a required member", owner: "a team" } }
+    for member in team.members {
+        if !member.hours.has_week() { fail .Missing { what: "hours or a work calendar", owner: "member '${member.id}'" } }
+    }
+    team
+}
+
+pub fn Team.count(t: Team, role: Role) -> u64 { t.members.filter({ member => member.role == role }).len() }
+
+priv fn Team.read_line(mut t: Team, line: str, folder: str, mut said: Said, mut atlas: Atlas) needs { std.sys.Fs } fails { Error } {
+    if has_control_characters(line) { fail .Impossible("control characters are not allowed in a team file") }
+    let rest = line.clone()
+    let word = cut_word(mut rest)
+    if t.name.is_empty() {
+        if word != "team" { fail .Expected { what: "'team ZONE NAME' first", found: line.clone() } }
+        t.zone = atlas.open(cut_word(mut rest))?
+        t.name = named(rest)?
+        return
+    }
+    if word == "member" {
+        if t.members.len() >= MOST_MEMBERS { fail .TooMany { what: "members and resources", most: MOST_MEMBERS } }
+        let id = member_id(cut_word(mut rest))?
+        if t.members.any({ member => member.id == id }) { fail .Repeated("member '$id'") }
+        let role = cut_word(mut rest)
+        let role = std.FromName.from_name<Role>(role) ?? fail .Expected { what: "required, optional or resource", found: role.clone() }
+        let zone = atlas.open(cut_word(mut rest))?
+        t.members.push(Member { id, label: named(rest)?, role, zone, calendars: [], hours: Hours.none(), preferred: .None, buffers: Buffers {} })
+        said = Said {}
+        return
+    }
+    if t.members.is_empty() { fail .Impossible("a member must come before '$word'") }
+    let calendars = t.members.fold(0u64) { sum, member => sum + member.calendars.len() }
+    if word == "calendar" && calendars >= MOST_TEAM_CALENDARS { fail .TooMany { what: "calendars in a team", most: MOST_TEAM_CALENDARS } }
+    let last = t.members.len() - 1
+    t.members[last].read_line(word, rest, folder, mut said)?
+}
+
+priv fn Member.read_line(mut m: Member, word: str, move rest: str, folder: str, mut said: Said) needs { std.sys.Fs } fails { Error } {
+    match word {
+        "calendar" => {
+            if rest.is_empty() { fail .Expected { what: "a calendar file", found: rest } }
+            let path = std.path.join(folder, rest)
+            if m.calendars.contains(path) { fail .Repeated("the calendar '$rest'") }
+            if m.calendars.len() >= MOST_CALENDARS { fail .TooMany { what: "calendars of one member", most: MOST_CALENDARS } }
+            m.calendars.push(path)
+        }
+        "hours" => {
+            if said.work { fail .Together { one: "hours", other: "work" } }
+            m.hours.add_days(Weekdays.parse(cut_word(mut rest))?, parse_shifts(rest)?)?
+        }
+        "work" => {
+            if said.work || m.hours.has_week() || m.hours.exceptions() > 0 { fail .Impossible("'work HOURS FILE' stands once, instead of hours and before any date") }
+            let shifts = parse_shifts(cut_word(mut rest))?
+            m.hours = Hours.working(WorkCalendar.open(std.path.join(folder, rest))?, shifts)
+            said.work = true
+        }
+        "prefer" => {
+            if m.role is .Resource { fail .Impossible("a resource has no preferences") }
+            let hours = m.preferred.take() ?? Hours.none()
+            hours.add_days(Weekdays.parse(cut_word(mut rest))?, parse_shifts(rest)?)?
+            m.preferred = .Some(hours)
+        }
+        "date" => m.hours.set_date(Day.parse(cut_word(mut rest))?, if rest == "closed" { Spans.new() } else { parse_shifts(rest)? })?,
+        "buffer" => {
+            if said.buffer { fail .Repeated("buffer") }
+            m.buffers.before = parse_minutes(cut_word(mut rest))?
+            m.buffers.after = parse_minutes(rest)?
+            said.buffer = true
+        }
+        "tentative" => {
+            if said.tentative { fail .Repeated("tentative") }
+            if rest != "ignore" && rest != "block" { fail .Expected { what: "tentative ignore or tentative block", found: rest } }
+            m.buffers.ignore_tentative = rest == "ignore"
+            said.tentative = true
+        }
+        _ => fail .Expected { what: "member, calendar, hours, work, prefer, date, buffer or tentative", found: word.clone() },
+    }
+}
+
+priv fn named(text: str) -> str fails { Error } {
+    if text.is_empty() || text.len() > LONGEST_NAME { fail .Expected { what: "a name of at most $LONGEST_NAME bytes", found: text.clone() } }
+    text.clone()
+}
+
+pub fn member_id(text: str) -> str fails { Error } {
+    let wanted = "an id of lowercase letters, digits, - and _ that starts with a letter"
+    let valid = std.slice.all(std.bytes.of_str(text)) { c => std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '-' || c == '_' }
+    if text.is_empty() || text.len() > 48 || !valid || !std.text.is_ascii_lower(text.byte(0)) { fail .Expected { what: wanted, found: text.clone() } }
+    text.clone()
+}
+
+pub fn parse_minutes(text: str) -> i64 fails { Error } {
+    let minutes = digits(text) ?? fail .Expected { what: "a number of minutes", found: text.clone() }
+    if minutes > LONGEST_MINUTES { fail .OutOfRange { what: "a number of minutes", low: 0, high: LONGEST_MINUTES } }
+    minutes * 60
+}
+
+priv const LONGEST_MINUTES: i64 = 10_080

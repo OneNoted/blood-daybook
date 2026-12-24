@@ -1,0 +1,177 @@
+namespace daybook
+
+@derive(Eq, Hash)
+struct Costs { missed: Vec<u64>, outside: Vec<i64> }
+
+struct WeekOption { slot: Slot, costs: Costs }
+
+struct RotationWeek { first: Day, eligible: u64, best_people: u64, options: Vec<WeekOption> }
+
+@derive(Copy, Eq, Ord, std.Json)
+pub struct RotationScore {
+    pub max_missed: u64 = 0
+    pub worst_outside: i64 = 0
+    pub total_outside: i64 = 0
+    pub running_missed: u64 = 0
+    pub running_outside: i64 = 0
+}
+
+struct Path { costs: Costs, score: RotationScore, picks: Vec<u64> }
+
+@derive(Copy)
+struct RotationLimits { states: u64 = 12_000, steps: u64 = 120_000 }
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "lowercase")
+pub enum WeekStatus { Unavailable, Unselected, Scheduled }
+
+@derive(std.Json)
+pub struct RotationDate {
+    pub first: Day
+    pub end_exclusive: Day
+    pub eligible: u64
+    pub best_people: u64
+    pub status: WeekStatus
+    pub visit: Option<Suggestion>
+}
+
+@derive(std.Json)
+pub struct RotationView {
+    pub team: str
+    pub zone: str
+    pub window: TimeRange
+    pub people: u64
+    pub quorum: u64
+    pub duration_seconds: i64
+    pub step_seconds: i64
+    pub allowed_misses: u64
+    pub empty_weeks: u64
+    pub meetings: u64
+    pub total_attendance: u64
+    pub score: Option<RotationScore>
+    pub preferences: Vec<Fairness>
+    pub weeks: Vec<RotationDate>
+}
+
+fn Path.start(people: u64) -> Path {
+    Path { costs: Costs { missed: Vec.filled(people, 0), outside: Vec.filled(people, 0) }, score: RotationScore {}, picks: [] }
+}
+
+fn Path.extend(p: Path, option: WeekOption, pick: u64) -> Path {
+    let next = p.clone()
+    next.picks.push(pick)
+    for i in 0..option.costs.missed.len() {
+        next.costs.missed[i] += option.costs.missed[i]
+        next.costs.outside[i] += option.costs.outside[i]
+        next.score.max_missed = std.num.max(next.score.max_missed, next.costs.missed[i])
+        next.score.worst_outside = std.num.max(next.score.worst_outside, next.costs.outside[i])
+    }
+    next.score.total_outside += option.slot.total
+    next.score.running_missed += next.score.max_missed
+    next.score.running_outside += next.score.worst_outside
+    next
+}
+
+fn Path.is_fairer(a: Path, b: Path) -> bool { a.score.cmp(b.score).then_with({ => std.slice.cmp(a.picks, b.picks) }) is .Less }
+
+fn Plan.rotation_weeks(p: Plan, search: Search, quorum: u64, misses: u64, zone: Zone) -> Vec<RotationWeek> fails { Error } {
+    let weeks: Vec<RotationWeek> = []
+    let ends: Vec<i64> = []
+    for i in 0..p.window.weeks(misses)? {
+        let first = p.window.first.plus(7 * i.to_i64())
+        weeks.push(RotationWeek { first, eligible: 0, best_people: 0, options: [] })
+        ends.push(zone.midnight(first.plus(7))?)
+    }
+    let i: u64 = 0
+    for start in p.starts(search, quorum)? {
+        while i < weeks.len() && start >= ends[i] { i += 1 }
+        if i == weeks.len() { break }
+        let span = Span { start, end: start + search.duration }
+        if span.end > ends[i] { continue }
+        if seat_slot(p.seats, span, quorum) is .Some(slot) { weeks[i].offer(p, slot) }
+    }
+    weeks
+}
+
+priv fn RotationWeek.offer(mut w: RotationWeek, plan: Plan, slot: Slot) {
+    w.eligible += 1
+    if slot.people < w.best_people { return }
+    if slot.people > w.best_people { w.options = [] }
+    w.best_people = slot.people
+    let costs = Costs { missed: [], outside: [] }
+    for seat in plan.seats {
+        if seat.member.role is .Resource { continue }
+        let present = seat.free.covers(slot.span)
+        costs.missed.push(if present { 0 } else { 1 })
+        costs.outside.push(if present { seat.outside(slot.span) } else { 0 })
+    }
+    if !w.options.any({ option => option.costs == costs }) { w.options.push(WeekOption { slot, costs }) }
+}
+
+priv fn RotationWeek.useful(w: RotationWeek) -> Vec<u64> {
+    let ideal: Set<Vec<u64>> = Set.new()
+    for option in w.options { if option.slot.total == 0 { let _ = ideal.insert(option.costs.missed.clone()) } }
+    let options = w.options
+    [i for i in 0..options.len() if options[i].slot.total == 0 || !ideal.contains(options[i].costs.missed)]
+}
+
+fn fairest_path(weeks: [RotationWeek], people: u64, limits: RotationLimits) -> Path fails { Error } {
+    let paths: Vec<Path> = [Path.start(people)]
+    let steps: u64 = 0
+    for week in weeks {
+        if week.options.is_empty() { continue }
+        let picks = week.useful()
+        steps += paths.len() * picks.len()
+        let next: Vec<Path> = []
+        let known: Map<Costs, u64> = Map.new()
+        for path in paths {
+            for pick in picks {
+                let longer = path.extend(week.options[pick], pick)
+                if known.get_cloned(longer.costs) is .Some(i) {
+                    if longer.is_fairer(next[i]) { next[i] = longer }
+                    continue
+                }
+                if next.len() >= limits.states || steps > limits.steps { fail .Impossible("there are too many ways to rotate, use fewer weeks, a larger --step or shorter --hours") }
+                known.insert(longer.costs.clone(), next.len())
+                next.push(longer)
+            }
+        }
+        paths = next
+    }
+    let best: u64 = 0
+    for i in 1..paths.len() { if paths[i].is_fairer(paths[best]) { best = i } }
+    paths.swap_remove(best) ?? Path.start(people)
+}
+
+pub fn Plan.rotate(p: Plan, search: Search, misses: u64, atlas: Atlas) -> RotationView fails { Error } {
+    let quorum = search.quorum.count(p)?
+    let zone = atlas.zone(p.zone)
+    let weeks = p.rotation_weeks(search, quorum, misses, zone)?
+    let empty = weeks.filter({ week => week.options.is_empty() }).len()
+    let path: Option<Path> = if empty > misses { .None } else { .Some(fairest_path(weeks, p.people(), RotationLimits {})?) }
+    let view = RotationView {
+        team: p.team.clone(), zone: zone.name.clone(), window: p.range(atlas), people: p.people(), quorum, duration_seconds: search.duration,
+        step_seconds: search.step, allowed_misses: misses, empty_weeks: empty, meetings: 0, total_attendance: 0, score: .None, preferences: [], weeks: [],
+    }
+    for week in weeks {
+        let row = RotationDate {
+            first: week.first, end_exclusive: week.first.plus(7), eligible: week.eligible, best_people: week.best_people,
+            status: if week.options.is_empty() { .Unavailable } else { .Unselected }, visit: .None,
+        }
+        if path is .Some(chosen) && !week.options.is_empty() {
+            row.status = .Scheduled
+            row.visit = .Some(p.describe(week.options[chosen.picks[view.meetings]].slot, atlas))
+            view.meetings += 1
+            view.total_attendance += week.best_people
+        }
+        view.weeks.push(row)
+    }
+    let .Some(chosen) = path else { return view }
+    view.score = .Some(chosen.score)
+    for seat in p.seats {
+        if seat.member.role is .Resource { continue }
+        let i = view.preferences.len()
+        view.preferences.push(Fairness { member: seat.member.clone(), visits: view.meetings - chosen.costs.missed[i], outside_seconds: chosen.costs.outside[i] })
+    }
+    view
+}

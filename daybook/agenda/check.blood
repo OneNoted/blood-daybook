@@ -1,0 +1,63 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct CalendarCheck {
+    pub name: str
+    pub zone: str
+    pub events: u64
+    pub freebusy: Option<FreeBusyCheck>
+    pub recurring: u64 = 0
+    pub additions: u64 = 0
+    pub exclusions: u64 = 0
+    pub detached: u64 = 0
+    pub cancelled_instances: u64 = 0
+    pub all_day: u64 = 0
+    pub floating: u64 = 0
+    pub cancelled: u64 = 0
+    pub tentative: u64 = 0
+    pub transparent: u64 = 0
+    pub points: u64 = 0
+    pub ignored_components: u64
+    pub ignored_alarms: u64
+    pub embedded_zones: Vec<str>
+}
+
+@derive(std.Json)
+pub struct FreeBusyCheck {
+    pub start_utc: str
+    pub end_utc: str
+    pub stamp_utc: str
+    pub periods: u64
+    pub busy_seconds: i64
+    pub tentative_seconds: i64
+    pub unavailable_seconds: i64
+}
+
+pub fn Calendar.check(c: Calendar, home: Zone) -> CalendarCheck {
+    let check = CalendarCheck {
+        name: c.name.clone(), zone: home.name.clone(), events: c.events.len(), freebusy: .None,
+        ignored_components: c.ignored, ignored_alarms: c.alarms, embedded_zones: c.zones.clone(),
+    }
+    if c.report is .Some(report) { check.freebusy = .Some(report.check()) }
+    for event in c.events {
+        check.additions += event.additions.len()
+        check.exclusions += event.exclusions.len()
+        check.detached += event.replacements.len()
+        for change in event.replacements.values_view() { if change.details.status is .Cancelled { check.cancelled_instances += 1 } }
+        if event.repeats() { check.recurring += 1 }
+        if event.start.kind is .Date { check.all_day += 1 }
+        if event.start.kind is .Floating { check.floating += 1 }
+        if event.details.status is .Cancelled { check.cancelled += 1 }
+        if event.details.status is .Tentative { check.tentative += 1 }
+        if event.details.transparent { check.transparent += 1 }
+        if event.length.is_zero() { check.points += 1 }
+    }
+    check
+}
+
+pub fn FreeBusy.check(r: FreeBusy) -> FreeBusyCheck {
+    FreeBusyCheck {
+        start_utc: utc_text(r.coverage.start), end_utc: utc_text(r.coverage.end), stamp_utc: utc_text(r.stamp), periods: r.periods,
+        busy_seconds: r.busy.seconds(), tentative_seconds: r.tentative.seconds(), unavailable_seconds: r.unavailable.seconds(),
+    }
+}

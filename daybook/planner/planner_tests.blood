@@ -1,0 +1,171 @@
+namespace daybook
+
+fn planner(name: str, first: str, end: str, durations: [i64], step: i64) -> Planner needs { std.sys.Fs } fails { Error } {
+    let (plan, atlas) = example_plan(name, first, end)?
+    plan.planner(durations, step, atlas)?
+}
+
+fn workshop() -> Planner needs { std.sys.Fs } fails { Error } { planner("workshop", "2026-03-02", "2026-03-30", [2700, 1800, 3600, 5400], 900)? }
+
+fn show(p: Planner, fragment: str, move gesture: Option<str>) -> Screen fails { Error } {
+    ScreenRequest { planner: p.clone(), fragment: fragment.clone(), gesture, uid: "0123456789abcdef", now: 0 }.answer()?
+}
+
+fn press(p: Planner, screen: Screen, gesture: str) -> Screen fails { Error } { show(p, screen.fragment, .Some(gesture.clone()))? }
+
+fn labels(screen: Screen) -> str {
+    let words = [start.label.clone() for start in screen.starts]
+    std.text.join(words, " ")
+}
+
+test "a planner holds hours and roles but no events or files" {
+    provide { std.sys.SystemFs } {
+        let found = planner("workshop", "2026-03-02", "2026-03-09", [2700], 900)?
+        assert found.rows.len() == 5 && found.people == 4 && found.required == 2 && found.clocks.len() == 4
+        let (plan, atlas) = example_plan("workshop", "2026-03-02", "2026-03-09")?
+        assert found.slots(2700)? == plan.rank(search(45, 15), 2)?.slots && plan.suggest(search(45, 15), atlas)?.eligible == found.slots(2700)?.len()
+        let json = std.json.encode(found)
+        for secret in ["examples/", ".ics", "paper-plan", "Production desk", "Carrier desk", "TZID", "SEQUENCE"] { assert !json.contains(secret) }
+        let back: Planner = std.json.decode(json)?
+        assert std.json.encode(back) == json
+    }
+}
+
+test "each clock of a planner has its own days, up to the last instant" {
+    provide { std.sys.SystemFs } {
+        let found = planner("overnight", "2026-03-07", "2026-03-10", [3600], 1800)?
+        let york = found.clocks[found.clocks.find_index({ clock => clock.name == "America/New_York" }).get()?]
+        assert york.days.len() == 3 && york.days[1].date.iso() == "2026-03-08" && york.days[1].end - york.days[1].start == 82_800
+        assert york.sections.len() == 2 && york.sections[1].span.end == found.window.end + 1 && york.sections[1].offset == -14_400
+        let utc = found.clocks[found.clocks.find_index({ clock => clock.name == "UTC" }).get()?]
+        assert utc.days.len() == 4 && utc.days[3].date.iso() == "2026-03-10"
+    }
+}
+
+test "a planner refuses too many days, doubled durations and too fine a step" {
+    provide { std.sys.SystemFs } {
+        assert (try planner("workshop", "2026-03-02", "2026-05-30", [2700], 900)) is .Err(_)
+        for durations in [[1800i64, 1800], [0, 60], [60, 90_000]] { assert (try planner("workshop", "2026-03-02", "2026-03-04", durations, 900)) is .Err(_) }
+        assert (try planner("workshop", "2026-03-02", "2026-03-04", [2700], 0)) is .Err(_)
+        assert (try planner("workshop", "2026-03-02", "2026-03-04", [60, 120, 180, 240, 300, 360, 420, 480, 540], 900)) is .Err(_)
+    }
+}
+
+test "a planner opens on the best time" {
+    provide { std.sys.SystemFs } {
+        let found = show(workshop()?, "", .None)?
+        assert found.fragment == "#zone=Europe%2FStockholm&date=2026-03-02&minutes=45&people=2&at=1772460000"
+        assert found.month == "March" && found.year == 2026 && found.date == "Monday, 2 March" && !found.earlier_week && found.later_week
+        assert labels(found) == "14:45 15:00 15:15 15:30 15:45" && found.starts[1].best && found.starts[1].selected && found.earlier_start && found.later_start
+        let meeting = found.meeting.get()?
+        assert meeting.start == "15:00" && meeting.end == "15:45" && meeting.rank == 1 && found.place == "Mon, 2 Mar · Stockholm · 45 min"
+        assert found.attendance == "4 of 4 people · 1 resource free" && found.hint == "Within all attendees’ preferences"
+        assert found.people[1].hours == "09:00–09:45" && found.people[1].status == .Some(.Available)
+        assert found.week.len() == 7 && found.week[0].starts == 5 && found.week[6].starts == 0 && found.best_date == .Some("Mon, 2 Mar")
+        assert meeting.copy == "2026-03-02 · 15:00–15:45 Europe/Stockholm (45m)\n2026-03-02T14:00:00Z – 2026-03-02T14:45:00Z"
+        assert meeting.file == "meeting-20260302T140000Z.ics" && meeting.hold.contains("SUMMARY:Meeting hold\r\n") && !meeting.hold.contains("Riverbend")
+    }
+}
+
+test "another clock keeps the meeting, and another length keeps the start" {
+    provide { std.sys.SystemFs } {
+        let p = workshop()?
+        let york = press(p, show(p, "", .None)?, "zone=America/New_York")?
+        assert york.meeting.clone().get()?.start == "09:00" && york.fragment.contains("at=1772460000") && york.zone == "America/New_York" && york.city == "New York"
+        let longer = press(p, york, "duration=3600")?
+        assert longer.meeting.clone().get()?.end == "10:00" && longer.duration == 3600
+        assert press(p, longer, "zone=Nowhere/Land")?.fragment == longer.fragment && press(p, longer, "duration=77")?.fragment == longer.fragment
+    }
+}
+
+test "the day of a clock change is short and says so" {
+    provide { std.sys.SystemFs } {
+        let p = workshop()?
+        let sunday = show(p, "#zone=America/New_York&date=2026-03-08&minutes=60&full=1", .None)?
+        assert sunday.note == "Clocks move forward 1h at 03:00 (new time)" && sunday.ticks.len() == 23 && sunday.starts.is_empty() && sunday.meeting is .None
+        assert sunday.place == "Sun, 8 Mar · New York" && sunday.people[0].hours == "Off" && sunday.advice.clone().get()?.text == "Try Monday, 9 March"
+        let monday = press(p, sunday, "pick=${sunday.advice.clone().get()?.at}")?
+        assert monday.date == "Monday, 9 March" && monday.meeting is .Some(_)
+    }
+}
+
+test "days, weeks and starts can be stepped through to the end" {
+    provide { std.sys.SystemFs } {
+        let p = workshop()?
+        let first = show(p, "", .None)?
+        for (gesture, date) in [("week=1", "Monday, 9 March"), ("week=9", "Sunday, 29 March"), ("day=1", "Tuesday, 3 March"), ("day=-1", "Monday, 2 March"), ("day=900", "Sunday, 29 March"), ("date=3", "Thursday, 5 March")] {
+            assert press(p, first, gesture)?.date == date
+        }
+        assert press(p, first, "start=1")?.meeting.get()?.start == "15:15" && press(p, first, "start=-1")?.meeting.get()?.start == "14:45" && press(p, first, "start=9")?.meeting.get()?.start == "15:00"
+        let last = press(p, first, "day=900")?
+        assert !last.later_week && last.earlier_week && press(p, last, "best")?.date == "Monday, 2 March" && last.week[6].span.seconds() == 23 * 3600
+        for gesture in ["", "jump", "day=x", "sideways=1"] { assert (try press(p, first, gesture)) is .Err(_) }
+    }
+}
+
+test "more people leave fewer starts, and a click finds the nearest one" {
+    provide { std.sys.SystemFs } {
+        let p = workshop()?
+        let tuesday = press(p, show(p, "", .None)?, "date=1")?
+        assert tuesday.starts.len() == 9
+        let late = press(p, tuesday, "near=${tuesday.domain.end}")?
+        assert late.meeting.clone().get()?.start == "17:30" && late.people.any({ guest => guest.status == .Some(.OutsideHours) }) && !late.later_start
+        let everyone = press(p, late, "people=4")?
+        assert everyone.starts.len() < 9 && everyone.quorum == 4 && !everyone.starts.any({ start => start.people < 4 })
+        assert press(p, everyone, "people=9")?.quorum == 4 && press(p, everyone, "people=-3")?.quorum == 2
+    }
+}
+
+test "every ranked start agrees with the hours it was made from, on every clock" {
+    provide { std.sys.SystemFs } {
+        let p = workshop()?
+        for duration in p.durations {
+            for slot in p.slots(duration)? {
+                let present = p.rows.filter { seat => seat.free.covers(slot.span) && seat.member.role != .Resource }
+                assert present.len() == slot.people && present.fold(0i64) { sum, seat => sum + seat.outside(slot.span) } == slot.total
+                for clock in 0..p.clocks.len() {
+                    let view = View.read(p, "zone=${p.clocks[clock].name}&minutes=${duration / 60}&at=${slot.span.start}")?
+                    let day = view.day_shown(p)
+                    assert view.at == .Some(slot.span.start) && view.clock == clock && slot.span.start >= day.start && slot.span.start < day.end
+                    assert View.read(p, view.fragment(p))?.fragment(p) == view.fragment(p)
+                }
+            }
+        }
+    }
+}
+
+test "a repeated hour shows offsets, and a skipped one offers nothing" {
+    provide { std.sys.SystemFs } {
+        let night = planner("overnight", "2026-11-01", "2026-11-02", [1800, 3600], 1800)?
+        let open = show(night, "#date=2026-11-01&minutes=60&full=1", .None)?
+        let repeats = open.starts.filter { start => start.label.starts_with("01:30") }
+        assert repeats.len() == 2 && repeats[0].label == "01:30 −04:00" && repeats[1].label == "01:30 −05:00" && repeats[1].at - repeats[0].at == 3600
+        assert open.ticks.len() == 25 && open.ticks.filter({ tick => tick.hour == 1 && tick.repeated }).len() == 2
+        let first = press(night, open, "pick=${repeats[0].at}")?
+        assert first.meeting.clone().get()?.start == "01:30 −04:00" && first.meeting.clone().get()?.end == "01:30 −05:00"
+        let utc = press(night, first, "zone=UTC")?
+        assert utc.meeting.clone().get()?.start == "05:30" && press(night, utc, "zone=America/New_York")?.fragment == first.fragment
+        let spring = planner("overnight", "2026-03-08", "2026-03-09", [1800], 1800)?
+        assert !show(spring, "", .None)?.starts.any({ start => start.label.starts_with("02:") })
+    }
+}
+
+test "a fragment from anywhere opens the planner" {
+    provide { std.sys.SystemFs } {
+        let p = workshop()?
+        for fragment in ["#", "nonsense", "#zone=Unknown&people=no&minutes=11&at=3", "#minutes=9223372036854775807&people=99999999999999999999&at=-9", "#zone=%ZZ&date=2026-99-99&full=2&&=&at="] {
+            let found = show(p, fragment, .None)?
+            assert found.date == "Monday, 2 March" && found.zone == p.zone
+        }
+        assert show(p, "#zone=Unknown&people=no&minutes=11&at=3&date=2026-03-08", .None)?.starts.is_empty()
+    }
+}
+
+test "a team that never meets still has a planner" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = plan("team UTC A & B </script> 雪\nmember printer required UTC 雪 Reading desk\nhours MO 08:00-14:00\nmember operator required UTC Evening desk\nhours MO 15:00-20:00", "2026-10-05", 1)?
+        let found = show(plan.planner([1800], 900, atlas)?, "", .None)?
+        assert found.starts.is_empty() && found.best_date is .None && found.advice is .None && found.people[0].label == "雪 Reading desk" && found.people[0].hours == "6h"
+        assert (try show(Planner { clocks: [], ..plan.planner([1800], 900, atlas)? }, "", .None)) is .Err(_)
+    }
+}

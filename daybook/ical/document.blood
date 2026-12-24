@@ -1,0 +1,110 @@
+namespace daybook
+
+pub struct Component { pub name: str, pub line: u64, pub properties: Vec<Property>, pub children: Vec<Component> }
+
+pub struct Document {
+    pub name: str
+    pub events: Vec<Component>
+    pub zones: Vec<Component>
+    pub others: Vec<Component>
+    pub alarms: u64
+}
+
+priv const DEEPEST: u64 = 8
+priv const MOST_EVENTS: u64 = 10_000
+
+pub fn Component.find(c: Component, name: str) -> Option<view Property> fails { Error } {
+    let found = c.properties.find_index({ property => property.name == name }) ?? return .None
+    for i in found + 1..c.properties.len() {
+        if c.properties[i].name == name { fail Error.Repeated(name.clone()).on_line(c.properties[i].line) }
+    }
+    .Some(c.properties[found])
+}
+
+pub fn Component.need(c: Component, name: str) -> view Property fails { Error } {
+    if c.find(name)? is .Some(property) {
+        if !property.value.is_empty() { return property }
+    }
+    fail Error.Missing { what: name.clone(), owner: c.name.clone() }.on_line(c.line)
+}
+
+pub fn Component.text(c: Component, name: str) -> Option<str> fails { Error } {
+    if c.find(name)? is .Some(property) { .Some(property.text()?) } else { .None }
+}
+
+pub fn Component.word(c: Component, name: str) -> Option<str> fails { Error } {
+    if c.find(name)? is .Some(property) { .Some(property.value.ascii_upper_str()) } else { .None }
+}
+
+fn Component.wrong(c: Component, why: str) -> Error { Error.Impossible(why.clone()).on_line(c.line) }
+
+pub fn Document.parse(data: [u8]) -> Document fails { Error } {
+    let root = nest(read_properties(data)?)?
+    if root.name != "VCALENDAR" { fail root.wrong("expected a VCALENDAR document") }
+    if root.need("VERSION")?.value != "2.0" { fail root.wrong("only iCalendar 2.0 is supported") }
+    if (root.word("CALSCALE")? ?? "GREGORIAN") != "GREGORIAN" { fail root.wrong("only Gregorian calendars are supported") }
+    if (root.word("METHOD")? ?? "PUBLISH") != "PUBLISH" { fail root.wrong("this is a scheduling message, not a calendar") }
+    let name = root.text("NAME")? ?? root.text("X-WR-CALNAME")? ?? ""
+    let document = Document { name, events: [], zones: [], others: [], alarms: 0 }
+    for part in move root.children { document.sort_in(move part)? }
+    document
+}
+
+priv fn Document.sort_in(mut d: Document, move part: Component) fails { Error } {
+    match part.name {
+        "VEVENT" => {
+            for child in part.children {
+                if child.name != "VALARM" { fail child.wrong("${child.name} does not belong in an event") }
+            }
+            if d.events.len() >= MOST_EVENTS { fail .TooMany { what: "events in a calendar", most: MOST_EVENTS } }
+            d.alarms += part.children.len()
+            d.events.push(part)
+        }
+        "VTIMEZONE" => {
+            let id = part.need("TZID")?
+            for other in d.zones {
+                if other.need("TZID")?.value == id.value { fail Error.Repeated("time zone '${id.value}'").on_line(id.line) }
+            }
+            d.zones.push(part)
+        }
+        "STANDARD" | "DAYLIGHT" | "VALARM" => fail part.wrong("${part.name} does not belong here"),
+        _ => d.others.push(part),
+    }
+}
+
+priv fn nest(move properties: Vec<Property>) -> Component fails { Error } {
+    let open: Vec<Component> = []
+    let root: Option<Component> = .None
+    for property in move properties {
+        let line = property.line
+        if root is .Some(_) { fail Error.Impossible("the calendar has already ended").on_line(line) }
+        if property.name == "BEGIN" {
+            if open.len() >= DEEPEST { fail Error.TooMany { what: "levels of components", most: DEEPEST }.on_line(line) }
+            let name = property.component_name()?
+            if !open.is_empty() && name == "VCALENDAR" || open.len() > 1 && name == "VEVENT" {
+                fail Error.Impossible("$name does not belong in ${open[open.len() - 1].name}").on_line(line)
+            }
+            open.push(Component { name, line, properties: [], children: [] })
+            continue
+        }
+        let component = open.pop() ?? fail Error.Expected { what: "BEGIN:VCALENDAR", found: property.name.clone() }.on_line(line)
+        if property.name != "END" {
+            component.properties.push(property)
+            open.push(component)
+            continue
+        }
+        let name = property.component_name()?
+        if name != component.name { fail Error.Expected { what: "END:${component.name}", found: "END:$name" }.on_line(line) }
+        if open.is_empty() { root = .Some(component) } else {
+            let last = open.len() - 1
+            open[last].children.push(component)
+        }
+    }
+    if open.try_pop() is .Some(component) { fail component.wrong("${component.name} has no END") }
+    root ?? fail .Impossible("the calendar is empty")
+}
+
+priv fn Property.component_name(p: Property) -> str fails { Error } {
+    if !p.params.is_empty() { fail Error.Impossible("${p.name} takes no parameters").on_line(p.line) }
+    try { property_name(p.value)? } catch { e => fail e.on_line(p.line) }
+}

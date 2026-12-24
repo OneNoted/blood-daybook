@@ -1,0 +1,112 @@
+namespace daybook
+
+fn examine(text: str, clock: i64, quorum: u64) -> (Trial, Vec<Obstacle>) needs { std.sys.Fs } fails { Error } {
+    let (plan, _) = plan(text, "2026-03-02", 7)?
+    let obstacles = plan.obstacles()
+    let start = plan.window.outer().start + clock
+    let trial = plan.examine(Span { start, end: start + 3600 }, quorum, mut obstacles)
+    (trial, obstacles)
+}
+
+test "a member can be off shift and reserved without losing the same seconds twice" {
+    provide { std.sys.SystemFs } {
+        let (plan, _) = plan("team UTC Desk\nmember a required UTC A\nhours MO 08:30-12:00", "2026-03-02", 7)?
+        let start = plan.window.outer().start + 8 * 3600
+        plan.seats[0].free = Spans.of([Span { start: start + 2700, end: start + 3600 }])
+        let obstacles = plan.obstacles()
+        let trial = plan.examine(Span { start, end: start + 3600 }, 1, mut obstacles)
+        assert trial.required_blocked == 1 && trial.missing() == 2700 && trial.barriers[0].off_shift == 1800 && trial.barriers[0].reserved == 900
+        assert obstacles[0].sole_barrier == 1 && obstacles[0].off_shift == 1 && obstacles[0].reserved == 1
+    }
+}
+
+test "blocked required people are counted before more guests are asked for" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Studio\nmember a required UTC A\nhours MO 12:00-14:00\nmember b required UTC B\nhours MO 09:00-12:00\nmember r resource UTC Room\nhours MO 09:15-11:00\nmember opt optional UTC Guest\nhours MO 09:00-09:45"
+        let (two, _) = examine(text, 9 * 3600, 2)?
+        assert two.barriers.len() == 2 && two.required_blocked == 1 && two.resources_blocked == 1 && two.optional_needed == 0 && two.slot.people == 1 && two.missing() == 4500
+        let (three, obstacles) = examine(text, 9 * 3600, 3)?
+        assert three.barriers.len() == 3 && three.optional_needed == 1 && three.missing() == 5400 && !obstacles.any({ row => row.sole_barrier > 0 })
+    }
+}
+
+test "the easiest guest is asked, but every guest who would do is counted" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Desk\nmember a required UTC A\nhours MO 09:00-11:00\nmember b optional UTC B\nhours MO 09:30-12:00\nmember c optional UTC C\nhours MO 09:15-12:00"
+        let (trial, obstacles) = examine(text, 9 * 3600, 2)?
+        assert trial.optional_needed == 1 && trial.barriers[0].seat == 2 && trial.missing() == 900
+        assert obstacles[0].available == 1 && obstacles[1].sole_barrier == 1 && obstacles[2].sole_barrier == 1
+    }
+}
+
+test "a time that fits is judged as the ranking judges it" {
+    provide { std.sys.SystemFs } {
+        let (plan, _) = example_plan("workshop", "2026-03-02", "2026-03-04")?
+        let obstacles = plan.obstacles()
+        for start in plan.starts(search(45, 15), 2)? {
+            let span = Span { start, end: start + 2700 }
+            for quorum in 2u64..5 {
+                let trial = plan.examine(span, quorum, mut obstacles)
+                let slot = seat_slot(plan.seats, span, quorum)
+                assert if trial.barriers.is_empty() { slot == .Some(trial.slot) } else { slot is .None }
+            }
+        }
+    }
+}
+
+test "when nothing fits, the nearest time for every group of blocked people is shown" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Review\nmember a required UTC Team\nhours MO 08:00-10:00\nmember b required UTC Desk\nhours MO 09:45-11:00"
+        let (plan, atlas) = plan(text, "2026-03-02", 7)?
+        let mornings = Search { days: Weekdays.parse("MO")?, shifts: .Some(parse_shifts("08:00-11:00")?), ..search(60, 15) }
+        let found = plan.why(mornings, .None, atlas)?
+        assert found.considered == 9 && found.feasible == 0 && found.required_blocked == 9 && found.choices.len() == 3
+        assert found.members[0].sole_barrier == 2 && found.members[1].sole_barrier == 5
+        assert found.choices[0].missing_seconds == 2700 && found.choices[0].barriers[0].member.id == "b" && found.choices[0].slot.start_utc == "2026-03-02T09:00:00Z"
+        assert found.choices[1].slot.start_utc == "2026-03-02T09:45:00Z" && found.choices[2].barriers.len() == 2
+    }
+}
+
+test "when something fits, the ranking decides what is shown" {
+    provide { std.sys.SystemFs } {
+        let (plan, atlas) = example_plan("workshop", "2026-03-02", "2026-03-04")?
+        let options = Search { limit: 3, quorum: .People(3), ..search(45, 15) }
+        let found = plan.why(options, .None, atlas)?
+        let ranked = plan.suggest(options, atlas)?
+        assert found.feasible == ranked.eligible && found.choices.len() == 3
+        for i in 0..3 { assert found.choices[i].fit && found.choices[i].slot.start == ranked.choices[i].slot.start }
+        assert found.insufficient_guests > 0 && found.resources_blocked > 0 && found.required_blocked > 0
+    }
+}
+
+test "one clock can be examined on every day, twice or not at all" {
+    provide { std.sys.SystemFs } {
+        let text = "team America/New_York Review\nmember a required America/New_York Desk\nhours SU 00:00-04:00"
+        let sundays = Search { days: Weekdays.parse("SU")?, ..search(45, 15) }
+        let (autumn, atlas) = plan(text, "2026-10-26", 7)?
+        let twice = autumn.why(sundays, .Some(5401), atlas)?
+        assert twice.feasible == 2 && twice.choices[0].slot.start_utc == "2026-11-01T05:30:01Z" && twice.choices[1].slot.start_utc == "2026-11-01T06:30:01Z"
+        let (spring, atlas) = plan(text, "2026-03-02", 7)?
+        let gap = spring.why(sundays, .Some(9000), atlas)?
+        assert gap.considered == 0 && gap.clock_gaps[0] == "2026-03-08T02:30:00"
+        let late = spring.why(sundays, .Some(85_500), atlas)?
+        assert late.considered == 0 && late.outside_window.len() == 1 && late.clock_gaps.is_empty()
+        assert (try spring.why(Search { limit: 21, ..sundays }, .None, atlas)) is .Err(_)
+    }
+}
+
+test "missing time is shown on the member's clock without the reason for it" {
+    provide { std.sys.SystemFs } {
+        let (monday, atlas) = example_plan("workshop", "2026-03-02", "2026-03-03")?
+        let found = monday.why(Search { quorum: .Everyone, ..search(60, 15) }, .Some(52_200), atlas)?
+        let gap = found.choices[0].barriers[0]
+        assert found.considered == 1 && found.feasible == 0 && gap.member.id == "dispatch" && gap.missing_seconds == 900
+        assert gap.reserved.len() == 1 && gap.reserved[0].start == "2026-03-02T08:30:00-05:00" && gap.reserved[0].end_exclusive == "2026-03-02T08:45:00-05:00"
+        let json = std.json.encode(found)
+        for secret in ["Carrier desk", "dispatch.ics", "dispatch-sort", "Paper and ink briefing"] { assert !json.contains(secret) }
+        let (tuesday, atlas) = example_plan("workshop", "2026-03-03", "2026-03-04")?
+        let item = tuesday.why(Search { quorum: .Everyone, ..search(45, 15) }, .Some(63_000), atlas)?.choices[0].clone()
+        assert !item.fit && item.optional_needed == 1 && item.barriers[0].member.id == "bindery" && item.barriers[0].off_shift[0].start == "2026-03-03T17:45:00+01:00"
+        assert item.barriers[0].off_shift_seconds == 1800 && item.barriers[0].reserved_seconds == 0
+    }
+}

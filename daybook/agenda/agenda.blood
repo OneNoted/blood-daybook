@@ -1,0 +1,164 @@
+namespace daybook
+
+pub struct Agenda {
+    pub home: ZoneId
+    pub window: Window
+    pub buffers: Option<Buffers>
+    pub sources: Vec<CalendarCheck>
+    pub reports: Vec<Report>
+    pub items: Vec<Occurrence>
+    priv details: Vec<Details>
+}
+
+pub struct Report { pub source: u64, pub busy: FreeBusy, pub held: Spans }
+
+pub struct Occurrence {
+    pub source: u64
+    priv details: u64
+    pub span: Span
+    pub zone: ZoneId
+    pub whole_days: Option<WholeDays>
+    pub original: Option<Moment>
+}
+
+@derive(Copy, Eq)
+pub struct WholeDays { pub first: Day, pub count: i64 }
+
+pub const MOST_CALENDARS: u64 = 32
+
+pub fn Agenda.new(home: ZoneId, move window: Window, buffers: Option<Buffers>) -> Agenda {
+    Agenda { home, window, buffers, sources: [], reports: [], items: [], details: [] }
+}
+
+pub fn Agenda.open(paths: [str], home: ZoneId, move window: Window, buffers: Option<Buffers>, mut atlas: Atlas) -> Agenda needs { std.sys.Fs } fails { Error } {
+    let agenda = Agenda.new(home, move window, buffers)
+    for path in paths {
+        let calendar = Calendar.open(path, home, mut atlas)?
+        try { agenda.add(calendar, atlas)? } catch { e => fail e.in_file(path) }
+    }
+    agenda.sort()
+    agenda
+}
+
+pub fn Agenda.add(mut a: Agenda, calendar: Calendar, atlas: Atlas) fails { Error } {
+    let source = a.sources.len()
+    a.sources.push(calendar.check(atlas.zone(a.home)))
+    if calendar.report is .Some(report) { a.add_report(source, report)?; return }
+    let buffers = a.buffers ?? Buffers {}
+    let reach = Spans.of([span.widen(buffers.after, buffers.before) for span in a.window.spans.view()])
+    let budget = Budget {}
+    for event in calendar.events {
+        let shared: Option<u64> = .None
+        let visits = try { event.occurrences(atlas, reach.outer(), mut budget)? } catch { e => fail e.on_line(event.line) }
+        for visit in visits {
+            if visit.start.instant >= reach.outer().end { continue }
+            let span = Span { start: visit.start.instant, end: visit.start.end(visit.length, atlas)? }
+            if !touches(reach, span.start, span.end) { continue }
+            if a.items.len() >= MOST_OCCURRENCES { fail .TooMany { what: "occurrences, shorten the date range", most: MOST_OCCURRENCES } }
+            let details = match visit.replacement {
+                .Some(i) => a.keep_details(event.replacements.values_view()[i].details),
+                .None => shared ?? a.keep_details(event.details),
+            }
+            if visit.replacement is .None { shared = .Some(details) }
+            let whole_days: Option<WholeDays> = if visit.start.kind is .Date { .Some(WholeDays { first: visit.start.wall.day(), count: visit.length.days }) } else { .None }
+            a.items.push(Occurrence { source, details, span, zone: visit.start.zone, whole_days, original: visit.original })
+        }
+    }
+}
+
+priv fn Agenda.keep_details(mut a: Agenda, details: Details) -> u64 {
+    a.details.push(details.clone())
+    a.details.len() - 1
+}
+
+priv fn Agenda.add_report(mut a: Agenda, source: u64, report: FreeBusy) fails { Error } {
+    let buffers = a.buffers ?? fail .Impossible("the calendar holds only free and busy times, no events")
+    let needed = a.window.outer().widen(buffers.after, buffers.before)
+    if needed.overlap(report.coverage) != needed {
+        fail .Impossible("the published times cover ${utc_text(report.coverage.start)} to ${utc_text(report.coverage.end)}, which is not enough for these dates and buffers")
+    }
+    a.reports.push(Report { source, busy: report.widened(buffers), held: report.held(buffers) })
+}
+
+pub fn Agenda.details(a: Agenda, item: Occurrence) -> view Details { a.details[item.details] }
+
+pub fn Agenda.id(a: Agenda, item: Occurrence) -> str { if item.original is .Some(moment) { moment.id() } else { "" } }
+
+pub fn Agenda.is_busy(a: Agenda, item: Occurrence) -> bool { !item.span.is_empty() && !a.details(item).transparent }
+
+pub fn Agenda.sort(mut a: Agenda) {
+    let items = std.mem.take(mut a.items)
+    items.sort_by { x, y =>
+        x.span.start.cmp(y.span.start)
+            .then((y.whole_days is .Some(_)).cmp(x.whole_days is .Some(_)))
+            .then(x.source.cmp(y.source))
+            .then_with() { a.details(x).uid.cmp(a.details(y).uid) }
+            .then_with() { a.id(x).cmp(a.id(y)) }
+    }
+    a.items = items
+}
+
+pub fn Agenda.keep(mut a: Agenda, only_busy: bool, search: str) {
+    let wanted = search.lower()
+    let items = std.mem.take(mut a.items)
+    items.retain { item => (!only_busy || a.is_busy(item)) && a.details(item).mentions(wanted) }
+    a.items = items
+}
+
+priv fn Details.mentions(d: Details, word: str) -> bool {
+    word.is_empty() || d.summary.lower().contains(word) || d.location.lower().contains(word) ||
+        d.description.lower().contains(word) || d.uid.lower().contains(word)
+}
+
+@derive(std.Json)
+pub struct AgendaEntry {
+    pub source: u64
+    pub calendar: str
+    pub uid: str
+    pub recurrence_id: str
+    pub summary: str
+    pub location: str
+    pub description: str
+    pub status: Status
+    pub transparent: bool
+    pub busy: bool
+    pub all_day: bool
+    pub start: str
+    pub end_exclusive: str
+    pub start_utc: str
+    pub end_utc: str
+    pub seconds: i64
+    pub source_zone: str
+}
+
+@derive(std.Json)
+pub struct AgendaView {
+    pub first: Day
+    pub end_exclusive: Day
+    pub zone: str
+    pub sources: Vec<CalendarCheck>
+    pub events: Vec<AgendaEntry>
+}
+
+pub fn Agenda.entry(a: Agenda, item: Occurrence, atlas: Atlas) -> AgendaEntry {
+    let details = a.details(item)
+    let range = atlas.zone(a.home).range(item.span)
+    if item.whole_days is .Some(days) {
+        range.start = days.first.iso()
+        range.end_exclusive = days.first.plus(days.count).iso()
+    }
+    AgendaEntry {
+        source: item.source, calendar: a.sources[item.source].name.clone(), uid: details.uid.clone(), recurrence_id: a.id(item),
+        summary: details.summary.clone(), location: details.location.clone(), description: details.description.clone(),
+        status: details.status, transparent: details.transparent, busy: a.is_busy(item), all_day: item.whole_days is .Some(_),
+        start: range.start, end_exclusive: range.end_exclusive, start_utc: range.start_utc, end_utc: range.end_utc,
+        seconds: range.seconds, source_zone: atlas.zone(item.zone).name.clone(),
+    }
+}
+
+pub fn Agenda.view(a: Agenda, atlas: Atlas) -> AgendaView {
+    AgendaView {
+        first: a.window.first, end_exclusive: a.window.end, zone: atlas.zone(a.home).name.clone(), sources: a.sources.clone(),
+        events: [a.entry(item, atlas) for item in a.items],
+    }
+}

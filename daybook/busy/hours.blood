@@ -1,0 +1,156 @@
+namespace daybook
+
+pub struct WorkCalendar { pub days: Weekdays, pub exceptions: Map<Day, Exception> }
+
+pub struct Exception { pub open: bool, pub label: str }
+
+priv const MOST_EXCEPTIONS: u64 = 4096
+priv const LONGEST_LABEL: u64 = 200
+
+pub fn WorkCalendar.office() -> WorkCalendar { WorkCalendar { days: OFFICE_DAYS, exceptions: Map.new() } }
+
+pub fn WorkCalendar.parse(text: str) -> WorkCalendar fails { Error } {
+    let calendar = WorkCalendar { days: Weekdays {}, exceptions: Map.new() }
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        if line.trim_view().is_empty() { continue }
+        try { calendar.read_line(line)? } catch { e => fail e.on_line(number) }
+    }
+    if calendar.days.len() == 0 { fail .Missing { what: "a line such as 'week MO TU WE TH FR'", owner: "a work calendar" } }
+    calendar
+}
+
+priv fn WorkCalendar.read_line(mut c: WorkCalendar, line: str) fails { Error } {
+    let rest = line.clone()
+    let action = cut_word(mut rest)
+    if action == "week" {
+        if c.days.len() > 0 { fail .Repeated("the working week") }
+        c.days = Weekdays.parse(std.text.join(rest.split_whitespace(), ","))?
+        return
+    }
+    if action != "open" && action != "closed" { fail .Expected { what: "week, open or closed", found: action } }
+    if c.days.len() == 0 { fail .Impossible("the working week must come first") }
+    let day = Day.parse(cut_word(mut rest))?
+    if c.exceptions.contains(day) { fail .Repeated(day.iso()) }
+    if rest.len() > LONGEST_LABEL { fail .TooMany { what: "bytes in a label", most: LONGEST_LABEL } }
+    if c.exceptions.len() == MOST_EXCEPTIONS { fail .TooMany { what: "exceptions", most: MOST_EXCEPTIONS } }
+    c.exceptions.insert(day, Exception { open: action == "open", label: rest })
+}
+
+fn cut_word(mut rest: str) -> str {
+    let line = rest.trim()
+    let end = line.skip_bytes(0) { c => !std.text.is_ascii_space(c) }
+    rest = line[end..].trim()
+    line[..end].clone()
+}
+
+pub fn WorkCalendar.is_open(c: WorkCalendar, day: Day) -> bool {
+    if c.exceptions.get_view(day) is .Some(exception) { exception.open } else { c.days.contains(day.weekday()) }
+}
+
+pub fn WorkCalendar.count(c: WorkCalendar, start: Day, end: Day) -> i64 {
+    if end <= start { return 0 }
+    let weeks = start.until(end) / 7
+    let count = weeks * c.days.len()
+    let day = start.plus(7 * weeks)
+    while day < end {
+        if c.days.contains(day.weekday()) { count += 1 }
+        day = day.plus(1)
+    }
+    c.exceptions.for_each { day, exception =>
+        if day >= start && day < end && exception.open != c.days.contains(day.weekday()) { count += if exception.open { 1 } else { -1 } }
+    }
+    count
+}
+
+pub fn WorkCalendar.move_by(c: WorkCalendar, start: Day, steps: i64) -> Day fails { Error } {
+    if steps == 0 { return start }
+    let wanted = steps.abs()
+    let furthest = if steps > 0 { start.until(LAST_DAY) } else { FIRST_DAY.until(start) }
+    let low: i64 = 1
+    let high = furthest + 1
+    while low < high {
+        let middle = (low + high) / 2
+        if c.count_from(start, middle, steps > 0) >= wanted { high = middle } else { low = middle + 1 }
+    }
+    if low > furthest { fail .Impossible("the calendar ends before $wanted working days have passed") }
+    start.plus(if steps > 0 { low } else { -low })
+}
+
+priv fn WorkCalendar.count_from(c: WorkCalendar, start: Day, distance: i64, forward: bool) -> i64 {
+    if forward { c.count(start.plus(1), start.plus(distance + 1)) } else { c.count(start.plus(-distance), start) }
+}
+
+@derive(std.Default)
+pub struct Hours { priv week: Vec<Spans>, priv dates: Map<Day, Spans> }
+
+priv const MOST_SHIFTS: u64 = 16
+priv const LONGEST_RANGE: i64 = 3670
+
+pub fn parse_shifts(text: str) -> Spans fails { Error } {
+    let shifts: Vec<Span> = []
+    for shift in text.split(",") {
+        let pair = shift.split_once("-") ?? fail .Expected { what: "hours such as 09:00-12:00,13:00-17:00", found: text.clone() }
+        let start = parse_clock(pair.before)?
+        let end = if pair.after is "24:00" | "24:00:00" { DAY_SECONDS } else { parse_clock(pair.after)? }
+        if start == end { fail .Impossible("the shift '$shift' has no length, write 00:00-24:00 for a whole day") }
+        shifts.push(Span { start, end: if end < start { end + DAY_SECONDS } else { end } })
+    }
+    if shifts.len() > MOST_SHIFTS { fail .TooMany { what: "shifts in a day", most: MOST_SHIFTS } }
+    Spans.of(shifts)
+}
+
+pub fn Hours.none() -> Hours { Hours { week: Vec.filled(7, Spans.new()), dates: Map.new() } }
+
+pub fn Hours.weekly(days: Weekdays, shifts: Spans) -> Hours {
+    let hours = Hours.none()
+    for day in WEEK { if days.contains(day) { hours.week[day.index()] = shifts.clone() } }
+    hours
+}
+
+pub fn Hours.working(calendar: WorkCalendar, shifts: Spans) -> Hours {
+    let hours = Hours.weekly(calendar.days, shifts)
+    calendar.exceptions.for_each { day, exception => hours.dates.insert(day, if exception.open { shifts.clone() } else { Spans.new() }) }
+    hours
+}
+
+pub fn Hours.add_days(mut h: Hours, days: Weekdays, shifts: Spans) fails { Error } {
+    for day in WEEK {
+        if !days.contains(day) { continue }
+        if !h.week[day.index()].is_empty() { fail .Repeated(day.code()) }
+        h.week[day.index()] = shifts.clone()
+    }
+}
+
+pub fn Hours.set_date(mut h: Hours, day: Day, move shifts: Spans) fails { Error } {
+    if h.dates.contains(day) { fail .Repeated(day.iso()) }
+    if h.dates.len() == MOST_EXCEPTIONS { fail .TooMany { what: "exceptions", most: MOST_EXCEPTIONS } }
+    h.dates.insert(day, shifts)
+}
+
+pub fn Hours.has_week(h: Hours) -> bool { h.week.any { shifts => !shifts.is_empty() } }
+
+pub fn Hours.exceptions(h: Hours) -> u64 { h.dates.len() }
+
+pub fn Hours.on(h: Hours, day: Day) -> view Spans {
+    if h.dates.get_view(day) is .Some(shifts) { return shifts }
+    h.week[day.weekday().index()]
+}
+
+pub fn Hours.open(h: Hours, sections: [Section]) -> Spans fails { Error } {
+    let open = Spans.new()
+    if sections.is_empty() { return open }
+    let first = Wall { seconds: sections[0].span.start + sections[0].offset }.day()
+    let last = Wall { seconds: sections[sections.len() - 1].span.end + sections[sections.len() - 1].offset }.day()
+    if first.until(last) > LONGEST_RANGE { fail .Impossible("hours can be compared over ten years at most") }
+    for section in sections {
+        let local = section.span.shift(section.offset)
+        let day = Wall { seconds: local.start }.day().plus(-1)
+        while day.at(0).seconds < local.end {
+            for shift in h.on(day).view() { open.push(shift.shift(day.at(0).seconds).overlap(local).shift(-section.offset)) }
+            day = day.plus(1)
+        }
+    }
+    open
+}

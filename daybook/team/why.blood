@@ -1,0 +1,193 @@
+namespace daybook
+
+@derive(Copy)
+struct Barrier { seat: u64, missing: i64, off_shift: i64, reserved: i64 }
+
+struct Trial { slot: Slot, required_blocked: u64, resources_blocked: u64, optional_needed: u64, barriers: Vec<Barrier> }
+
+@derive(std.Json)
+pub struct Obstacle { pub member: Person, pub available: u64, pub off_shift: u64, pub reserved: u64, pub sole_barrier: u64 }
+
+@derive(std.Json)
+pub struct MissingTime {
+    pub member: Person
+    pub missing_seconds: i64
+    pub off_shift_seconds: i64
+    pub reserved_seconds: i64
+    pub off_shift: Vec<TimeRange>
+    pub reserved: Vec<TimeRange>
+}
+
+@derive(std.Json)
+pub struct ProposedTime {
+    pub fit: bool
+    pub slot: TimeRange
+    pub available_people: u64
+    pub required_blocked: u64
+    pub resources_blocked: u64
+    pub optional_needed: u64
+    pub missing_seconds: i64
+    pub largest_gap_seconds: i64
+    pub barriers: Vec<MissingTime>
+}
+
+@derive(std.Json)
+pub struct Diagnosis {
+    pub team: str
+    pub zone: str
+    pub window: TimeRange
+    pub duration_seconds: i64
+    pub quorum: u64
+    pub people: u64
+    pub considered: u64
+    pub feasible: u64
+    pub required_blocked: u64
+    pub resources_blocked: u64
+    pub insufficient_guests: u64
+    pub clock_gaps: Vec<str>
+    pub outside_window: Vec<str>
+    pub members: Vec<Obstacle>
+    pub choices: Vec<ProposedTime>
+}
+
+priv const MOST_TRIALS: u64 = 20
+
+fn Trial.missing(t: Trial) -> i64 { t.barriers.fold(0i64) { sum, barrier => sum + barrier.missing } }
+
+priv fn Trial.largest(t: Trial) -> i64 { t.barriers.fold(0i64) { most, barrier => std.num.max(most, barrier.missing) } }
+
+priv fn Trial.off_shift(t: Trial) -> i64 { t.barriers.fold(0i64) { sum, barrier => sum + barrier.off_shift } }
+
+priv fn Trial.rank(a: Trial, b: Trial) -> Ordering {
+    a.barriers.len().cmp(b.barriers.len()).then(a.missing().cmp(b.missing())).then(a.largest().cmp(b.largest()))
+        .then(a.off_shift().cmp(b.off_shift())).then(a.slot.rank(b.slot))
+}
+
+fn Plan.obstacles(p: Plan) -> Vec<Obstacle> {
+    [Obstacle { member: seat.member.clone(), available: 0, off_shift: 0, reserved: 0, sole_barrier: 0 } for seat in p.seats]
+}
+
+fn Plan.examine(p: Plan, span: Span, quorum: u64, mut obstacles: Vec<Obstacle>) -> Trial {
+    let trial = Trial { slot: Slot { span, people: 0, worst: 0, total: 0 }, required_blocked: 0, resources_blocked: 0, optional_needed: 0, barriers: [] }
+    let guests: Vec<Barrier> = []
+    let present_guests: u64 = 0
+    for i in 0..p.seats.len() {
+        let seat = p.seats[i]
+        let role = seat.member.role
+        let free = seat.free.seconds_in(span)
+        if free == span.seconds() {
+            obstacles[i].available += 1
+            if role is .Resource { continue }
+            if role is .Optional { present_guests += 1 }
+            let outside = seat.outside(span)
+            trial.slot.people += 1
+            trial.slot.worst = std.num.max(trial.slot.worst, outside)
+            trial.slot.total += outside
+            continue
+        }
+        let open = seat.open.seconds_in(span)
+        let barrier = Barrier { seat: i, missing: span.seconds() - free, off_shift: span.seconds() - open, reserved: open - free }
+        if barrier.off_shift > 0 { obstacles[i].off_shift += 1 }
+        if barrier.reserved > 0 { obstacles[i].reserved += 1 }
+        match role {
+            .Optional => { guests.push(barrier); continue }
+            .Required => trial.required_blocked += 1,
+            .Resource => trial.resources_blocked += 1,
+        }
+        trial.barriers.push(barrier)
+    }
+    let possible = p.required() + present_guests
+    if quorum > possible {
+        trial.optional_needed = quorum - possible
+        let easiest = guests.clone()
+        easiest.sort_by { a, b => a.missing.cmp(b.missing).then(a.off_shift.cmp(b.off_shift)).then(a.seat.cmp(b.seat)) }
+        easiest.truncate(trial.optional_needed)
+        trial.barriers.append_move(easiest)
+    }
+    if trial.barriers.len() == 1 {
+        if trial.optional_needed == 0 { obstacles[trial.barriers[0].seat].sole_barrier += 1 }
+        else { for guest in guests { obstacles[guest.seat].sole_barrier += 1 } }
+    }
+    trial
+}
+
+struct Probes { starts: Vec<i64>, gaps: Vec<str>, outside: Vec<str> }
+
+fn Plan.probes(p: Plan, search: Search, at: Option<i64>, zone: Zone) -> Probes fails { Error } {
+    let probes = Probes { starts: [], gaps: [], outside: [] }
+    let window = p.window.outer()
+    let .Some(clock) = at else {
+        let within = search.organizer_hours(p.sections)? ?? p.window.spans.clone()
+        probes.starts = grid(within, p.sections, search.duration, search.step, p.seats.len())?
+        return probes
+    }
+    let day = p.window.first
+    while day < p.window.end {
+        let wall = day.at(clock)
+        day = day.plus(1)
+        if !search.days.contains(wall.day().weekday()) { continue }
+        let instants: Vec<i64> = match zone.read(wall) {
+            .Once(instant) => [instant],
+            .Twice { first, last } => [first, last],
+            .Skipped { .. } | .Unknown => { probes.gaps.push(wall.iso()); continue }
+        }
+        for start in instants {
+            if start < window.start || start + search.duration > window.end { probes.outside.push(zone.label(start)) } else { probes.starts.push(start) }
+        }
+    }
+    probes.starts.sort()
+    probes
+}
+
+pub fn Plan.why(p: Plan, search: Search, at: Option<i64>, atlas: Atlas) -> Diagnosis fails { Error } {
+    if search.limit > MOST_TRIALS { fail .TooMany { what: "examined times to show", most: MOST_TRIALS } }
+    let quorum = search.quorum.count(p)?
+    let zone = atlas.zone(p.zone)
+    let probes = p.probes(search, at, zone)?
+    let diagnosis = Diagnosis {
+        team: p.team.clone(), zone: zone.name.clone(), window: p.range(atlas), duration_seconds: search.duration, quorum, people: p.people(),
+        considered: probes.starts.len(), feasible: 0, required_blocked: 0, resources_blocked: 0, insufficient_guests: 0,
+        clock_gaps: probes.gaps, outside_window: probes.outside, members: p.obstacles(), choices: [],
+    }
+    let shown: Vec<Trial> = []
+    let nearest: Map<Vec<u64>, Trial> = Map.new()
+    for start in probes.starts {
+        let trial = p.examine(Span { start, end: start + search.duration }, quorum, mut diagnosis.members)
+        if trial.barriers.is_empty() { diagnosis.feasible += 1 }
+        if trial.required_blocked > 0 { diagnosis.required_blocked += 1 }
+        if trial.resources_blocked > 0 { diagnosis.resources_blocked += 1 }
+        if trial.optional_needed > 0 { diagnosis.insufficient_guests += 1 }
+        if at is .Some(_) || trial.barriers.is_empty() { shown.push(trial); continue }
+        let seats = [barrier.seat for barrier in trial.barriers]
+        seats.sort()
+        if nearest.get_view(seats) is .Some(best) && !(trial.rank(best) is .Less) { continue }
+        nearest.insert(seats, trial)
+    }
+    if at is .None {
+        if diagnosis.feasible == 0 { shown = nearest.values() }
+        shown.sort_by { a, b => a.rank(b) }
+    }
+    shown.truncate(search.limit)
+    diagnosis.choices = [p.proposal(trial, atlas) for trial in shown]
+    diagnosis
+}
+
+priv fn Plan.proposal(p: Plan, trial: Trial, atlas: Atlas) -> ProposedTime {
+    let span = trial.slot.span
+    ProposedTime {
+        fit: trial.barriers.is_empty(), slot: atlas.zone(p.zone).range(span), available_people: trial.slot.people, required_blocked: trial.required_blocked,
+        resources_blocked: trial.resources_blocked, optional_needed: trial.optional_needed, missing_seconds: trial.missing(), largest_gap_seconds: trial.largest(),
+        barriers: [p.missing_time(span, barrier, atlas) for barrier in trial.barriers],
+    }
+}
+
+priv fn Plan.missing_time(p: Plan, span: Span, barrier: Barrier, atlas: Atlas) -> MissingTime {
+    let seat = p.seats[barrier.seat]
+    let zone = atlas.zone(p.zones[barrier.seat])
+    let whole = Spans.of([span])
+    let open = seat.open.clip(span)
+    MissingTime {
+        member: seat.member.clone(), missing_seconds: barrier.missing, off_shift_seconds: barrier.off_shift, reserved_seconds: barrier.reserved,
+        off_shift: zone.ranges(whole.minus(open)), reserved: zone.ranges(open.minus(seat.free)),
+    }
+}

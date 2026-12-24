@@ -4,7 +4,7 @@ priv const LARGEST_FILE: u64 = 1_048_576
 priv const HEADER: u64 = 44
 
 @derive(Copy)
-priv struct Block {
+priv struct Layout {
     start: u64
     width: u64
     changes: u64
@@ -25,7 +25,7 @@ priv fn read_zone(name: str, data: [u8]) -> Option<Zone> {
     build_zone(name, data, block, data[block.end + 1..data.len() - 1])
 }
 
-priv fn read_block(data: [u8], at: u64, width: u64) -> Option<Block> {
+priv fn read_block(data: [u8], at: u64, width: u64) -> Option<Layout> {
     if at + HEADER > data.len() || data.len() > LARGEST_FILE || !data[at..at + 4].eq(b"TZif") { return .None }
     let count = [std.bytes.load_u32_be(data, at + 20 + 4 * i).to_u64() for i in 0..6]
     let (universal, standard, leaps, changes, offsets, letters) = (count[0], count[1], count[2], count[3], count[4], count[5])
@@ -34,10 +34,10 @@ priv fn read_block(data: [u8], at: u64, width: u64) -> Option<Block> {
     let start = at + HEADER
     let end = start + changes * (width + 1) + offsets * 6 + letters + standard + universal
     if end > data.len() { return .None }
-    .Some(Block { start, width, changes, offsets, letters, end })
+    .Some(Layout { start, width, changes, offsets, letters, end })
 }
 
-priv fn build_zone(name: str, data: [u8], block: Block, footer: [u8]) -> Option<Zone> {
+priv fn build_zone(name: str, data: [u8], block: Layout, footer: [u8]) -> Option<Zone> {
     let kinds = block.start + block.changes * block.width
     let table = kinds + block.changes
     let offsets = [read_offset(data, block, table, i)? for i in 0..block.offsets]
@@ -61,7 +61,7 @@ priv fn build_zone(name: str, data: [u8], block: Block, footer: [u8]) -> Option<
     .Some(Zone.build(name, move offsets, first, changes))
 }
 
-priv fn read_offset(data: [u8], block: Block, table: u64, i: u64) -> Option<Offset> {
+priv fn read_offset(data: [u8], block: Layout, table: u64, i: u64) -> Option<Offset> {
     let at = table + 6 * i
     let names = data[table + 6 * block.offsets..][..block.letters]
     let from = data[at + 5].to_u64()

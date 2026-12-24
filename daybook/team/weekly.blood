@@ -1,0 +1,157 @@
+namespace daybook
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "kebab-case")
+pub enum VisitStatus { Scheduled, Required, Quorum, ClockGap, OutsideWindow }
+
+@derive(std.Json)
+pub struct WeeklyDate { pub intended_local: str, pub status: VisitStatus, pub visit: Option<Suggestion>, pub unavailable: Vec<str> }
+
+@derive(std.Json)
+pub struct Fairness { pub member: Person, pub visits: u64, pub outside_seconds: i64 }
+
+@derive(std.Json)
+pub struct WeeklyChoice {
+    pub weekday: str
+    pub clock: str
+    pub meetings: u64
+    pub min_people: u64
+    pub total_attendance: u64
+    pub worst_outside_seconds: i64
+    pub total_outside_seconds: i64
+    pub preferences: Vec<Fairness>
+    pub dates: Vec<WeeklyDate>
+}
+
+@derive(std.Json)
+pub struct WeeklyView {
+    pub team: str
+    pub zone: str
+    pub window: TimeRange
+    pub weeks: u64
+    pub quorum: u64
+    pub people: u64
+    pub duration_seconds: i64
+    pub eligible: u64
+    pub choices: Vec<WeeklyChoice>
+}
+
+struct Weekly { first: Wall, visits: Vec<Slot>, outside: Vec<i64> }
+
+priv const MOST_WEEKS: i64 = 26
+priv const MOST_CHOICES: u64 = 20
+
+priv fn Weekly.fewest(w: Weekly) -> u64 { w.visits.fold(std.u64.MAX) { least, slot => std.num.min(least, slot.people) } }
+
+priv fn Weekly.attendance(w: Weekly) -> u64 { w.visits.fold(0u64) { sum, slot => sum + slot.people } }
+
+priv fn Weekly.worst(w: Weekly) -> i64 { w.outside.fold(0i64) { most, seconds => std.num.max(most, seconds) } }
+
+priv fn Weekly.total(w: Weekly) -> i64 { w.visits.fold(0i64) { sum, slot => sum + slot.total } }
+
+fn Window.weeks(w: Window, misses: u64) -> u64 fails { Error } {
+    let days = w.days()
+    if days % 7 != 0 || days < 14 || days > 7 * MOST_WEEKS { fail .Impossible("choose 2 to $MOST_WEEKS whole weeks") }
+    let weeks = (days / 7).to_u64()
+    if misses > weeks - 2 { fail .Impossible("at least two of the $weeks meetings must take place") }
+    weeks
+}
+
+fn Plan.weekly_times(p: Plan, search: Search, quorum: u64, zone: Zone) -> Vec<Weekly> fails { Error } {
+    let times: Vec<Weekly> = []
+    let known: Map<Wall, u64> = Map.new()
+    for start in p.starts(search, quorum)? {
+        let wall = zone.wall(start)
+        if wall.day() < p.window.first || wall.day() >= p.window.end || zone.instant(wall)? != start { continue }
+        let slot = seat_slot(p.seats, Span { start, end: start + search.duration }, quorum) ?? continue
+        let first = p.window.first.plus(p.window.first.until(wall.day()) % 7).at(wall.clock())
+        let i = known.get_cloned(first) ?? times.len()
+        if i == times.len() {
+            known.insert(first, i)
+            times.push(Weekly { first, visits: [], outside: Vec.filled(p.seats.len(), 0) })
+        }
+        for j in 0..p.seats.len() { if p.seats[j].free.covers(slot.span) { times[i].outside[j] += p.seats[j].outside(slot.span) } }
+        times[i].visits.push(slot)
+    }
+    times
+}
+
+pub fn Plan.weekly(p: Plan, search: Search, misses: u64, atlas: Atlas) -> WeeklyView fails { Error } {
+    let weeks = p.window.weeks(misses)?
+    if search.limit > MOST_CHOICES { fail .TooMany { what: "weekly choices", most: MOST_CHOICES } }
+    let quorum = search.quorum.count(p)?
+    let zone = atlas.zone(p.zone)
+    let times = p.weekly_times(search, quorum, zone)?
+    times.retain { time => time.visits.len() + misses >= weeks }
+    times.sort_by { a, b =>
+        b.visits.len().cmp(a.visits.len()).then(b.fewest().cmp(a.fewest())).then(b.attendance().cmp(a.attendance()))
+            .then(a.worst().cmp(b.worst())).then(a.total().cmp(b.total())).then(a.first.cmp(b.first))
+    }
+    WeeklyView {
+        team: p.team.clone(), zone: zone.name.clone(), window: p.range(atlas), weeks, quorum, people: p.people(),
+        duration_seconds: search.duration, eligible: times.len(),
+        choices: [p.weekly_choice(times[i], weeks, search.duration, atlas) for i in search.choose_weekly(times)],
+    }
+}
+
+priv fn Search.choose_weekly(s: Search, times: [Weekly]) -> Vec<u64> {
+    let chosen: Vec<u64> = []
+    for i in 0..times.len() {
+        if chosen.len() == s.limit { break }
+        let time = times[i]
+        let taken = chosen.any { j =>
+            let other = times[j]
+            s.distinct_days && time.first.day() == other.first.day() || !s.allow_overlap && time.meets(other)
+        }
+        if !taken { chosen.push(i) }
+    }
+    chosen
+}
+
+priv fn Weekly.meets(a: Weekly, b: Weekly) -> bool {
+    a.visits.any { slot => b.visits.any({ other => !slot.span.overlap(other.span).is_empty() }) }
+}
+
+priv fn Plan.weekly_choice(p: Plan, time: Weekly, weeks: u64, duration: i64, atlas: Atlas) -> WeeklyChoice {
+    let zone = atlas.zone(p.zone)
+    let dates: Vec<WeeklyDate> = []
+    let visits: Vec<u64> = Vec.filled(p.seats.len(), 0)
+    for week in 0..weeks {
+        let wall = time.first.plus(7 * DAY_SECONDS * week.to_i64())
+        if time.visits.find_index({ slot => zone.wall(slot.span.start) == wall }) is .Some(i) {
+            let visit = p.describe(time.visits[i], atlas)
+            for j in 0..visits.len() { if visit.attendance[j].available { visits[j] += 1 } }
+            dates.push(WeeklyDate { intended_local: wall.iso(), status: .Scheduled, visit: .Some(visit), unavailable: [] })
+        } else { dates.push(p.missed(zone, wall, duration)) }
+    }
+    let preferences: Vec<Fairness> = []
+    for i in 0..p.seats.len() {
+        let member = p.seats[i].member
+        if member.role != .Resource { preferences.push(Fairness { member: member.clone(), visits: visits[i], outside_seconds: time.outside[i] }) }
+    }
+    WeeklyChoice {
+        weekday: time.first.day().weekday().name(), clock: clock_text(time.first.clock()), meetings: time.visits.len(), min_people: time.fewest(),
+        total_attendance: time.attendance(), worst_outside_seconds: time.worst(), total_outside_seconds: time.total(), preferences, dates,
+    }
+}
+
+fn Plan.missed(p: Plan, zone: Zone, wall: Wall, duration: i64) -> WeeklyDate {
+    let date = WeeklyDate { intended_local: wall.iso(), status: .ClockGap, visit: .None, unavailable: [] }
+    let start = match zone.read(wall) {
+        .Once(instant) | .Twice { first: instant, .. } => instant,
+        _ => return date,
+    }
+    let span = Span { start, end: start + duration }
+    let window = p.window.outer()
+    if span.overlap(window) != span {
+        date.status = .OutsideWindow
+        return date
+    }
+    date.status = .Quorum
+    for seat in p.seats {
+        if seat.free.covers(span) { continue }
+        if seat.member.role != .Optional { date.status = .Required }
+        date.unavailable.push(seat.member.id.clone())
+    }
+    date
+}

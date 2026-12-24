@@ -1,0 +1,96 @@
+namespace daybook
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "kebab-case")
+pub enum Presence { Available, OutsidePreference, Busy, OutsideHours }
+
+@derive(std.Json)
+pub struct Attendance {
+    pub member: Person
+    pub local_start: str
+    pub local_end: str
+    pub available: bool
+    pub status: Presence
+    pub outside_seconds: i64
+}
+
+@derive(std.Json)
+pub struct Suggestion {
+    pub slot: TimeRange
+    pub people: u64
+    pub worst_outside_seconds: i64
+    pub total_outside_seconds: i64
+    pub attendance: Vec<Attendance>
+}
+
+@derive(std.Json)
+pub struct Suggestions {
+    pub team: str
+    pub zone: str
+    pub window: TimeRange
+    pub quorum: u64
+    pub people: u64
+    pub duration_seconds: i64
+    pub step_seconds: i64
+    pub considered: u64
+    pub eligible: u64
+    pub choices: Vec<Suggestion>
+}
+
+pub fn Plan.suggest(p: Plan, search: Search, atlas: Atlas) -> Suggestions fails { Error } {
+    let quorum = search.quorum.count(p)?
+    let ranking = p.rank(search, quorum)?
+    let zone = atlas.zone(p.zone)
+    Suggestions {
+        team: p.team.clone(), zone: zone.name.clone(), window: p.range(atlas), quorum, people: p.people(),
+        duration_seconds: search.duration, step_seconds: search.step, considered: ranking.considered, eligible: ranking.slots.len(),
+        choices: [p.describe(slot, atlas) for slot in search.choose(ranking.slots, zone)],
+    }
+}
+
+pub fn Plan.describe(p: Plan, slot: Slot, atlas: Atlas) -> Suggestion {
+    Suggestion {
+        slot: atlas.zone(p.zone).range(slot.span), people: slot.people, worst_outside_seconds: slot.worst, total_outside_seconds: slot.total,
+        attendance: [p.attendance(i, slot.span, atlas) for i in 0..p.seats.len()],
+    }
+}
+
+pub fn Seat.presence(s: Seat, span: Span) -> Presence {
+    if !s.open.covers(span) { .OutsideHours } else if !s.free.covers(span) { .Busy } else if s.outside(span) > 0 { .OutsidePreference } else { .Available }
+}
+
+pub fn Presence.can_attend(p: Presence) -> bool { p is .Available | .OutsidePreference }
+
+pub fn Plan.attendance(p: Plan, i: u64, span: Span, atlas: Atlas) -> Attendance {
+    let seat = p.seats[i]
+    let zone = atlas.zone(p.zones[i])
+    let status = seat.presence(span)
+    Attendance {
+        member: seat.member.clone(), local_start: zone.label(span.start), local_end: zone.label(span.end), available: status.can_attend(), status,
+        outside_seconds: if status is .OutsidePreference { seat.outside(span) } else { 0 },
+    }
+}
+
+pub struct Hold { pub uid: str, pub stamp: i64, pub title: str, pub location: str = "" }
+
+priv const LONGEST_TITLE: u64 = 2000
+
+pub fn Hold.calendar(h: Hold, visits: [Span]) -> str fails { Error } {
+    if visits.is_empty() { fail .Impossible("there is no meeting to hold") }
+    check_public_uid(h.uid)?
+    if h.title.trim_view().is_empty() || h.title.len() > LONGEST_TITLE || h.location.len() > LONGEST_TITLE || has_control_characters("${h.title}${h.location}") {
+        fail .Impossible("the title and location of a hold are one line of at most $LONGEST_TITLE bytes")
+    }
+    let writer = Writer.new("")?
+    writer.line("BEGIN:VEVENT")?
+    writer.field("UID", h.uid)?
+    writer.line("DTSTAMP:${basic_utc(h.stamp)}")?
+    writer.line("DTSTART:${basic_utc(visits[0].start)}")?
+    writer.line("DURATION:PT${visits[0].seconds()}S")?
+    for visit in visits[1..] { writer.line("RDATE:${basic_utc(visit.start)}")? }
+    writer.field("SUMMARY", h.title)?
+    writer.field("LOCATION", h.location)?
+    writer.line("STATUS:TENTATIVE")?
+    writer.line("END:VEVENT")?
+    writer.finish()?
+}

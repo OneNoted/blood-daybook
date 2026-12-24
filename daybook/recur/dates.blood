@@ -1,0 +1,97 @@
+namespace daybook
+
+@derive(Copy)
+struct Dates { first: Day, end: Day }
+
+fn Rule.period(r: Rule, anchor: Day, index: i64) -> Dates {
+    let shift = index * r.every
+    match r.frequency {
+        .Weekly => {
+            let first = anchor.back_to(r.week_start).plus(7 * shift)
+            Dates { first, end: first.plus(7) }
+        }
+        .Monthly => {
+            let month = month_index(anchor) + shift
+            let first = start_of_month(month)
+            Dates { first, end: start_of_month(month + 1) }
+        }
+        .Yearly => {
+            let year = std.num.min(r.year_of(anchor) + shift, 10_000)
+            if r.weeks.is_empty() { Dates { first: year_start(year), end: year_start(year + 1) } }
+            else { Dates { first: week_one(year, r.week_start), end: week_one(year + 1, r.week_start) } }
+        }
+        _ => {
+            let first = anchor.plus(shift)
+            Dates { first, end: first.plus(1) }
+        }
+    }
+}
+
+fn Rule.period_holding(r: Rule, anchor: Day, day: Day) -> i64 {
+    if day <= anchor { return 0 }
+    let units = match r.frequency {
+        .Weekly => anchor.back_to(r.week_start).until(day) / 7,
+        .Monthly => month_index(day) - month_index(anchor),
+        .Yearly => r.year_of(day) - r.year_of(anchor),
+        _ => anchor.until(day),
+    }
+    units / r.every
+}
+
+priv fn Rule.year_of(r: Rule, day: Day) -> i64 { if r.weeks.is_empty() { day.year() } else { day.week_year(r.week_start) } }
+
+priv fn month_index(day: Day) -> i64 {
+    let date = day.date()
+    date.year.to_i64() * 12 + date.month.to_i64() - 1
+}
+
+priv fn start_of_month(index: i64) -> Day { if index >= 120_000 { LAST_DAY.plus(1) } else { month_start(index / 12, index % 12 + 1) } }
+
+fn Rule.dates(r: Rule, anchor: Day, period: Dates, mut budget: Budget) -> Vec<Day> fails { Error } {
+    let dates: Vec<Day> = []
+    let day = std.num.max(period.first, FIRST_DAY)
+    while day < period.end && day <= LAST_DAY {
+        budget.spend(1)?
+        let date = day.date()
+        let month = date.month.to_i64()
+        let skips_month = if r.frequency is .Yearly && !r.picks_days() && r.months.is_empty() { month != anchor.date().month.to_i64() } else { !r.in_months(month) }
+        if skips_month {
+            day = day.plus(month_length(date.year.to_i64(), month) - date.day.to_i64() + 1)
+            continue
+        }
+        if r.picks(anchor, day, period) { dates.push(day) }
+        day = day.plus(1)
+    }
+    dates
+}
+
+fn Rule.in_months(r: Rule, month: i64) -> bool { r.months.is_empty() || r.months.contains(month) }
+
+fn Rule.picks(r: Rule, anchor: Day, day: Day, period: Dates) -> bool {
+    let date = day.date()
+    let year = date.year.to_i64()
+    let length = month_length(year, date.month.to_i64())
+    if !r.picks_days() {
+        return match r.frequency {
+            .Weekly => day.weekday() == anchor.weekday(),
+            .Monthly | .Yearly => date.day == anchor.date().day,
+            _ => true,
+        }
+    }
+    let year_length = year_start(year).until(year_start(year + 1))
+    counted(r.weeks, period.first.until(day) / 7 + 1, period.first.until(period.end) / 7) &&
+        counted(r.month_days, date.day.to_i64(), length) &&
+        counted(r.year_days, day.ordinal(), year_length) &&
+        (r.weekdays.is_empty() || if r.frequency is .Yearly && r.months.is_empty() { r.picks_weekday(day, day.ordinal(), year_length) }
+            else { r.picks_weekday(day, date.day.to_i64(), length) })
+}
+
+priv fn Rule.picks_weekday(r: Rule, day: Day, index: i64, size: i64) -> bool {
+    let nth = (index - 1) / 7 + 1
+    let from_end = -((size - index) / 7 + 1)
+    r.weekdays.any { entry => entry.weekday == day.weekday() && (entry.nth is .None || entry.nth == .Some(nth) || entry.nth == .Some(from_end)) }
+}
+
+fn counted(wanted: [i64], index: i64, size: i64) -> bool {
+    wanted.is_empty() || std.slice.any(wanted) { n => n == index || n == index - size - 1 }
+}

@@ -1,0 +1,122 @@
+namespace daybook
+
+priv const GREGORIAN_CYCLE: i64 = 146_097 * DAY_SECONDS
+priv const MOST_OBSERVANCES: u64 = 128
+
+priv struct Observance { line: u64, before: i64, offset: Offset, starts: Vec<i64>, repeats: Option<Repeat> }
+
+priv struct Repeat { rule: Rule, start: Moment }
+
+@derive(Copy)
+priv struct Onset { at: i64, observance: u64 }
+
+pub fn Zone.embedded(part: Component) -> Zone fails { Error } {
+    let id = part.need("TZID")?
+    if id.value != one_line(id.value) || id.value.len() > 255 { fail Error.Expected { what: "a TZID on one line", found: id.value.clone() }.on_line(id.line) }
+    if part.children.is_empty() || part.children.len() > MOST_OBSERVANCES { fail part.wrong("a time zone needs 1 to $MOST_OBSERVANCES observances") }
+    let budget = Budget {}
+    let observances = [Observance.read(child, mut budget)? for child in part.children]
+    let onsets = all_onsets(observances, mut budget)?
+    let before = observances[onsets[0].observance].before
+    let offsets: Vec<Offset> = [Offset { seconds: before, summer: false, name: "UTC${offset_text(before)}" }]
+    for observance in observances { offsets.push(observance.offset.clone()) }
+    let changes: Vec<Change> = []
+    let last: u64 = 0
+    for i in 0..onsets.len() {
+        let onset = onsets[i]
+        let next = onset.observance + 1
+        let observance = observances[onset.observance]
+        if i > 0 && onsets[i - 1].at == onset.at {
+            if offsets[next] != offsets[last] { fail Error.Impossible("two different clocks start at the same time").on_line(observance.line) }
+            continue
+        }
+        if offsets[last].seconds != observance.before {
+            fail Error.Impossible("TZOFFSETFROM is not the offset in use before ${utc_text(onset.at)}").on_line(observance.line)
+        }
+        changes.push(Change { at: onset.at, offset: next })
+        last = next
+    }
+    Zone.build(id.value, offsets, 0, changes)
+}
+
+priv fn all_onsets(observances: [Observance], mut budget: Budget) -> Vec<Onset> fails { Error } {
+    let onsets: Vec<Onset> = []
+    for i in 0..observances.len() {
+        for at in observances[i].starts { onsets.push(Onset { at, observance: i }) }
+    }
+    let settled = onsets.fold(BEGINNING) { last, onset => std.num.max(last, onset.at) }
+    for i in 0..observances.len() {
+        let observance = observances[i]
+        let .Some(repeat) = observance.repeats else { continue }
+        let first = repeat.start.instant
+        let span = Span { start: first + 1, end: std.num.max(settled, first) + GREGORIAN_CYCLE + 1 }
+        for start in repeat.rule.starts(repeat.start, Zone.fixed(observance.before), span, mut budget)? {
+            onsets.push(Onset { at: start.instant, observance: i })
+            if start.instant <= settled { continue }
+            let at = start.instant + GREGORIAN_CYCLE
+            while at < LAST_DAY.at(DAY_SECONDS).seconds {
+                onsets.push(Onset { at, observance: i })
+                at += GREGORIAN_CYCLE
+            }
+        }
+    }
+    if onsets.is_empty() { fail .Impossible("the time zone never starts") }
+    onsets.sort_by_key { onset => onset.at }
+    onsets
+}
+
+priv fn Observance.read(part: Component, mut budget: Budget) -> Observance fails { Error } {
+    if part.name != "STANDARD" && part.name != "DAYLIGHT" || !part.children.is_empty() { fail part.wrong("a time zone consists of STANDARD and DAYLIGHT parts") }
+    for property in part.properties {
+        if property.name is "EXDATE" | "EXRULE" | "DTEND" | "DURATION" { fail Error.Impossible("${property.name} does not belong in a time zone").on_line(property.line) }
+    }
+    let before = read_offset_property(part, "TZOFFSETFROM")?
+    let seconds = read_offset_property(part, "TZOFFSETTO")?
+    let name = "UTC${offset_text(seconds)}"
+    if part.properties.find_index({ property => property.name == "TZNAME" }) is .Some(i) { name = part.properties[i].text()? }
+    if name.trim_view().is_empty() || name != one_line(name) || name.len() > 128 || name == "-00" { fail part.wrong("'$name' cannot be the name of a clock") }
+    let start = read_onset(part.need("DTSTART")?, part.need("DTSTART")?.value, before)?
+    let starts: Vec<i64> = []
+    let repeats: Option<Repeat> = .None
+    if part.find("RRULE")? is .Some(property) {
+        try { repeats = read_repeat(property.value, start, before, mut starts, mut budget)? } catch { e => fail e.on_line(property.line) }
+    } else { starts.push(start.instant) }
+    for property in part.properties {
+        if property.name != "RDATE" { continue }
+        for value in property.value.split(",") { starts.push(read_onset(property, value, before)?.instant) }
+    }
+    Observance { line: part.line, before, offset: Offset { seconds, summer: part.name == "DAYLIGHT", name }, starts, repeats }
+}
+
+priv fn read_repeat(text: str, start: Moment, before: i64, mut starts: Vec<i64>, mut budget: Budget) -> Option<Repeat> fails { Error } {
+    let rule = Rule.parse(text, .Zoned)?
+    let zone = Zone.fixed(before)
+    if !(rule.limit is .Forever) {
+        let all = Span { start: start.instant, end: LAST_DAY.at(DAY_SECONDS).seconds }
+        for moment in rule.starts(start, zone, all, mut budget)? { starts.push(moment.instant) }
+        return .None
+    }
+    if rule.frequency != .Yearly || rule.every != 1 { fail .Unsupported("an endless clock rule that is not yearly") }
+    let first = rule.starts(start, zone, Span { start: start.instant, end: start.instant + 1 }, mut budget)?
+    if !first.is_empty() { starts.push(start.instant) }
+    .Some(Repeat { rule, start })
+}
+
+priv fn read_onset(property: Property, value: str, before: i64) -> Moment fails { Error } {
+    if property.param("TZID")? is .Some(_) || property.kind("DATE-TIME")? != "DATE-TIME" {
+        fail Error.Impossible("a clock change is written in local time without TZID").on_line(property.line)
+    }
+    let wall = try { Wall.parse_basic(value)? } catch { e => fail e.on_line(property.line) }
+    Moment { wall, instant: wall.seconds - before, zone: UTC, kind: .Zoned }
+}
+
+priv fn read_offset_property(part: Component, name: str) -> i64 fails { Error } {
+    let property = part.need(name)?
+    parse_offset(property.value) ?? fail Error.Expected { what: "an offset such as +0530 for $name", found: property.value.clone() }.on_line(property.line)
+}
+
+fn parse_offset(text: [u8]) -> Option<i64> {
+    if text.len() != 5 && text.len() != 7 || text[0] != '+' && text[0] != '-' { return .None }
+    let seconds = clock_of(text[1..3], text[3..5], if text.len() == 7 { text[5..] } else { b"00"[..] })?
+    if text[0] == '+' { .Some(seconds) } else if seconds == 0 { .None } else { .Some(-seconds) }
+}

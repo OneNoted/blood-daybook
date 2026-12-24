@@ -1,0 +1,83 @@
+namespace daybook
+
+@derive(Copy, Eq)
+pub enum Kind { Date, Floating, Zoned, Utc }
+
+@derive(Copy)
+pub struct Moment { pub wall: Wall, pub instant: i64, pub zone: ZoneId, pub kind: Kind }
+
+pub struct Scope { pub home: ZoneId, priv zones: Map<str, ZoneId> }
+
+pub fn Scope.open(document: Document, home: ZoneId, mut atlas: Atlas) -> Scope needs { std.sys.Fs } fails { Error } {
+    let scope = Scope { home, zones: Map.new() }
+    for part in document.zones {
+        let zone = Zone.embedded(part)?
+        scope.zones.insert(zone.name.clone(), atlas.add(move zone))
+    }
+    for event in document.events {
+        for property in event.properties {
+            let name = property.param("TZID")? ?? continue
+            if scope.zones.contains(name) { continue }
+            let id = try { atlas.open(name)? } catch { e => fail e.on_line(property.line) }
+            scope.zones.insert(name, id)
+        }
+    }
+    scope
+}
+
+pub fn Moment.read(p: Property, scope: Scope, atlas: Atlas) -> Moment fails { Error } {
+    try { read_moment(p, p.value, p.kind("DATE-TIME")?, scope, atlas)? } catch { e => fail e.on_line(p.line) }
+}
+
+fn read_moment(p: Property, value: str, kind: str, scope: Scope, atlas: Atlas) -> Moment fails { Error } {
+    let named = p.param("TZID")?
+    let clash = Error.Together { one: "TZID", other: "a date or UTC time" }
+    if kind == "DATE" {
+        if named is .Some(_) { fail clash }
+        let day = Day.parse_basic(value)?
+        return Moment { wall: day.at(0), instant: atlas.zone(scope.home).midnight(day)?, zone: scope.home, kind: .Date }
+    }
+    if kind != "DATE-TIME" { fail .Expected { what: "VALUE=DATE or VALUE=DATE-TIME", found: kind.clone() } }
+    if value.ends_with("Z") || value.ends_with("z") {
+        if named is .Some(_) { fail clash }
+        let instant = basic_instant(value)?
+        return Moment { wall: Wall { seconds: instant }, instant, zone: UTC, kind: .Utc }
+    }
+    let wall = Wall.parse_basic(value)?
+    let (zone, form) = match named {
+        .Some(name) => (scope.zones.get(name) ?? fail .Impossible("there is no time zone '$name'"), Kind.Zoned),
+        .None => (scope.home, Kind.Floating),
+    }
+    Moment { wall, instant: atlas.zone(zone).instant(wall)?, zone, kind: form }
+}
+
+fn basic_instant(text: str) -> i64 fails { Error } {
+    let local = text.ascii_upper_str().strip_suffix("Z") ?? fail .Expected { what: "a UTC time written YYYYMMDDTHHMMSSZ", found: text.clone() }
+    Wall.parse_basic(local)?.seconds
+}
+
+pub fn Moment.is_fixed(m: Moment) -> bool { m.kind is .Zoned | .Utc }
+
+pub fn Moment.mixes_with(m: Moment, other: Moment) -> bool { m.kind == other.kind || m.is_fixed() && other.is_fixed() }
+
+pub fn Moment.key(m: Moment) -> i64 { if m.is_fixed() { m.instant } else { m.wall.seconds } }
+
+pub fn Moment.id(m: Moment) -> str {
+    match m.kind {
+        .Date => m.wall.day().basic(),
+        .Floating => m.wall.basic(),
+        .Zoned | .Utc => basic_utc(m.instant),
+    }
+}
+
+pub fn Moment.end(m: Moment, length: Length, atlas: Atlas) -> i64 fails { Error } {
+    let zone = atlas.zone(m.zone)
+    let whole_days = match m.kind {
+        _ if length.days == 0 => m.instant,
+        .Date => zone.midnight(m.wall.day().plus(length.days))?,
+        _ => zone.instant(zone.wall(m.instant).plus(length.days * DAY_SECONDS))?,
+    }
+    let end = whole_days + length.seconds
+    if end > LAST_DAY.at(3 * DAY_SECONDS).seconds { fail .Impossible("the event ends after the year 9999") }
+    end
+}

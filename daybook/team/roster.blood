@@ -1,0 +1,46 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct Roster {
+    pub team: str
+    pub zone: str
+    pub required_people: u64
+    pub optional_people: u64
+    pub resources: u64
+    pub members: Vec<MemberCheck>
+}
+
+@derive(std.Json)
+pub struct MemberCheck {
+    pub member: Person
+    pub calendars: u64
+    pub events: u64
+    pub reports: Vec<FreeBusyCheck>
+    pub date_overrides: u64
+    pub before_seconds: i64
+    pub after_seconds: i64
+    pub ignore_tentative: bool
+    pub has_preferences: bool
+}
+
+pub fn Team.roster(t: Team, mut atlas: Atlas) -> Roster needs { std.sys.Fs } fails { Error } {
+    let roster = Roster {
+        team: t.name.clone(), zone: atlas.zone(t.zone).name.clone(), required_people: t.count(.Required), optional_people: t.count(.Optional),
+        resources: t.count(.Resource), members: [],
+    }
+    for member in t.members { roster.members.push(member.check(mut atlas)?) }
+    roster
+}
+
+priv fn Member.check(m: Member, mut atlas: Atlas) -> MemberCheck needs { std.sys.Fs } fails { Error } {
+    let check = MemberCheck {
+        member: m.person(atlas), calendars: m.calendars.len(), events: 0, reports: [], date_overrides: m.hours.exceptions(),
+        before_seconds: m.buffers.before, after_seconds: m.buffers.after, ignore_tentative: m.buffers.ignore_tentative, has_preferences: m.preferred is .Some(_),
+    }
+    for path in m.calendars {
+        let calendar = Calendar.open(path, m.zone, mut atlas)?
+        check.events += calendar.events.len()
+        if calendar.report is .Some(report) { check.reports.push(report.check()) }
+    }
+    check
+}

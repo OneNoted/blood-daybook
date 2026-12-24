@@ -1,0 +1,49 @@
+namespace daybook
+
+struct Seen { id: str, start: i64, end: i64, summary: str, transparent: bool }
+
+fn document(body: str) -> Document fails { Error } { Document.parse("BEGIN:VCALENDAR\nVERSION:2.0\n$body\nEND:VCALENDAR\n")? }
+
+fn calendar(body: str, home: str, mut atlas: Atlas) -> Calendar needs { std.sys.Fs } fails { Error } {
+    let found = document(body)?
+    let scope = Scope.open(found, atlas.open(home)?, mut atlas)?
+    Calendar.read(found, scope, atlas, "Test")?
+}
+
+fn events(body: str) -> Calendar needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    calendar(body, "UTC", mut atlas)?
+}
+
+fn event(fields: str) -> Calendar needs { std.sys.Fs } fails { Error } { events("BEGIN:VEVENT\nUID:study\n$fields\nEND:VEVENT")? }
+
+fn window(first: str, end: str) -> Window fails { Error } { Window.new(Zone.utc(), Day.parse(first)?, Day.parse(end)?)? }
+
+fn seen(agenda: Agenda) -> Vec<Seen> {
+    [Seen {
+        id: agenda.id(item), start: item.span.start, end: item.span.end, summary: agenda.details(item).summary.clone(), transparent: agenda.details(item).transparent,
+    } for item in agenda.items]
+}
+
+fn series(fields: str, first: str, end: str) -> Vec<Seen> needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let agenda = Agenda.new(UTC, window(first, end)?, .None)
+    agenda.add(calendar("BEGIN:VEVENT\nUID:study\n$fields\nEND:VEVENT", "UTC", mut atlas)?, atlas)?
+    agenda.sort()
+    seen(agenda)
+}
+
+fn ids(fields: str, first: str, end: str) -> str needs { std.sys.Fs } fails { Error } {
+    let found = [visit.id.clone() for visit in series(fields, first, end)?]
+    std.text.join(found, " ")
+}
+
+fn instant(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
+
+fn example(name: str, home: str, first: str, end: str) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let zone = atlas.open(home)?
+    let window = Window.new(atlas.zone(zone), Day.parse(first)?, Day.parse(end)?)?
+    let agenda = Agenda.open(["examples/$name.ics"], zone, window, .None, mut atlas)?
+    (agenda, atlas)
+}

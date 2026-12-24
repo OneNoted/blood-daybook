@@ -1,0 +1,142 @@
+namespace daybook
+
+fn planned(names: [str], home: str, first: str, end: str, buffers: Buffers) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Error } {
+    let atlas = Atlas.new()
+    let zone = atlas.open(home)?
+    let window = Window.new(atlas.zone(zone), Day.parse(first)?, Day.parse(end)?)?
+    let paths = ["examples/$name.ics" for name in names]
+    let agenda = Agenda.open(paths, zone, window, .Some(buffers), mut atlas)?
+    (agenda, atlas)
+}
+
+fn minutes(n: i64) -> i64 { n * 60 }
+
+fn block(start: i64, end: i64, tentative: bool) -> Block { Block { span: Span { start, end }, tentative } }
+
+fn booking(start: i64, end: i64, tentative: bool) -> Booking { Booking { block: block(start, end, tentative), origin: .Event(0) } }
+
+test "busy time is merged, and overlapping events count once" {
+    provide { std.sys.SystemFs } {
+        let (agenda, atlas) = planned(["press", "shift"], "Europe/Stockholm", "2026-03-07", "2026-03-08", Buffers {})?
+        let view = agenda.busy_view(atlas)
+        assert view.busy_seconds == 21_600 && view.simultaneous_seconds == 7200 && view.peak_events == 3 && view.tentative_only_seconds == 0
+        assert view.ranges.len() == 2 && view.ranges[0].seconds == 18_000
+        let json = std.json.encode(view)
+        for secret in ["press-", "Riverbend", "relay", "clinic"] { assert !json.contains(secret) }
+        let (firm, _) = planned(["press", "shift"], "Europe/Stockholm", "2026-03-07", "2026-03-08", Buffers { ignore_tentative: true })?
+        assert firm.load().peak() == 2 && firm.load().doubled().seconds() == 5400
+        let (spring, _) = planned(["shift"], "America/New_York", "2026-03-08", "2026-03-09", Buffers {})?
+        assert spring.window.spans.seconds() == 82_800 && spring.load().busy().seconds() == 3600
+    }
+}
+
+test "a triple booking is three conflicts between three events" {
+    provide { std.sys.SystemFs } {
+        let (agenda, atlas) = planned(["press", "shift"], "Europe/Stockholm", "2026-03-07", "2026-03-08", Buffers {})?
+        let view = agenda.conflicts(atlas)?
+        assert view.events.len() == 3 && view.conflicts.len() == 3
+        assert view.events[view.conflicts[0].first].uid == "press-open-26" && view.events[view.conflicts[0].second].source == 1
+        assert view.conflicts[0].overlap.seconds == 5400 && view.conflicts[1].actual_seconds == 900 && view.conflicts[2].actual_seconds == 2700
+        assert view.events[view.conflicts[2].second].tentative
+        let (padded, atlas) = planned(["shift"], "UTC", "2026-03-07", "2026-03-08", Buffers { before: minutes(75), after: minutes(60) })?
+        let view = padded.conflicts(atlas)?
+        assert view.conflicts.len() == 1 && view.conflicts[0].overlap.seconds == 900 && view.conflicts[0].actual_seconds == 0
+    }
+}
+
+test "buffers reach over the edge of the window, but points and transparent events block nothing" {
+    provide { std.sys.SystemFs } {
+        let agenda = Agenda.new(UTC, window("1970-01-01", "1970-01-02")?, .Some(Buffers { before: 600, after: 1200 }))
+        agenda.add(event("DTSTART:19691231T235500Z\nDURATION:PT1M\nRRULE:FREQ=DAILY;COUNT=2")?, Atlas.new())?
+        let blocks = [booking.block.span for booking in agenda.bookings()]
+        assert blocks.view_of().eq([Span { start: 0, end: 960 }, Span { start: 85_500, end: 86_400 }])
+        for extra in ["DURATION:PT1M\nTRANSP:TRANSPARENT", "SUMMARY:Point", "DURATION:PT1M\nSTATUS:CANCELLED"] {
+            let other = Agenda.new(UTC, window("1970-01-01", "1970-01-02")?, .Some(Buffers { before: 600 }))
+            other.add(event("DTSTART:19700101T120000Z\n$extra")?, Atlas.new())?
+            assert other.bookings().is_empty()
+        }
+    }
+}
+
+test "a load has one band for every change in the number of events" {
+    let load = Load.of([block(-5, 10, false), block(0, 20, true), block(5, 10, false), block(20, 25, true), block(25, 26, true), block(30, 40, false)])
+    assert load.peak() == 3 && load.busy().seconds() == 41 && load.doubled().seconds() == 10 && load.unconfirmed().seconds() == 16
+    assert load.busy().len() == 2 && load.bands.len() == 5 && load.bands[2].confirmed == 2 && load.bands[2].tentative == 1
+    assert Load.of([]).peak() == 0
+    let chain = Load.of([block(0, 30, false), block(10, 40, true), block(20, 50, false)])
+    assert chain.doubled().view().eq([Span { start: 10, end: 40 }])
+}
+
+test "too many conflicts are refused" {
+    provide { std.sys.SystemFs } {
+        let body = ""
+        for i in 0..143 { body.push("BEGIN:VEVENT\nUID:e$i\nDTSTART:20260301T100000Z\nDURATION:PT1H\nEND:VEVENT\n") }
+        let agenda = Agenda.new(UTC, window("2026-03-01", "2026-03-02")?, .Some(Buffers {}))
+        agenda.add(events(body.trim())?, Atlas.new())?
+        assert agenda.load().peak() == 143 && (try agenda.conflicts(Atlas.new())) is .Err(_)
+    }
+}
+
+test "published times are not counted twice where their buffers overlap" {
+    provide { std.sys.SystemFs } {
+        let buffers = Buffers { before: minutes(15), after: minutes(30) }
+        let (agenda, atlas) = planned(["bench"], "UTC", "2026-03-07", "2026-03-08", buffers)?
+        let view = agenda.busy_view(atlas)
+        assert view.busy_seconds == 16_200 && view.tentative_only_seconds == 2700 && view.peak_events == 1 && view.simultaneous_seconds == 0
+        assert view.ranges.len() == 2 && view.ranges[0].start_utc == "2026-03-07T07:15:00Z" && view.ranges[1].end_utc == "2026-03-07T16:30:00Z"
+        assert agenda.conflicts(atlas)?.conflicts.is_empty()
+        let (firm, _) = planned(["bench"], "UTC", "2026-03-07", "2026-03-08", Buffers { ignore_tentative: true, ..buffers })?
+        assert firm.load().busy().seconds() == 13_500
+    }
+}
+
+test "published times must cover the dates and the buffers" {
+    provide { std.sys.SystemFs } {
+        for (first, end, before, after) in [("2026-02-28", "2026-03-02", 0i64, 0i64), ("2026-03-01", "2026-03-02", 0, 1), ("2026-04-01", "2026-04-02", 1, 0)] {
+            assert (try planned(["bench"], "UTC", first, end, Buffers { before: minutes(before), after: minutes(after) })) is .Err(_)
+        }
+        let (clear, _) = planned(["bench"], "UTC", "2026-03-01", "2026-03-02", Buffers {})?
+        assert clear.load().busy().is_empty()
+        assert (try example("bench", "UTC", "2026-03-07", "2026-03-08")) is .Err(_)
+    }
+}
+
+test "a merged report still knows the time that was really reserved" {
+    provide { std.sys.SystemFs } {
+        let (both, atlas) = planned(["press", "bench"], "UTC", "2026-03-06", "2026-03-07", Buffers {})?
+        let view = both.conflicts(atlas)?
+        assert view.conflicts.len() == 1 && view.conflicts[0].actual_seconds == 14_400
+        assert view.events[1].snapshot && view.events[1].source == 1 && view.events[1].summary == "Unavailable"
+        let agenda = Agenda.new(UTC, window("2026-03-07", "2026-03-08")?, .Some(Buffers { before: 600, after: 600 }))
+        let head = "UID:one\nDTSTAMP:20260301T100000Z\nDTSTART:20260306T000000Z\nDTEND:20260309T000000Z\nFREEBUSY:20260307T100000Z/PT30M,20260307T104500Z/PT15M"
+        agenda.add(events("BEGIN:VFREEBUSY\n$head\nEND:VFREEBUSY")?, Atlas.new())?
+        let bookings = agenda.bookings()
+        assert bookings.len() == 1 && bookings[0].block.span.seconds() == 4800 && agenda.held(bookings[0].origin, agenda.window.outer()).seconds() == 2700
+    }
+}
+
+test "rounding grows outward and a gap of exactly the limit stays" {
+    let bookings = [booking(11, 37, false), booking(63, 81, true), booking(122, 176, false)]
+    let options = ShareOptions { uid: "a", stamp: 0, round: 10, hide_gaps: 21 }
+    let periods = [period.span for period in public_periods(bookings, Span { start: 5, end: 151 }, options)]
+    assert periods.view_of().eq([Span { start: 10, end: 90 }, Span { start: 120, end: 151 }])
+    options.hide_gaps = 20
+    assert public_periods(bookings, Span { start: 5, end: 151 }, options).len() == 3
+}
+
+test "a shared file shows busy time and nothing else, and can be read again" {
+    provide { std.sys.SystemFs } {
+        let (agenda, _) = planned(["press", "shift"], "Europe/Stockholm", "2026-03-07", "2026-03-08", Buffers {})?
+        let options = ShareOptions { uid: "weekend-7", stamp: instant("2026-03-01T10:00")? }
+        let text = agenda.share(options)?
+        assert text.contains("FREEBUSY:20260307T090000Z/20260307T140000Z") && text.contains("FREEBUSY:20260307T160000Z/20260307T170000Z")
+        for secret in ["Riverbend", "relay", "press-", "Proof", "VALARM", "ATTENDEE", "TENTATIVE", "Stockholm", "NAME:", "VEVENT"] { assert !text.contains(secret) }
+        let report = Calendar.read(Document.parse(text)?, Scope { home: UTC, zones: Map.new() }, Atlas.new(), "Public")?.report.get()?
+        assert report.uid == "weekend-7" && report.periods == 2 && report.busy.seconds() == 21_600 && utc_text(report.stamp) == "2026-03-01T10:00:00Z"
+        let (bench, _) = planned(["bench"], "UTC", "2026-03-07", "2026-03-08", Buffers {})?
+        assert bench.share(options)?.contains("143000Z/20260307T160000Z")
+        options.keep_tentative = true
+        assert bench.share(options)?.contains("FREEBUSY;FBTYPE=BUSY-TENTATIVE:20260307T151500Z/20260307T160000Z")
+        for uid in ["", " ", "first\nSUMMARY:next", "--round", "two words"] { assert (try agenda.share(ShareOptions { uid: uid.clone(), ..options })) is .Err(_) }
+    }
+}

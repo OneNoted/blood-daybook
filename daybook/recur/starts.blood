@@ -1,0 +1,157 @@
+namespace daybook
+
+pub const MOST_OCCURRENCES: u64 = 25_000
+
+@derive(Copy)
+pub struct Budget { priv steps: i64 = 1_000_000 }
+
+fn Budget.spend(mut b: Budget, steps: i64) fails { Error } {
+    b.steps -= steps
+    if b.steps < 0 { fail .Impossible("the rule takes too long to expand, shorten the date range or simplify it") }
+}
+
+struct Batch { starts: Vec<Moment>, next: i64 }
+
+fn Rule.read(text: str, start: Moment, zone: Zone, mut budget: Budget) -> Rule fails { Error } {
+    let rule = Rule.parse(text, start.kind)?
+    if rule.limit is .Until(last) && last < start.key() { fail .Impossible("UNTIL is before DTSTART") }
+    let first = rule.first_batch(start, zone, mut budget)?
+    if !first.any({ other => other.wall == start.wall }) { fail .Impossible("DTSTART is not one of the times the rule describes") }
+    rule
+}
+
+priv fn Rule.first_batch(r: Rule, start: Moment, zone: Zone, mut budget: Budget) -> Vec<Moment> fails { Error } {
+    let batch = r.batch(start, zone, 0, LAST_DAY.at(DAY_SECONDS), mut budget)? ?? return []
+    batch.starts
+}
+
+fn Rule.starts(r: Rule, start: Moment, zone: Zone, span: Span, mut budget: Budget) -> Vec<Moment> fails { Error } {
+    let found: Vec<Moment> = []
+    let (lowest, highest) = zone.extremes()
+    let from = Wall { seconds: span.start + lowest }
+    let end = std.num.min(Wall { seconds: span.end + highest }, LAST_DAY.at(DAY_SECONDS))
+    if r.limit is .Until(last) { end = std.num.min(end, Wall { seconds: last + (if start.is_fixed() { highest } else { 0 }) + 1 }) }
+    let index = r.batch_holding(start, from)
+    let count: i64 = 0
+    let most = if r.limit is .Count(n) { n } else { std.i64.MAX }
+    if r.limit is .Count(_) && index > 0 {
+        if r.is_steady(start) {
+            let first = r.first_batch(start, zone, mut budget)?
+            count = index * first.len().to_i64() - first.filter({ other => other.wall < start.wall }).len().to_i64()
+        } else { index = 0 }
+    }
+    while count < most {
+        let batch = r.batch(start, zone, index, end, mut budget)? ?? break
+        for moment in batch.starts {
+            if moment.wall < start.wall || r.limit is .Until(last) && moment.key() > last { continue }
+            count += 1
+            if moment.instant >= span.start && moment.instant < span.end {
+                if found.len() >= MOST_OCCURRENCES { fail .TooMany { what: "occurrences, shorten the date range", most: MOST_OCCURRENCES } }
+                found.push(moment)
+            }
+            if count == most { break }
+        }
+        index = batch.next
+    }
+    found
+}
+
+priv fn Rule.is_steady(r: Rule, start: Moment) -> bool {
+    let clocks = match r.frequency {
+        .Daily | .Weekly => 0,
+        .Hourly => r.hours.len(),
+        .Minutely => r.hours.len() + r.minutes.len(),
+        .Secondly => r.hours.len() + r.minutes.len() + r.seconds.len(),
+        .Monthly | .Yearly => return false,
+    }
+    start.kind is .Utc && clocks == 0 && r.months.is_empty() && !r.picks_days()
+}
+
+priv fn Rule.batch_holding(r: Rule, start: Moment, wall: Wall) -> i64 {
+    if wall <= start.wall { return 0 }
+    match r.unit() {
+        .Some(unit) => (wall.seconds - std.i64.div_floor(start.wall.seconds, unit) * unit) / (unit * r.every),
+        .None => r.period_holding(start.wall.day(), wall.day()),
+    }
+}
+
+fn Rule.batch(r: Rule, start: Moment, zone: Zone, index: i64, end: Wall, mut budget: Budget) -> Option<Batch> fails { Error } {
+    let anchor = start.wall.day()
+    budget.spend(1)?
+    let clock = start.wall.clock()
+    let hours: Vec<i64> = if r.hours.is_empty() { [clock / 3600] } else { r.hours.clone() }
+    let minutes: Vec<i64> = if r.minutes.is_empty() { [clock / 60 % 60] } else { r.minutes.clone() }
+    let seconds: Vec<i64> = if r.seconds.is_empty() { [clock % 60] } else { r.seconds.clone() }
+    let .Some(unit) = r.unit() else {
+        let period = r.period(anchor, index)
+        if period.first.at(0) >= end { return .None }
+        let dates = r.dates(anchor, period, mut budget)?
+        return .Some(Batch { starts: r.moments(start, zone, dates, hours, minutes, seconds, mut budget)?, next: index + 1 })
+    }
+    let stride = unit * r.every
+    let wall = Wall { seconds: std.i64.div_floor(start.wall.seconds, unit) * unit + index * stride }
+    if wall >= end { return .None }
+    let wait = r.wait(anchor, wall, unit)
+    if wait > 0 { return .Some(Batch { starts: [], next: index + (wait + stride - 1) / stride }) }
+    let now = wall.clock()
+    if unit <= 3600 { hours = [now / 3600] }
+    if unit <= 60 { minutes = [now / 60 % 60] }
+    if unit == 1 { seconds = [now % 60] }
+    .Some(Batch { starts: r.moments(start, zone, [wall.day()], hours, minutes, seconds, mut budget)?, next: index + 1 })
+}
+
+priv fn Rule.wait(r: Rule, anchor: Day, wall: Wall, unit: i64) -> i64 {
+    let day = wall.day()
+    let clock = wall.clock()
+    if !r.in_months(day.date().month.to_i64()) || !r.picks(anchor, day, Dates { first: day, end: day.plus(1) }) { return DAY_SECONDS - clock }
+    let wait = until_next(r.hours, clock, 3600, 24)
+    if wait == 0 && unit <= 60 { wait = until_next(r.minutes, clock, 60, 60) }
+    if wait == 0 && unit == 1 { wait = until_next(r.seconds, clock, 1, 60) }
+    wait
+}
+
+priv fn until_next(wanted: [i64], clock: i64, size: i64, units: i64) -> i64 {
+    let now = clock / size % units
+    if wanted.is_empty() || wanted.any({ n => n == now }) { return 0 }
+    let later = std.slice.find_index(wanted) { n => n > now }
+    let steps = if later is .Some(i) { wanted[i] - now } else { units - now + wanted[0] }
+    steps * size - clock % size
+}
+
+priv fn Rule.moments(r: Rule, start: Moment, zone: Zone, dates: [Day], hours: [i64], minutes: [i64], seconds: [i64], mut budget: Budget) -> Vec<Moment> fails { Error } {
+    let candidates = dates.len() * hours.len() * minutes.len() * seconds.len()
+    if candidates > MOST_OCCURRENCES { fail .TooMany { what: "times in one period of the rule", most: MOST_OCCURRENCES } }
+    budget.spend(candidates.to_i64())?
+    let moments: Vec<Moment> = []
+    for day in dates {
+        for hour in hours {
+            for minute in minutes {
+                for second in seconds {
+                    if start.repeated_at(day.at(hour * 3600 + minute * 60 + second), zone)? is .Some(moment) { moments.push(moment) }
+                }
+            }
+        }
+    }
+    if r.positions.is_empty() { return moments }
+    let size = moments.len()
+    [moments[i] for i in 0..size if counted(r.positions, i.to_i64() + 1, size.to_i64())]
+}
+
+priv fn Moment.repeated_at(start: Moment, wall: Wall, zone: Zone) -> Option<Moment> fails { Error } {
+    if wall == start.wall { return .Some(start) }
+    let instant = match start.kind {
+        .Utc => wall.seconds,
+        .Date => {
+            let midnight = zone.midnight(wall.day())?
+            if zone.wall(midnight).day() != wall.day() { return .None }
+            midnight
+        }
+        .Floating | .Zoned => match zone.read(wall) {
+            .Once(instant) | .Twice { first: instant, .. } => instant,
+            .Skipped { .. } => return .None,
+            .Unknown => fail zone.unknown(),
+        },
+    }
+    if start.kind is .Zoned && instant == start.instant { return .None }
+    .Some(Moment { wall, instant, ..start })
+}

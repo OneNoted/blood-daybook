@@ -1,0 +1,60 @@
+namespace daybook
+
+@derive(Copy)
+pub struct Block { pub span: Span, pub tentative: bool }
+
+@derive(Copy)
+pub struct Band { pub span: Span, pub confirmed: i64, pub tentative: i64 }
+
+pub struct Load { pub bands: Vec<Band> }
+
+@derive(Copy)
+priv struct Edge { at: i64, confirmed: i64, tentative: i64 }
+
+pub fn Load.of(blocks: [Block]) -> Load {
+    let edges: Vec<Edge> = []
+    for block in blocks {
+        let (confirmed, tentative) = if block.tentative { (0i64, 1i64) } else { (1i64, 0i64) }
+        edges.push(Edge { at: block.span.start, confirmed, tentative })
+        edges.push(Edge { at: block.span.end, confirmed: -confirmed, tentative: -tentative })
+    }
+    edges.sort_by_key { edge => edge.at }
+    let load = Load { bands: [] }
+    let now = Band { span: Span { start: 0, end: 0 }, confirmed: 0, tentative: 0 }
+    for edge in edges {
+        now.span.end = edge.at
+        load.push(now)
+        now = Band { span: Span { start: edge.at, end: edge.at }, confirmed: now.confirmed + edge.confirmed, tentative: now.tentative + edge.tentative }
+    }
+    load
+}
+
+priv fn Load.push(mut l: Load, band: Band) {
+    if band.count() == 0 || band.span.is_empty() { return }
+    let n = l.bands.len()
+    if n > 0 && l.bands[n - 1].span.end == band.span.start && l.bands[n - 1].confirmed == band.confirmed && l.bands[n - 1].tentative == band.tentative {
+        l.bands[n - 1].span.end = band.span.end
+    } else { l.bands.push(band) }
+}
+
+pub fn Band.count(b: Band) -> i64 { b.confirmed + b.tentative }
+
+pub fn Load.busy(l: Load) -> Spans { l.where { _ => true } }
+
+pub fn Load.doubled(l: Load) -> Spans { l.where { band => band.count() > 1 } }
+
+pub fn Load.unconfirmed(l: Load) -> Spans { l.where { band => band.confirmed == 0 } }
+
+pub fn Load.peak(l: Load) -> i64 { l.bands.fold(0) { most, band => std.num.max(most, band.count()) } }
+
+priv fn Load.where(l: Load, wanted: Band -> bool) -> Spans {
+    let spans = Spans.new()
+    for band in l.bands { if wanted(band) { spans.push(band.span) } }
+    spans
+}
+
+pub fn Load.within(l: Load, span: Span) -> Load {
+    let part = Load { bands: [] }
+    for band in l.bands { part.push(Band { span: band.span.overlap(span), ..band }) }
+    part
+}

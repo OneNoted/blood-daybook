@@ -1,0 +1,117 @@
+namespace daybook
+
+pub struct Search {
+    pub duration: i64
+    pub step: i64 = 900
+    pub quorum: Quorum = .Required
+    pub limit: u64 = 5
+    pub allow_overlap: bool = false
+    pub distinct_days: bool = false
+    pub days: Weekdays = EVERY_DAY
+    pub shifts: Option<Spans> = .None
+}
+
+@derive(Copy, Eq)
+pub enum Quorum { Required, People(u64), Everyone }
+
+@derive(Copy, Eq, std.Json)
+pub struct Slot { pub span: Span, pub people: u64, pub worst: i64, pub total: i64 }
+
+priv const MOST_STARTS: u64 = 50_000
+priv const MOST_CHECKS: u64 = 500_000
+
+pub fn Quorum.count(q: Quorum, plan: Plan) -> u64 fails { Error } {
+    let (required, people) = (plan.required(), plan.people())
+    match q {
+        .Required => required,
+        .Everyone => people,
+        .People(n) => if n >= required && n <= people { n } else { fail .OutOfRange { what: "the quorum of people", low: required.to_i64(), high: people.to_i64() } },
+    }
+}
+
+pub fn Search.organizer_hours(s: Search, sections: [Section]) -> Option<Spans> fails { Error } {
+    if s.days == EVERY_DAY && s.shifts is .None { return .None }
+    let whole_day = Spans.of([Span { start: 0, end: DAY_SECONDS }])
+    .Some(Hours.weekly(s.days, s.shifts ?? whole_day).open(sections)?)
+}
+
+pub fn grid(within: Spans, sections: [Section], duration: i64, step: i64, members: u64) -> Vec<i64> fails { Error } {
+    if duration < 60 || duration > DAY_SECONDS { fail .Impossible("a meeting lasts from 1 minute to 24 hours") }
+    if step < 60 || step > DAY_SECONDS { fail .Impossible("starts can be 1 minute to 24 hours apart") }
+    let starts: Vec<i64> = []
+    for section in sections {
+        for open in within.after(section.span.start) {
+            if open.start >= section.span.end { break }
+            let last = std.num.min(section.span.end - 1, open.end - duration)
+            let start = next_on_grid(std.num.max(section.span.start, open.start) + section.offset, step) - section.offset
+            while start <= last {
+                if starts.len() >= MOST_STARTS || starts.len() * members >= MOST_CHECKS {
+                    fail .Impossible("there are too many possible starts, use a larger --step or fewer days")
+                }
+                starts.push(start)
+                start = next_on_grid(start + section.offset + 1, step) - section.offset
+            }
+        }
+    }
+    starts
+}
+
+fn next_on_grid(wall: i64, step: i64) -> i64 {
+    let clock = std.i64.rem_floor(wall, DAY_SECONDS)
+    wall - clock + std.num.min((clock + step - 1) / step * step, DAY_SECONDS)
+}
+
+pub fn seat_slot(seats: [Seat], span: Span, quorum: u64) -> Option<Slot> {
+    let slot = Slot { span, people: 0, worst: 0, total: 0 }
+    for seat in seats {
+        if !seat.free.covers(span) {
+            if seat.member.role is .Optional { continue }
+            return .None
+        }
+        if seat.member.role is .Resource { continue }
+        let outside = seat.outside(span)
+        slot.people += 1
+        slot.worst = std.num.max(slot.worst, outside)
+        slot.total += outside
+    }
+    if slot.people >= quorum { .Some(slot) } else { .None }
+}
+
+pub fn Slot.rank(a: Slot, b: Slot) -> Ordering {
+    b.people.cmp(a.people).then(a.worst.cmp(b.worst)).then(a.total.cmp(b.total)).then(a.span.start.cmp(b.span.start))
+}
+
+pub fn Plan.starts(p: Plan, search: Search, quorum: u64) -> Vec<i64> fails { Error } {
+    let within = p.shared(quorum == p.people())
+    if search.organizer_hours(p.sections)? is .Some(hours) { within = within.overlap(hours) }
+    grid(within, p.sections, search.duration, search.step, p.seats.len())?
+}
+
+pub struct Ranking { pub considered: u64, pub slots: Vec<Slot> }
+
+pub fn Plan.rank(p: Plan, search: Search, quorum: u64) -> Ranking fails { Error } {
+    let starts = p.starts(search, quorum)?
+    Ranking { considered: starts.len(), slots: rank_starts(p.seats, starts, search.duration, quorum) }
+}
+
+pub fn rank_starts(seats: [Seat], starts: [i64], duration: i64, quorum: u64) -> Vec<Slot> {
+    let slots: Vec<Slot> = []
+    for start in starts {
+        if seat_slot(seats, Span { start, end: start + duration }, quorum) is .Some(slot) { slots.push(slot) }
+    }
+    slots.sort_by { a, b => a.rank(b) }
+    slots
+}
+
+fn Search.choose(s: Search, slots: [Slot], zone: Zone) -> Vec<Slot> {
+    let chosen: Vec<Slot> = []
+    for slot in slots {
+        if chosen.len() == s.limit { break }
+        let day = zone.wall(slot.span.start).day()
+        let taken = chosen.any { other =>
+            s.distinct_days && zone.wall(other.span.start).day() == day || !s.allow_overlap && !slot.span.overlap(other.span).is_empty()
+        }
+        if !taken { chosen.push(slot) }
+    }
+    chosen
+}

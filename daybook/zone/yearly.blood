@@ -1,17 +1,20 @@
 namespace daybook
 
+@derive(Copy)
 priv enum YearDay {
     NthWeekday { month: i64, nth: i64, weekday: Weekday }
     SkippingLeapDay(i64)
     Counted(i64)
 }
 
+@derive(Copy)
 priv struct YearlyChange { day: YearDay, clock: i64 }
 
 struct Season { offset: Offset, starts: YearlyChange, ends: YearlyChange }
 
 struct ZoneRule { standard: Offset, season: Option<Season> }
 
+@derive(Copy)
 priv struct RuleText { text: [u8], at: u64 = 0 }
 
 priv fn YearDay.in_year(d: YearDay, year: i64) -> Day {

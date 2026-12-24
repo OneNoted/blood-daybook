@@ -1,0 +1,41 @@
+namespace daybook
+
+pub struct Writer { priv text: str, priv lines: u64 = 0 }
+
+pub fn Writer.new(name: str) -> Writer fails { Error } {
+    let writer = Writer { text: "" }
+    writer.line("BEGIN:VCALENDAR")?
+    writer.line("VERSION:2.0")?
+    writer.line("PRODID:-//Local//Calendar Exchange 1.0//EN")?
+    writer.line("CALSCALE:GREGORIAN")?
+    writer.field("NAME", name)?
+    writer
+}
+
+pub fn Writer.finish(move w: Writer) -> str fails { Error } {
+    w.line("END:VCALENDAR")?
+    w.text
+}
+
+pub fn Writer.line(mut w: Writer, line: str) fails { Error } {
+    if line.len() > LONGEST_PROPERTY { fail .TooMany { what: "bytes in one property", most: LONGEST_PROPERTY } }
+    let from: u64 = 0
+    let room: u64 = 75
+    while from < line.len() {
+        let to = line.floor_char_boundary(std.num.min(from + room, line.len()))
+        if from > 0 { w.text.push(" ") }
+        w.text.push(line[from..to])
+        w.text.push("\r\n")
+        from = to
+        room = 74
+    }
+    w.lines += 1
+    if w.text.len() > LARGEST_CALENDAR || w.lines > MOST_PROPERTIES { fail .Impossible("the calendar is too large to be read again, shorten the date range") }
+}
+
+pub fn Writer.field(mut w: Writer, name: str, text: str) fails { Error } {
+    if text.is_empty() { return }
+    let escaped = text.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
+    if has_control_characters(escaped) { fail .Impossible("control characters cannot be written to $name") }
+    w.line("$name:$escaped")?
+}

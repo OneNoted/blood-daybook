@@ -1,0 +1,124 @@
+namespace daybook
+
+@derive(std.Json)
+pub struct Appointment {
+    pub position: u64
+    pub slot: TimeRange
+    pub eligible: u64
+    pub guest: Attendance
+    pub staff: Vec<Attendance>
+    pub outside_seconds: i64
+}
+
+@derive(Copy, Eq, std.Json, std.Name)
+@std.Json(rename_all: "kebab-case")
+pub enum Shortage { NoOpening, Capacity }
+
+@derive(std.Json)
+pub struct WaitingGuest { pub guest: Person, pub eligible: u64, pub reason: Shortage, pub competing: Vec<str>, pub slots: Vec<TimeRange> }
+
+@derive(std.Json)
+pub struct AppointmentSchedule {
+    pub team: str
+    pub zone: str
+    pub window: TimeRange
+    pub duration_seconds: i64
+    pub turnaround_seconds: i64
+    pub step_seconds: i64
+    pub slots: u64
+    pub guests: u64
+    pub score: Cost
+    pub appointments: Vec<Appointment>
+    pub waiting: Vec<WaitingGuest>
+}
+
+struct Offers { slots: Vec<Span>, guests: Vec<GuestOffers> }
+
+struct GuestOffers { seat: u64, eligible: u64, choices: Vec<Choice> }
+
+fn Plan.offers(p: Plan, search: Search, pause: i64) -> Offers fails { Error } {
+    let guests = count_seats(p.seats, .Optional)
+    if guests == 0 { fail .Impossible("appointments need at least one optional member as a guest") }
+    let offers = Offers { slots: [], guests: [] }
+    let next = std.i64.MIN
+    for start in p.starts(search, p.required())? {
+        if start < next { continue }
+        offers.slots.push(Span { start, end: start + search.duration })
+        next = start + search.duration + pause
+    }
+    for i in 0..p.seats.len() {
+        let seat = p.seats[i]
+        if seat.member.role != .Optional { continue }
+        let choices: Vec<Choice> = []
+        for slot in 0..offers.slots.len() {
+            let span = offers.slots[slot]
+            if seat.free.covers(span) { choices.push(Choice { slot, cost: Cost { outside: seat.outside(span) + p.host_cost(span), positions: slot.to_i64() + 1 } }) }
+        }
+        choices.sort_by_key { choice => choice.cost }
+        let eligible = choices.len()
+        choices.truncate(guests)
+        offers.guests.push(GuestOffers { seat: i, eligible, choices })
+    }
+    offers
+}
+
+fn Plan.host_cost(p: Plan, span: Span) -> i64 {
+    let sum: i64 = 0
+    for seat in p.seats { if seat.member.role is .Required { sum += seat.outside(span) } }
+    sum
+}
+
+pub fn Plan.appointments(p: Plan, search: Search, pause: i64, atlas: Atlas) -> AppointmentSchedule fails { Error } {
+    let offers = p.offers(search, pause)?
+    let choices = [guest.choices.clone() for guest in offers.guests]
+    let assigned = assign(choices, offers.slots.len())
+    let guest_at: Vec<Option<u64>> = Vec.filled(offers.slots.len(), .None)
+    let schedule = AppointmentSchedule {
+        team: p.team.clone(), zone: atlas.zone(p.zone).name.clone(), window: p.range(atlas), duration_seconds: search.duration, turnaround_seconds: pause,
+        step_seconds: search.step, slots: offers.slots.len(), guests: offers.guests.len(), score: Cost {}, appointments: [], waiting: [],
+    }
+    for i in 0..assigned.len() {
+        if assigned[i] is .Some(slot) { guest_at[slot] = .Some(i) } else { schedule.score.unplaced += 1 }
+    }
+    for slot in 0..guest_at.len() {
+        let .Some(i) = guest_at[slot] else { continue }
+        let appointment = p.appointment(offers.slots[slot], slot + 1, offers.guests[i], atlas)
+        schedule.score.outside += appointment.outside_seconds
+        schedule.score.positions += slot.to_i64() + 1
+        schedule.appointments.push(appointment)
+    }
+    for i in 0..assigned.len() {
+        if assigned[i] is .None { schedule.waiting.push(p.waiting_guest(offers, guest_at, i, atlas)) }
+    }
+    schedule
+}
+
+priv fn Plan.appointment(p: Plan, span: Span, position: u64, offer: GuestOffers, atlas: Atlas) -> Appointment {
+    let guest = p.attendance(offer.seat, span, atlas)
+    let staff = [p.attendance(i, span, atlas) for i in 0..p.seats.len() if p.seats[i].member.role != .Optional]
+    let outside_seconds = staff.fold(guest.outside_seconds) { sum, person => sum + person.outside_seconds }
+    Appointment { position, slot: atlas.zone(p.zone).range(span), eligible: offer.eligible, guest, staff, outside_seconds }
+}
+
+priv fn Plan.waiting_guest(p: Plan, offers: Offers, guest_at: [Option<u64>], waiting: u64, atlas: Atlas) -> WaitingGuest {
+    let offer = offers.guests[waiting]
+    let result = WaitingGuest { guest: p.seats[offer.seat].member.clone(), eligible: offer.eligible, reason: .NoOpening, competing: [], slots: [] }
+    if offer.eligible == 0 { return result }
+    result.reason = .Capacity
+    let reached: Vec<u64> = [waiting]
+    let contested: Vec<bool> = Vec.filled(offers.slots.len(), false)
+    let next: u64 = 0
+    while next < reached.len() {
+        let guest = offers.guests[reached[next]]
+        next += 1
+        result.competing.push(p.seats[guest.seat].member.id.clone())
+        for choice in guest.choices {
+            if contested[choice.slot] { continue }
+            contested[choice.slot] = true
+            if guest_at[choice.slot] is .Some(holder) && !reached.contains(holder) { reached.push(holder) }
+        }
+    }
+    let zone = atlas.zone(p.zone)
+    for slot in 0..contested.len() { if contested[slot] { result.slots.push(zone.range(offers.slots[slot])) } }
+    result
+}

@@ -1,0 +1,85 @@
+namespace daybook
+
+@derive(Copy)
+pub struct Booking { pub block: Block, pub origin: Origin }
+
+@derive(Copy, Eq)
+pub enum Origin {
+    Event(u64)
+    Report { index: u64, start: i64, category: Category }
+}
+
+@derive(Copy, Eq)
+pub enum Category { Unavailable, Reserved, Tentative }
+
+pub fn Agenda.bookings(a: Agenda) -> Vec<Booking> {
+    let buffers = a.buffers ?? Buffers {}
+    let bookings: Vec<Booking> = []
+    for i in 0..a.reports.len() {
+        let report = a.reports[i].busy
+        a.book_report(mut bookings, i, report.unavailable, .Unavailable)
+        a.book_report(mut bookings, i, report.busy, .Reserved)
+        a.book_report(mut bookings, i, report.tentative, .Tentative)
+    }
+    for i in 0..a.items.len() {
+        let item = a.items[i]
+        let tentative = a.details(item).status is .Tentative
+        if a.is_busy(item) && !(tentative && buffers.ignore_tentative) {
+            a.book(mut bookings, item.span.widen(buffers.before, buffers.after), tentative, .Event(i))
+        }
+    }
+    bookings.sort_by { x, y => x.block.span.start.cmp(y.block.span.start).then(a.source(x.origin).cmp(a.source(y.origin))) }
+    bookings
+}
+
+priv fn Agenda.book_report(a: Agenda, mut bookings: Vec<Booking>, index: u64, spans: Spans, category: Category) {
+    for span in spans.view() { a.book(mut bookings, span, category is .Tentative, .Report { index, start: span.start, category }) }
+}
+
+priv fn Agenda.book(a: Agenda, mut bookings: Vec<Booking>, span: Span, tentative: bool, origin: Origin) {
+    for part in a.window.spans.view() {
+        let inside = span.overlap(part)
+        if !inside.is_empty() { bookings.push(Booking { block: Block { span: inside, tentative }, origin }) }
+    }
+}
+
+pub fn Agenda.source(a: Agenda, origin: Origin) -> u64 {
+    match origin {
+        .Event(i) => a.items[i].source,
+        .Report { index, .. } => a.reports[index].source,
+    }
+}
+
+pub fn Agenda.held(a: Agenda, origin: Origin, within: Span) -> Spans {
+    match origin {
+        .Event(i) => Spans.of([a.items[i].span.overlap(within)]),
+        .Report { index, .. } => a.reports[index].held.clip(within),
+    }
+}
+
+pub fn Agenda.load(a: Agenda) -> Load {
+    let blocks = [booking.block for booking in a.bookings()]
+    Load.of(blocks)
+}
+
+@derive(std.Json)
+pub struct BusyView {
+    pub zone: str
+    pub window: TimeRange
+    pub busy_seconds: i64
+    pub simultaneous_seconds: i64
+    pub tentative_only_seconds: i64
+    pub peak_events: i64
+    pub ranges: Vec<TimeRange>
+}
+
+pub fn Agenda.busy_view(a: Agenda, atlas: Atlas) -> BusyView {
+    let zone = atlas.zone(a.home)
+    let load = a.load()
+    let busy = load.busy()
+    BusyView {
+        zone: zone.name.clone(), window: zone.range(a.window.outer()), busy_seconds: busy.seconds(),
+        simultaneous_seconds: load.doubled().seconds(), tentative_only_seconds: load.unconfirmed().seconds(),
+        peak_events: load.peak(), ranges: zone.ranges(busy),
+    }
+}

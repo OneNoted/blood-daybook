@@ -15,6 +15,9 @@ pub fn Span.shift(s: Span, seconds: i64) -> Span { Span { start: s.start + secon
 
 pub fn Span.widen(s: Span, before: i64, after: i64) -> Span { Span { start: s.start - before, end: s.end + after } }
 
+@derive(Copy, Eq, std.Json)
+pub struct Buffers { pub before: i64 = 0, pub after: i64 = 0, pub ignore_tentative: bool = false }
+
 @derive(Eq, std.Json, std.Default)
 @std.Json(transparent)
 pub struct Spans { priv list: Vec<Span> }
@@ -84,6 +87,16 @@ pub fn Spans.overlap(a: Spans, b: Spans) -> Spans {
         if a.list[i].end < b.list[j].end { i += 1 } else { j += 1 }
     }
     both
+}
+
+pub fn Spans.plus(a: Spans, b: Spans) -> Spans {
+    let all = a.list.clone()
+    all.append_copy(b.list)
+    Spans.of(all)
+}
+
+pub fn Spans.widen(s: Spans, buffers: Buffers) -> Spans {
+    Spans.of([span.widen(buffers.before, buffers.after) for span in s.list])
 }
 
 pub fn Spans.minus(open: Spans, taken: Spans) -> Spans {
