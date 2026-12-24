@@ -130,5 +130,7 @@ priv fn Rule.check(r: Rule, kind: Kind) fails { Error } {
     if !counts_weekdays && r.weekdays.any({ day => day.nth is .Some(_) }) {
         fail .Impossible("numbered weekdays need a monthly or yearly rule without BYWEEKNO")
     }
-    if !r.positions.is_empty() && !r.picks_clocks() && !r.picks_days() && r.months.is_empty() { fail .Impossible("BYSETPOS needs another BY part") }
+    if !r.positions.is_empty() && !r.picks_clocks() && !r.picks_days() && r.months.is_empty() {
+        fail .Impossible("BYSETPOS needs another BY part")
+    }
 }

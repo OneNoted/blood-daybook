@@ -151,7 +151,8 @@ priv fn Event.read_dates(mut e: Event, property: Property, scope: Scope, atlas: 
     let periods = kind == "PERIOD"
     if periods && property.name == "EXDATE" { fail .Together { one: "EXDATE", other: "VALUE=PERIOD" } }
     for text in property.value.split(",") {
-        let pair = if periods { text.split_once("/") ?? fail .Expected { what: "a period written start/end", found: text.clone() } } else { std.text.Pair { before: text.clone(), after: "" } }
+        let pair = std.text.Pair { before: text.clone(), after: "" }
+        if periods { pair = text.split_once("/") ?? fail .Expected { what: "a period written start/end", found: text.clone() } }
         let start = read_moment(property, pair.before, if periods { "DATE-TIME" } else { kind }, scope, atlas)?
         if !e.start.mixes_with(start) { fail .Impossible("'$text' is not the same kind of time as DTSTART") }
         if property.name == "EXDATE" { let _ = e.exclusions.insert(start.key()) }
@@ -176,7 +177,9 @@ priv fn read_period_length(property: Property, text: str, start: Moment, scope: 
 
 priv fn Event.add_period(mut e: Event, start: Moment, length: Length, atlas: Atlas) fails { Error } {
     if e.additions.get_cloned(start.key()) is .Some(Addition { start: other, length: .Some(old) }) {
-        if other.end(old, atlas)? != start.end(length, atlas)? { fail .Impossible("two periods start at ${start.id()} and end at different times") }
+        if other.end(old, atlas)? != start.end(length, atlas)? {
+            fail .Impossible("two periods start at ${start.id()} and end at different times")
+        }
         return
     }
     e.additions.insert(start.key(), Addition { start, length: .Some(length) })
@@ -184,7 +187,9 @@ priv fn Event.add_period(mut e: Event, start: Moment, length: Length, atlas: Atl
 
 fn Event.replace(mut e: Event, part: Component, scope: Scope, atlas: Atlas) fails { Error } {
     let original = read_original(part, scope, atlas)?
-    if !e.start.mixes_with(original) { fail Error.Impossible("RECURRENCE-ID is not the same kind of time as DTSTART").on_line(part.need("RECURRENCE-ID")?.line) }
+    if !e.start.mixes_with(original) {
+        fail Error.Impossible("RECURRENCE-ID is not the same kind of time as DTSTART").on_line(part.need("RECURRENCE-ID")?.line)
+    }
     if e.replacements.contains(original.key()) { fail Error.Repeated("a change of ${original.id()}").on_line(part.line) }
     let details = Details.read(part, e.details)?
     let start = original

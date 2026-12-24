@@ -68,10 +68,14 @@ pub fn Comparison.report(c: Comparison, times_only: bool, atlas: Atlas) -> Chang
         zone: zone.name.clone(), window: zone.range(c.old.window.outer()), policy: c.buffers, impact: c.impact(zone), counts: .None, changes: [],
     }
     if times_only { return report }
-    if !c.old.reports.is_empty() || !c.new.reports.is_empty() { fail .Impossible("free and busy times have no events to compare, use --times-only") }
+    if !c.old.reports.is_empty() || !c.new.reports.is_empty() {
+        fail .Impossible("free and busy times have no events to compare, use --times-only")
+    }
     let counts = ChangeCounts {}
     let edits = c.edits(mut counts)?
-    if edits.len() > MOST_CHANGES { fail .TooMany { what: "changed events, shorten the date range or use --times-only", most: MOST_CHANGES } }
+    if edits.len() > MOST_CHANGES {
+        fail .TooMany { what: "changed events, shorten the date range or use --times-only", most: MOST_CHANGES }
+    }
     report.changes = [c.changed_visit(edit, atlas) for edit in edits]
     report.changes.sort_by { x, y => x.earliest().cmp(y.earliest()).then(x.uid.cmp(y.uid)).then(x.recurrence_id.cmp(y.recurrence_id)) }
     report.counts = .Some(counts)

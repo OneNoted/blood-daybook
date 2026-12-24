@@ -21,7 +21,9 @@ pub fn Agenda.share(a: Agenda, options: ShareOptions) -> str fails { Error } {
 
 priv fn check_public_uid(uid: str) fails { Error } {
     check_uid(uid)?
-    if uid.starts_with("-") || uid.contains(" ") || has_control_characters(uid) { fail .Expected { what: "a public UID without spaces", found: uid.clone() } }
+    if uid.starts_with("-") || uid.contains(" ") || has_control_characters(uid) {
+        fail .Expected { what: "a public UID without spaces", found: uid.clone() }
+    }
 }
 
 priv fn public_periods(bookings: [Booking], window: Span, options: ShareOptions) -> Vec<Block> {

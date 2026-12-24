@@ -103,7 +103,9 @@ fn Rule.batch(r: Rule, start: Moment, zone: Zone, index: i64, end: Wall, mut bud
 priv fn Rule.wait(r: Rule, anchor: Day, wall: Wall, unit: i64) -> i64 {
     let day = wall.day()
     let clock = wall.clock()
-    if !r.in_months(day.date().month.to_i64()) || !r.picks(anchor, day, Dates { first: day, end: day.plus(1) }) { return DAY_SECONDS - clock }
+    if !r.in_months(day.date().month.to_i64()) || !r.picks(anchor, day, Dates { first: day, end: day.plus(1) }) {
+        return DAY_SECONDS - clock
+    }
     let wait = until_next(r.hours, clock, 3600, 24)
     if wait == 0 && unit <= 60 { wait = until_next(r.minutes, clock, 60, 60) }
     if wait == 0 && unit == 1 { wait = until_next(r.seconds, clock, 1, 60) }

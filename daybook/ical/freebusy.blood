@@ -29,10 +29,14 @@ fn FreeBusy.read(part: Component) -> FreeBusy fails { Error } {
     for property in part.properties {
         if property.name != "FREEBUSY" { continue }
         let kind = (property.param("FBTYPE")? ?? "BUSY").ascii_upper_str()
-        if property.param("TZID")? is .Some(_) || property.kind("PERIOD")? != "PERIOD" { fail Error.Impossible("FREEBUSY lists periods in UTC").on_line(property.line) }
+        if property.param("TZID")? is .Some(_) || property.kind("PERIOD")? != "PERIOD" {
+            fail Error.Impossible("FREEBUSY lists periods in UTC").on_line(property.line)
+        }
         for text in property.value.split(",") {
             let span = try { read_period(text)? } catch { e => fail e.on_line(property.line) }
-            if span.overlap(coverage) != span { fail Error.Impossible("the period $text lies outside DTSTART and DTEND").on_line(property.line) }
+            if span.overlap(coverage) != span {
+                fail Error.Impossible("the period $text lies outside DTSTART and DTEND").on_line(property.line)
+            }
             report.periods += 1
             if report.periods > MOST_OCCURRENCES { fail part.wrong("more than $MOST_OCCURRENCES periods") }
             match kind {
@@ -67,7 +71,9 @@ fn FreeBusy.held(r: FreeBusy, buffers: Buffers) -> Spans {
 
 priv fn read_utc(part: Component, name: str) -> i64 fails { Error } {
     let property = part.need(name)?
-    if property.param("TZID")? is .Some(_) || property.kind("DATE-TIME")? != "DATE-TIME" { fail Error.Impossible("$name must be a time in UTC").on_line(property.line) }
+    if property.param("TZID")? is .Some(_) || property.kind("DATE-TIME")? != "DATE-TIME" {
+        fail Error.Impossible("$name must be a time in UTC").on_line(property.line)
+    }
     try { basic_instant(property.value)? } catch { e => fail e.on_line(property.line) }
 }
 

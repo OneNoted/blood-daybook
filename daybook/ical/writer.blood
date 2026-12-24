@@ -30,7 +30,9 @@ fn Writer.line(mut w: Writer, line: str) fails { Error } {
         room = 74
     }
     w.lines += 1
-    if w.text.len() > LARGEST_CALENDAR || w.lines > MOST_PROPERTIES { fail .Impossible("the calendar is too large to be read again, shorten the date range") }
+    if w.text.len() > LARGEST_CALENDAR || w.lines > MOST_PROPERTIES {
+        fail .Impossible("the calendar is too large to be read again, shorten the date range")
+    }
 }
 
 fn Writer.field(mut w: Writer, name: str, text: str) fails { Error } {

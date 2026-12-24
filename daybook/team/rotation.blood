@@ -131,7 +131,9 @@ priv fn fairest_path(weeks: [RotationWeek], people: u64, limits: RotationLimits)
                     if longer.is_fairer(next[i]) { next[i] = longer }
                     continue
                 }
-                if next.len() >= limits.states || steps > limits.steps { fail .Impossible("there are too many ways to rotate, use fewer weeks, a larger --step or shorter --hours") }
+                if next.len() >= limits.states || steps > limits.steps {
+                    fail .Impossible("there are too many ways to rotate, use fewer weeks, a larger --step or shorter --hours")
+                }
                 known.insert(longer.costs.clone(), next.len())
                 next.push(longer)
             }

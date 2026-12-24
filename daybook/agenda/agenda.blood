@@ -60,7 +60,8 @@ pub fn Agenda.add(mut a: Agenda, calendar: Calendar, atlas: Atlas) fails { Error
                 .None => shared ?? a.keep_details(event.details),
             }
             if visit.replacement is .None { shared = .Some(details) }
-            let whole_days: Option<WholeDays> = if visit.start.kind is .Date { .Some(WholeDays { first: visit.start.wall.day(), count: visit.length.days }) } else { .None }
+            let whole_days: Option<WholeDays> = .None
+            if visit.start.kind is .Date { whole_days = .Some(WholeDays { first: visit.start.wall.day(), count: visit.length.days }) }
             a.items.push(Occurrence { source, details, span, zone: visit.start.zone, whole_days, original: visit.original })
         }
     }

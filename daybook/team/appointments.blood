@@ -52,7 +52,9 @@ fn Plan.offers(p: Plan, search: Search, pause: i64) -> Offers fails { Error } {
         let choices: Vec<Choice> = []
         for slot in 0..offers.slots.len() {
             let span = offers.slots[slot]
-            if seat.free.covers(span) { choices.push(Choice { slot, cost: Cost { outside: seat.outside(span) + p.host_cost(span), positions: slot.to_i64() + 1 } }) }
+            if seat.free.covers(span) {
+                choices.push(Choice { slot, cost: Cost { outside: seat.outside(span) + p.host_cost(span), positions: slot.to_i64() + 1 } })
+            }
         }
         choices.sort_by_key { choice => choice.cost }
         let eligible = choices.len()

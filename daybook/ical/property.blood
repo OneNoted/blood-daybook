@@ -81,7 +81,9 @@ priv fn param_value(text: str, mut at: u64) -> str fails { Error } {
 fn Property.param(p: Property, name: str) -> Option<str> fails { Error } {
     let i = p.params.find_index({ param => param.name == name }) ?? return .None
     let values = p.params[i].values
-    if values.len() != 1 || values[0].is_empty() { fail Error.Expected { what: "one $name", found: std.text.join(values, ",") }.on_line(p.line) }
+    if values.len() != 1 || values[0].is_empty() {
+        fail Error.Expected { what: "one $name", found: std.text.join(values, ",") }.on_line(p.line)
+    }
     .Some(values[0].clone())
 }
 

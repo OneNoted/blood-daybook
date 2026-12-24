@@ -168,7 +168,9 @@ fn SpanOptions.run(o: SpanOptions) -> str needs { std.sys.Fs } fails { daybook.E
     if end < first { fail .Impossible("the end date is before the first date") }
     let days = first.until(end)
     let working = open_work(o.options.work)?.count(first, end)
-    if o.options.json { return std.json.encode(DateSpan { start: first, end_exclusive: end, calendar_days: days, working_days: working, days_off: days - working }) }
+    if o.options.json {
+        return std.json.encode(DateSpan { start: first, end_exclusive: end, calendar_days: days, working_days: working, days_off: days - working })
+    }
     "[${first.iso()}, ${end.iso()})  $days days  $working working  ${days - working} off"
 }
 

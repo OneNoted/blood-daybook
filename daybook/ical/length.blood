@@ -10,7 +10,9 @@ fn Length.is_zero(l: Length) -> bool { l.days == 0 && l.seconds == 0 }
 pub fn Length.parse(text: str) -> Length fails { Error } {
     let length = read_length(text.ascii_upper_str()) ?? fail .Expected { what: "a duration such as PT45M or P1DT2H", found: text.clone() }
     if length.is_zero() { fail .Impossible("the duration '$text' is empty") }
-    if length.days > LONGEST_DAYS || length.seconds > LONGEST_DAYS * DAY_SECONDS { fail .Impossible("the duration '$text' is longer than the calendar") }
+    if length.days > LONGEST_DAYS || length.seconds > LONGEST_DAYS * DAY_SECONDS {
+        fail .Impossible("the duration '$text' is longer than the calendar")
+    }
     length
 }
 

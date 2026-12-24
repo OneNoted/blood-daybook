@@ -93,18 +93,25 @@ impl Report for daybook.WeeklyView {
             let choice = r.choices[i]
             text.push("\n\n${i + 1}. ${choice.weekday} ${choice.clock}  ${choice.meetings}/${r.weeks} meetings  minimum ${choice.min_people}/${r.people} people")
             for date in choice.dates {
-                if date.visit is .Some(visit) { text.push("\n   ${visit.slot.start}  ${visit.slot.start_utc}  ${visit.people} attending"); continue }
+                if date.visit is .Some(visit) {
+                    text.push("\n   ${visit.slot.start}  ${visit.slot.start_utc}  ${visit.people} attending")
+                    continue
+                }
                 text.push("\n   ${date.intended_local}  missed (${date.status.name().replace("_", "-")})")
                 for id in date.unavailable { text.push("  $id") }
             }
-            for person in choice.preferences { text.push("\n   ${person.member.label}  ${person.visits} visits  ${duration(person.outside_seconds)} outside preference") }
+            for person in choice.preferences {
+                text.push("\n   ${person.member.label}  ${person.visits} visits  ${duration(person.outside_seconds)} outside preference")
+            }
         }
         text
     }
     fn csv(r: Self) -> str {
         let rows: Vec<WeeklyRow> = []
         for i in 0..r.choices.len() {
-            for date in r.choices[i].dates { rows.push(WeeklyRow { rank: i + 1, intended_local: date.intended_local.clone(), status: date.status, visit: visit_cells(date.visit) }) }
+            for date in r.choices[i].dates {
+                rows.push(WeeklyRow { rank: i + 1, intended_local: date.intended_local.clone(), status: date.status, visit: visit_cells(date.visit) })
+            }
         }
         csv_table("rank,intended_local,status,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds", rows)
     }
@@ -125,10 +132,14 @@ impl Report for daybook.RotationView {
             let .Some(visit) = week.visit else { text.push("  ${week.status.name()}"); continue }
             let local = if r.zone == "UTC" { "" } else { "${visit.slot.start}  " }
             text.push("\n   $local${visit.slot.start_utc}  ${visit.people}/${r.people} people")
-            for person in visit.attendance { if !person.available { text.push("\n   ${person.member.label} absent (${person.status.name().replace("_", "-")})") } }
+            for person in visit.attendance {
+                if !person.available { text.push("\n   ${person.member.label} absent (${person.status.name().replace("_", "-")})") }
+            }
         }
         if !r.preferences.is_empty() { text.push("\n\nAttendance") }
-        for person in r.preferences { text.push("\n   ${person.member.label}  ${person.visits}/${r.meetings} visits  ${duration(person.outside_seconds)} outside preference") }
+        for person in r.preferences {
+            text.push("\n   ${person.member.label}  ${person.visits}/${r.meetings} visits  ${duration(person.outside_seconds)} outside preference")
+        }
         text
     }
     fn csv(r: Self) -> str {
@@ -164,7 +175,9 @@ impl Report for daybook.AppointmentSchedule {
             let guest = appointment.guest
             text.push("\n\n${appointment.position}. ${range_text(appointment.slot)}")
             text.push("\n   ${guest.member.label} (${guest.member.id})  ${guest.local_start}  ${guest.member.zone}")
-            if appointment.outside_seconds > 0 { text.push("\n   ${duration(appointment.outside_seconds)} outside preference across host and guest") }
+            if appointment.outside_seconds > 0 {
+                text.push("\n   ${duration(appointment.outside_seconds)} outside preference across host and guest")
+            }
         }
         if !r.waiting.is_empty() { text.push("\n\nUnplaced") }
         for guest in r.waiting {
@@ -219,7 +232,9 @@ impl Report for daybook.Diagnosis {
         } else if r.clock_gaps.is_empty() && r.outside_window.is_empty() { text.push("\nNo start fits the organizer hours, duration and grid") }
         for gap in r.clock_gaps { text.push("\n$gap does not exist in ${r.zone}") }
         for start in r.outside_window { text.push("\n$start falls outside the window or ends after it") }
-        for row in r.members { if row.sole_barrier > 0 { text.push("\n${row.member.label} alone could unblock ${row.sole_barrier} starts") } }
+        for row in r.members {
+            if row.sole_barrier > 0 { text.push("\n${row.member.label} alone could unblock ${row.sole_barrier} starts") }
+        }
         for choice in r.choices {
             text.push("\n\n${range_text(choice.slot)}  ${choice.available_people}/${r.people} people available")
             if choice.fit { text.push("  fits"); continue }

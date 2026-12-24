@@ -182,7 +182,9 @@ fn AppointmentOptions.run(o: AppointmentOptions) -> str needs { std.sys.Fs } fai
 }
 
 fn WhyOptions.run(o: WhyOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
-    if o.at is .Some(_) && (o.grid.hours is .Some(_) || o.grid.step is .Some(_)) { fail .Together { one: "--at", other: "--step or --hours" } }
+    if o.at is .Some(_) && (o.grid.hours is .Some(_) || o.grid.step is .Some(_)) {
+        fail .Together { one: "--at", other: "--step or --hours" }
+    }
     let planning = o.plan.open()?
     let search = daybook.Search { quorum: quorum(o.quorum), limit: o.limit, ..o.grid.search() }
     let clock: Option<i64> = if o.at is .Some(at) { .Some(at.value.seconds) } else { .None }

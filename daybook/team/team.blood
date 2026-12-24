@@ -92,7 +92,9 @@ priv fn Member.read_line(mut m: Member, word: str, move rest: str, folder: str, 
         }
         "busy" => m.busy.add_days(Weekdays.parse(cut_word(mut rest))?, parse_shifts(rest)?)?,
         "work" => {
-            if said.work || m.hours.has_week() || m.hours.exceptions() > 0 { fail .Impossible("'work HOURS FILE' stands once, instead of hours and before any date") }
+            if said.work || m.hours.has_week() || m.hours.exceptions() > 0 {
+                fail .Impossible("'work HOURS FILE' stands once, instead of hours and before any date")
+            }
             let shifts = parse_shifts(cut_word(mut rest))?
             m.hours = Hours.working(WorkCalendar.open(std.path.join(folder, rest))?, shifts)
             said.work = true
@@ -121,14 +123,18 @@ priv fn Member.read_line(mut m: Member, word: str, move rest: str, folder: str, 
 }
 
 priv fn named(text: str) -> str fails { Error } {
-    if text.is_empty() || text.len() > LONGEST_NAME { fail .Expected { what: "a name of at most $LONGEST_NAME bytes", found: text.clone() } }
+    if text.is_empty() || text.len() > LONGEST_NAME {
+        fail .Expected { what: "a name of at most $LONGEST_NAME bytes", found: text.clone() }
+    }
     text.clone()
 }
 
 priv fn member_id(text: str) -> str fails { Error } {
     let wanted = "an id of lowercase letters, digits, - and _ that starts with a letter"
     let valid = std.slice.all(std.bytes.of_str(text)) { c => std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '-' || c == '_' }
-    if text.is_empty() || text.len() > 48 || !valid || !std.text.is_ascii_lower(text.byte(0)) { fail .Expected { what: wanted, found: text.clone() } }
+    if text.is_empty() || text.len() > 48 || !valid || !std.text.is_ascii_lower(text.byte(0)) {
+        fail .Expected { what: wanted, found: text.clone() }
+    }
     text.clone()
 }
 

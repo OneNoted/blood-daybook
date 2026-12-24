@@ -127,7 +127,9 @@ priv fn Plan.weekly_choice(p: Plan, time: Weekly, weeks: u64, duration: i64, atl
     let preferences: Vec<Fairness> = []
     for i in 0..p.seats.len() {
         let member = p.seats[i].member
-        if member.role != .Resource { preferences.push(Fairness { member: member.clone(), visits: visits[i], outside_seconds: time.outside[i] }) }
+        if member.role != .Resource {
+            preferences.push(Fairness { member: member.clone(), visits: visits[i], outside_seconds: time.outside[i] })
+        }
     }
     WeeklyChoice {
         weekday: time.first.day().weekday().name(), clock: clock_text(time.first.clock()), meetings: time.visits.len(), min_people: time.fewest(),

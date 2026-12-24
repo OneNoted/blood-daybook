@@ -53,7 +53,9 @@ priv const MOST_TEXT: u64 = 2_097_152
 
 pub fn Agenda.board(a: Agenda, title: str, masked: bool, atlas: Atlas) -> Board fails { Error } {
     if a.window.days() > LONGEST_BOARD { fail .TooMany { what: "days on one page", most: LONGEST_BOARD.to_u64() } }
-    if a.items.len() > MOST_EVENTS_SHOWN { fail .TooMany { what: "events on one page, shorten the date range or filter them", most: MOST_EVENTS_SHOWN } }
+    if a.items.len() > MOST_EVENTS_SHOWN {
+        fail .TooMany { what: "events on one page, shorten the date range or filter them", most: MOST_EVENTS_SHOWN }
+    }
     let board = Board { title: title.clone(), zone: atlas.zone(a.home).name.clone(), masked, sources: [], events: [], days: [] }
     let text: u64 = 0
     for i in 0..a.sources.len() {
