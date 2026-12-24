@@ -73,7 +73,7 @@ A planner to send around, as one HTML file:
 
 ```console
 $ build/daybook planner 2026-03-02 2026-03-30 examples/workshop.team --html build/planner.html
-Saved build/planner.html (239236 bytes)
+Saved build/planner.html (241910 bytes)
 ```
 
 ## How it works
