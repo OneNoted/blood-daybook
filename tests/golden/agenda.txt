@@ -1,0 +1,146 @@
+$ daybook agenda 2026-03-01 2026-04-01 examples/press.ics --find roller
+UTC  [2026-03-01, 2026-04-01)  1 event
+2026-03-07T09:00:00+00:00 to 2026-03-07T13:30:00+00:00  Open studio, spring session  [Riverbend Press]  Room 2; North Mill
+
+$ daybook agenda 2026-03-01 2026-04-01 examples/press.ics --find roller --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Riverbend Press,press-open-26,,"Open studio, spring session",Room 2; North Mill,"Lay out paper samples.
+Bring the small roller and the linen-bound colour guide.",CONFIRMED,false,true,false,2026-03-07T09:00:00+00:00,2026-03-07T13:30:00+00:00,2026-03-07T09:00:00Z,2026-03-07T13:30:00Z,16200,Europe/Stockholm
+
+$ daybook agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm
+Europe/Stockholm  [2026-03-01, 2026-04-03)  4 events
+2026-03-04T15:00:00+01:00 to 2026-03-04T15:45:00+01:00  Ink clinic  [Ink clinic]  Mixing desk
+2026-03-14T10:00:00+01:00 to 2026-03-14T12:00:00+01:00  Ink clinic  [Ink clinic]  Mixing desk
+2026-04-01T15:00:00+02:00 to 2026-04-01T15:45:00+02:00  Ink clinic  [Ink clinic]  Mixing desk
+2026-04-02T17:30:00+02:00 to 2026-04-02T19:00:00+02:00  Late session for the new press  [Ink clinic]  Mixing desk
+
+$ daybook agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Ink clinic,clinic,20260304T140000Z,Ink clinic,Mixing desk,,CONFIRMED,false,true,false,2026-03-04T15:00:00+01:00,2026-03-04T15:45:00+01:00,2026-03-04T14:00:00Z,2026-03-04T14:45:00Z,2700,Europe/Stockholm
+0,Ink clinic,clinic,20260314T090000Z,Ink clinic,Mixing desk,,CONFIRMED,false,true,false,2026-03-14T10:00:00+01:00,2026-03-14T12:00:00+01:00,2026-03-14T09:00:00Z,2026-03-14T11:00:00Z,7200,UTC
+0,Ink clinic,clinic,20260401T130000Z,Ink clinic,Mixing desk,,CONFIRMED,false,true,false,2026-04-01T15:00:00+02:00,2026-04-01T15:45:00+02:00,2026-04-01T13:00:00Z,2026-04-01T13:45:00Z,2700,Europe/Stockholm
+0,Ink clinic,clinic,20260318T140000Z,Late session for the new press,Mixing desk,,CONFIRMED,false,true,false,2026-04-02T17:30:00+02:00,2026-04-02T19:00:00+02:00,2026-04-02T15:30:00Z,2026-04-02T17:00:00Z,5400,Europe/Stockholm
+
+$ daybook agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm
+Europe/Stockholm  [2026-03-07, 2026-03-08)  6 events
+2026-03-07 to 2026-03-09  all day  Photograph finished prints  [Riverbend Press]  transparent
+2026-03-07T10:00:00+01:00 to 2026-03-07T14:30:00+01:00  Open studio, spring session  [Riverbend Press]  Room 2; North Mill
+2026-03-07T13:00:00+01:00 to 2026-03-07T15:00:00+01:00  Morning route  [Courier relay]  West depot
+2026-03-07T14:15:00+01:00 to 2026-03-07T15:00:00+01:00  Proof review  [Riverbend Press]  tentative
+2026-03-07T17:00:00+01:00  Last courier collection  [Riverbend Press]
+2026-03-07T17:00:00+01:00 to 2026-03-07T18:00:00+01:00  Depot handover  [Courier relay]
+
+$ daybook agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Riverbend Press,press-reminder-26,,Photograph finished prints,,,CONFIRMED,true,false,true,2026-03-07,2026-03-09,2026-03-06T23:00:00Z,2026-03-08T23:00:00Z,172800,Europe/Stockholm
+0,Riverbend Press,press-open-26,,"Open studio, spring session",Room 2; North Mill,"Lay out paper samples.
+Bring the small roller and the linen-bound colour guide.",CONFIRMED,false,true,false,2026-03-07T10:00:00+01:00,2026-03-07T14:30:00+01:00,2026-03-07T09:00:00Z,2026-03-07T13:30:00Z,16200,Europe/Stockholm
+1,Courier relay,relay-morning,,Morning route,West depot,,CONFIRMED,false,true,false,2026-03-07T13:00:00+01:00,2026-03-07T15:00:00+01:00,2026-03-07T12:00:00Z,2026-03-07T14:00:00Z,7200,America/New_York
+0,Riverbend Press,press-proof-26,,Proof review,,,TENTATIVE,false,true,false,2026-03-07T14:15:00+01:00,2026-03-07T15:00:00+01:00,2026-03-07T13:15:00Z,2026-03-07T14:00:00Z,2700,Europe/Stockholm
+0,Riverbend Press,press-collect-26,,Last courier collection,,,CONFIRMED,false,false,false,2026-03-07T17:00:00+01:00,2026-03-07T17:00:00+01:00,2026-03-07T16:00:00Z,2026-03-07T16:00:00Z,0,UTC
+1,Courier relay,relay-handoff,,Depot handover,,,CONFIRMED,false,true,false,2026-03-07T17:00:00+01:00,2026-03-07T18:00:00+01:00,2026-03-07T16:00:00Z,2026-03-07T17:00:00Z,3600,America/New_York
+
+$ daybook agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --busy
+Europe/Stockholm  [2026-03-07, 2026-03-08)  4 events
+2026-03-07T10:00:00+01:00 to 2026-03-07T14:30:00+01:00  Open studio, spring session  [Riverbend Press]  Room 2; North Mill
+2026-03-07T13:00:00+01:00 to 2026-03-07T15:00:00+01:00  Morning route  [Courier relay]  West depot
+2026-03-07T14:15:00+01:00 to 2026-03-07T15:00:00+01:00  Proof review  [Riverbend Press]  tentative
+2026-03-07T17:00:00+01:00 to 2026-03-07T18:00:00+01:00  Depot handover  [Courier relay]
+
+$ daybook agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --busy --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Riverbend Press,press-open-26,,"Open studio, spring session",Room 2; North Mill,"Lay out paper samples.
+Bring the small roller and the linen-bound colour guide.",CONFIRMED,false,true,false,2026-03-07T10:00:00+01:00,2026-03-07T14:30:00+01:00,2026-03-07T09:00:00Z,2026-03-07T13:30:00Z,16200,Europe/Stockholm
+1,Courier relay,relay-morning,,Morning route,West depot,,CONFIRMED,false,true,false,2026-03-07T13:00:00+01:00,2026-03-07T15:00:00+01:00,2026-03-07T12:00:00Z,2026-03-07T14:00:00Z,7200,America/New_York
+0,Riverbend Press,press-proof-26,,Proof review,,,TENTATIVE,false,true,false,2026-03-07T14:15:00+01:00,2026-03-07T15:00:00+01:00,2026-03-07T13:15:00Z,2026-03-07T14:00:00Z,2700,Europe/Stockholm
+1,Courier relay,relay-handoff,,Depot handover,,,CONFIRMED,false,true,false,2026-03-07T17:00:00+01:00,2026-03-07T18:00:00+01:00,2026-03-07T16:00:00Z,2026-03-07T17:00:00Z,3600,America/New_York
+
+$ daybook agenda 2026-03-07 2026-03-11 examples/bindery.ics --zone America/New_York
+America/New_York  [2026-03-07, 2026-03-11)  4 events
+2026-03-07T02:30:00-05:00 to 2026-03-07T02:45:00-05:00  Overnight humidity check  [Brook Bridge Bindery]  Drying room
+2026-03-09T02:30:00-04:00 to 2026-03-09T02:45:00-04:00  Overnight humidity check  [Brook Bridge Bindery]  Drying room
+2026-03-10T02:30:00-04:00 to 2026-03-10T02:45:00-04:00  Overnight humidity check  [Brook Bridge Bindery]  Drying room
+2026-03-10T05:00:00-04:00 to 2026-03-10T06:00:00-04:00  Collect signatures  [Brook Bridge Bindery]  Dispatch counter
+
+$ daybook agenda 2026-03-07 2026-03-11 examples/bindery.ics --zone America/New_York --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Brook Bridge Bindery,bindery-trial,20260307T073000Z,Overnight humidity check,Drying room,,CONFIRMED,false,true,false,2026-03-07T02:30:00-05:00,2026-03-07T02:45:00-05:00,2026-03-07T07:30:00Z,2026-03-07T07:45:00Z,900,America/New_York
+0,Brook Bridge Bindery,bindery-trial,20260309T063000Z,Overnight humidity check,Drying room,,CONFIRMED,false,true,false,2026-03-09T02:30:00-04:00,2026-03-09T02:45:00-04:00,2026-03-09T06:30:00Z,2026-03-09T06:45:00Z,900,America/New_York
+0,Brook Bridge Bindery,bindery-trial,20260310T063000Z,Overnight humidity check,Drying room,,CONFIRMED,false,true,false,2026-03-10T02:30:00-04:00,2026-03-10T02:45:00-04:00,2026-03-10T06:30:00Z,2026-03-10T06:45:00Z,900,America/New_York
+0,Brook Bridge Bindery,bindery-collection,20260310T090000Z,Collect signatures,Dispatch counter,,CONFIRMED,false,true,false,2026-03-10T05:00:00-04:00,2026-03-10T06:00:00-04:00,2026-03-10T09:00:00Z,2026-03-10T10:00:00Z,3600,Europe/Stockholm
+
+$ daybook agenda 2026-03-26 2026-04-02 examples/bay.ics
+UTC  [2026-03-26, 2026-04-02)  3 events
+Using embedded zone Bay/Hill
+2026-03-27T20:45:00+00:00 to 2026-03-27T21:20:00+00:00  Read the tide register  [Bay observation room]
+2026-03-29T20:15:00+00:00 to 2026-03-29T20:50:00+00:00  Read the tide register  [Bay observation room]
+2026-03-30T20:15:00+00:00 to 2026-03-30T20:50:00+00:00  Read the tide register  [Bay observation room]
+
+$ daybook agenda 2026-03-26 2026-04-02 examples/bay.ics --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Bay observation room,bay-register,20260327T204500Z,Read the tide register,,,CONFIRMED,false,true,false,2026-03-27T20:45:00+00:00,2026-03-27T21:20:00+00:00,2026-03-27T20:45:00Z,2026-03-27T21:20:00Z,2100,Bay/Hill
+0,Bay observation room,bay-register,20260329T201500Z,Read the tide register,,,CONFIRMED,false,true,false,2026-03-29T20:15:00+00:00,2026-03-29T20:50:00+00:00,2026-03-29T20:15:00Z,2026-03-29T20:50:00Z,2100,Bay/Hill
+0,Bay observation room,bay-register,20260330T201500Z,Read the tide register,,,CONFIRMED,false,true,false,2026-03-30T20:15:00+00:00,2026-03-30T20:50:00+00:00,2026-03-30T20:15:00Z,2026-03-30T20:50:00Z,2100,Bay/Hill
+
+$ daybook agenda 2026-03-28 2026-03-29 examples/stewards.ics --zone Europe/Stockholm --find lamps
+Europe/Stockholm  [2026-03-28, 2026-03-29)  5 events
+2026-03-28T12:02:00+01:00 to 2026-03-28T12:02:30+01:00  Inspect lamps  [Stewards]  Small room
+2026-03-28T12:09:00+01:00 to 2026-03-28T12:09:30+01:00  Inspect lamps  [Stewards]  Small room
+2026-03-28T12:16:00+01:00 to 2026-03-28T12:16:30+01:00  Inspect lamps  [Stewards]  Small room
+2026-03-28T12:23:00+01:00 to 2026-03-28T12:23:30+01:00  Inspect lamps  [Stewards]  Small room
+2026-03-28T12:30:00+01:00 to 2026-03-28T12:30:30+01:00  Inspect lamps  [Stewards]  Small room
+
+$ daybook agenda 2026-03-28 2026-03-29 examples/stewards.ics --zone Europe/Stockholm --find lamps --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Stewards,lamps,20260328T110200Z,Inspect lamps,Small room,,CONFIRMED,false,true,false,2026-03-28T12:02:00+01:00,2026-03-28T12:02:30+01:00,2026-03-28T11:02:00Z,2026-03-28T11:02:30Z,30,Europe/Stockholm
+0,Stewards,lamps,20260328T110900Z,Inspect lamps,Small room,,CONFIRMED,false,true,false,2026-03-28T12:09:00+01:00,2026-03-28T12:09:30+01:00,2026-03-28T11:09:00Z,2026-03-28T11:09:30Z,30,Europe/Stockholm
+0,Stewards,lamps,20260328T111600Z,Inspect lamps,Small room,,CONFIRMED,false,true,false,2026-03-28T12:16:00+01:00,2026-03-28T12:16:30+01:00,2026-03-28T11:16:00Z,2026-03-28T11:16:30Z,30,Europe/Stockholm
+0,Stewards,lamps,20260328T112300Z,Inspect lamps,Small room,,CONFIRMED,false,true,false,2026-03-28T12:23:00+01:00,2026-03-28T12:23:30+01:00,2026-03-28T11:23:00Z,2026-03-28T11:23:30Z,30,Europe/Stockholm
+0,Stewards,lamps,20260328T113000Z,Inspect lamps,Small room,,CONFIRMED,false,true,false,2026-03-28T12:30:00+01:00,2026-03-28T12:30:30+01:00,2026-03-28T11:30:00Z,2026-03-28T11:30:30Z,30,Europe/Stockholm
+
+$ daybook agenda 2026-03-29 2026-03-30 examples/stewards.ics --zone Europe/Stockholm --find floor
+Europe/Stockholm  [2026-03-29, 2026-03-30)  6 events
+2026-03-29T00:45:00+01:00 to 2026-03-29T00:53:00+01:00  Walk the floor  [Stewards]  East hall
+2026-03-29T01:15:00+01:00 to 2026-03-29T01:23:00+01:00  Walk the floor  [Stewards]  East hall
+2026-03-29T03:20:00+02:00 to 2026-03-29T03:28:00+02:00  Walk the floor  [Stewards]  Gallery
+2026-03-29T03:45:00+02:00 to 2026-03-29T03:53:00+02:00  Walk the floor  [Stewards]  East hall
+2026-03-29T04:15:00+02:00 to 2026-03-29T04:23:00+02:00  Walk the floor  [Stewards]  East hall
+2026-03-29T04:45:00+02:00 to 2026-03-29T04:53:00+02:00  Walk the floor  [Stewards]  East hall
+
+$ daybook agenda 2026-03-29 2026-03-30 examples/stewards.ics --zone Europe/Stockholm --find floor --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Stewards,floor-walk,20260328T234500Z,Walk the floor,East hall,,CONFIRMED,false,true,false,2026-03-29T00:45:00+01:00,2026-03-29T00:53:00+01:00,2026-03-28T23:45:00Z,2026-03-28T23:53:00Z,480,Europe/Stockholm
+0,Stewards,floor-walk,20260329T001500Z,Walk the floor,East hall,,CONFIRMED,false,true,false,2026-03-29T01:15:00+01:00,2026-03-29T01:23:00+01:00,2026-03-29T00:15:00Z,2026-03-29T00:23:00Z,480,Europe/Stockholm
+0,Stewards,floor-walk,20260329T011500Z,Walk the floor,Gallery,,CONFIRMED,false,true,false,2026-03-29T03:20:00+02:00,2026-03-29T03:28:00+02:00,2026-03-29T01:20:00Z,2026-03-29T01:28:00Z,480,Europe/Stockholm
+0,Stewards,floor-walk,20260329T014500Z,Walk the floor,East hall,,CONFIRMED,false,true,false,2026-03-29T03:45:00+02:00,2026-03-29T03:53:00+02:00,2026-03-29T01:45:00Z,2026-03-29T01:53:00Z,480,Europe/Stockholm
+0,Stewards,floor-walk,20260329T021500Z,Walk the floor,East hall,,CONFIRMED,false,true,false,2026-03-29T04:15:00+02:00,2026-03-29T04:23:00+02:00,2026-03-29T02:15:00Z,2026-03-29T02:23:00Z,480,Europe/Stockholm
+0,Stewards,floor-walk,20260329T024500Z,Walk the floor,East hall,,CONFIRMED,false,true,false,2026-03-29T04:45:00+02:00,2026-03-29T04:53:00+02:00,2026-03-29T02:45:00Z,2026-03-29T02:53:00Z,480,Europe/Stockholm
+
+$ daybook agenda 2026-11-01 2026-11-02 examples/shift.ics --zone America/New_York --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Courier relay,relay-back,,Repeated hour watch,,,CONFIRMED,false,true,false,2026-11-01T01:30:00-04:00,2026-11-01T01:30:00-05:00,2026-11-01T05:30:00Z,2026-11-01T06:30:00Z,3600,America/New_York
+
+$ daybook agenda 2026-11-01 2026-11-02 examples/shift.ics --zone America/New_York
+America/New_York  [2026-11-01, 2026-11-02)  1 event
+2026-11-01T01:30:00-04:00 to 2026-11-01T01:30:00-05:00  Repeated hour watch  [Courier relay]
+
+$ daybook agenda 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm
+Europe/Stockholm  [2026-12-23, 2027-01-09)  3 events
+2026-12-28T09:00:00+01:00 to 2026-12-28T11:00:00+01:00  Count paper boxes  [Inventory]
+2026-12-28T10:30:00+01:00 to 2026-12-28T11:15:00+01:00  Check the extra ledger  [Inventory]
+2027-01-04T09:00:00+01:00 to 2027-01-04T09:30:00+01:00  Open the new ledger  [Inventory]
+
+$ daybook agenda 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm --csv
+source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone
+0,Inventory,final-boxes,20261228T080000Z,Count paper boxes,,,CONFIRMED,false,true,false,2026-12-28T09:00:00+01:00,2026-12-28T11:00:00+01:00,2026-12-28T08:00:00Z,2026-12-28T10:00:00Z,7200,Europe/Stockholm
+0,Inventory,long-year,20261228T093000Z,Check the extra ledger,,,CONFIRMED,false,true,false,2026-12-28T10:30:00+01:00,2026-12-28T11:15:00+01:00,2026-12-28T09:30:00Z,2026-12-28T10:15:00Z,2700,Europe/Stockholm
+0,Inventory,first-wrap,20270104T080000Z,Open the new ledger,,,CONFIRMED,false,true,false,2027-01-04T09:00:00+01:00,2027-01-04T09:30:00+01:00,2027-01-04T08:00:00Z,2027-01-04T08:30:00Z,1800,Europe/Stockholm
+
+$ daybook agenda 2009-10-31 2009-11-01 examples/midnight.ics --zone America/St_Johns
+America/St_Johns  [2009-10-31, 2009-11-01)  2 events
+2009-10-31T23:15:00-02:30 to 2009-10-31T23:30:00-02:30  Inspect drying racks  [Night desk]
+2009-10-31T23:15:00-03:30 to 2009-10-31T23:30:00-03:30  Inspect drying racks  [Night desk]
+
+$ daybook agenda 2026-03-17 2026-03-18 examples/press.ics
+UTC  [2026-03-17, 2026-03-18)  1 event
+2026-03-16 to 2026-03-18  all day  Press maintenance  [Riverbend Press]

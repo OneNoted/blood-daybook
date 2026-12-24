@@ -1,0 +1,163 @@
+namespace daybook.cli
+
+fn check_text(check: daybook.CalendarCheck) -> str {
+    let name = daybook.one_line(check.name)
+    if check.freebusy is .Some(report) {
+        return """
+            $name  ${report.periods} free/busy periods
+            Coverage ${report.start_utc} to ${report.end_utc}  as of ${report.stamp_utc}
+            ${duration(report.busy_seconds)} busy  ${duration(report.tentative_seconds)} tentative  ${duration(report.unavailable_seconds)} unavailable
+            """
+    }
+    let text = """
+        $name  ${check.events} events  default clock ${check.zone}
+        ${check.recurring} recurring  ${check.all_day} all-day  ${check.floating} floating  ${check.points} point events
+        ${check.additions} explicit dates  ${check.exclusions} exclusions
+        ${check.detached} detached changes  ${check.cancelled_instances} cancelled instances
+        ${check.tentative} tentative  ${check.cancelled} cancelled  ${check.transparent} transparent
+        Ignored ${check.ignored_alarms} alarms and ${check.ignored_components} other components
+        """
+    for zone in check.embedded_zones { text.push("\nUsing embedded zone $zone") }
+    text
+}
+
+impl Report for daybook.AgendaView {
+    fn text(r: Self) -> str {
+        let noun = if r.events.len() == 1 { "event" } else { "events" }
+        let text = "${r.zone}  [${r.first.iso()}, ${r.end_exclusive.iso()})  ${r.events.len()} $noun"
+        for source in r.sources { for zone in source.embedded_zones { text.push("\nUsing embedded zone $zone") } }
+        for event in r.events {
+            text.push("\n${event.start}")
+            if event.seconds > 0 { text.push(" to ${event.end_exclusive}") }
+            if event.all_day { text.push("  all day") }
+            let title = if event.summary.is_empty() { "(untitled)" } else { event.summary.clone() }
+            text.push("  ${daybook.one_line(title)}  [${daybook.one_line(event.calendar)}]${notes_text(event)}")
+        }
+        text
+    }
+    fn csv(r: Self) -> str {
+        csv_table("source,calendar,uid,recurrence_id,summary,location,description,status,transparent,busy,all_day,start,end_exclusive,start_utc,end_utc,seconds,source_zone", r.events)
+    }
+}
+
+priv fn notes_text(event: daybook.AgendaEntry) -> str {
+    let text = ""
+    if !event.location.is_empty() { text.push("  ${daybook.one_line(event.location)}") }
+    if event.status is .Tentative { text.push("  tentative") }
+    if event.transparent { text.push("  transparent") }
+    text
+}
+
+@derive(std.Json)
+priv struct ConflictRow {
+    start: str
+    end_exclusive: str
+    seconds: i64
+    actual_seconds: i64
+    source_a: u64
+    uid_a: str
+    recurrence_id_a: str
+    source_b: u64
+    uid_b: str
+    recurrence_id_b: str
+}
+
+impl Report for daybook.ConflictView {
+    fn text(r: Self) -> str {
+        let text = "${r.zone}  conflicts: ${r.conflicts.len()}"
+        for pair in r.conflicts {
+            text.push("\n${range_text(pair.overlap)}")
+            if pair.actual_seconds == 0 { text.push("  buffer only") }
+            else if pair.actual_seconds != pair.overlap.seconds { text.push("  ${duration(pair.actual_seconds)} before padding") }
+            text.push("\n  ${booking_text(r.events[pair.first])} / ${booking_text(r.events[pair.second])}")
+        }
+        text
+    }
+    fn csv(r: Self) -> str {
+        let rows: Vec<ConflictRow> = []
+        for pair in r.conflicts {
+            let (a, b) = (r.events[pair.first].clone(), r.events[pair.second].clone())
+            rows.push(ConflictRow {
+                start: pair.overlap.start.clone(), end_exclusive: pair.overlap.end_exclusive.clone(), seconds: pair.overlap.seconds, actual_seconds: pair.actual_seconds,
+                source_a: a.source, uid_a: a.uid, recurrence_id_a: a.recurrence_id, source_b: b.source, uid_b: b.uid, recurrence_id_b: b.recurrence_id,
+            })
+        }
+        csv_table("start,end_exclusive,seconds,actual_seconds,source_a,uid_a,recurrence_id_a,source_b,uid_b,recurrence_id_b", rows)
+    }
+}
+
+priv fn booking_text(booking: daybook.BookingName) -> str {
+    let title = if booking.summary.is_empty() { booking.uid.clone() } else { daybook.one_line(booking.summary) }
+    "$title [${daybook.one_line(booking.calendar)}]${if booking.tentative { " tentative" } else { "" }}"
+}
+
+@derive(std.Json)
+priv struct ChangedTime { effect: str, change: str, start_utc: str, end_utc: str, seconds: i64 }
+
+@derive(std.Json)
+priv struct ChangeRow { action: str, uid: str, recurrence_id: str, fields: Vec<str>, before: VersionCells, after: VersionCells }
+
+@derive(std.Json, std.Default)
+priv struct VersionCells { start_utc: str, end_utc: str, summary: str, location: str, status: Option<daybook.Status>, sequence: Option<i64> }
+
+impl Report for daybook.ChangeReport {
+    fn text(r: Self) -> str {
+        let text = "${r.zone}  ${r.window.start} to ${r.window.end_exclusive}"
+        text.push(delta_text("Reserved", r.impact.reserved))
+        text.push(delta_text("Double booked", r.impact.simultaneous))
+        if r.impact.against is .Some(delta) { text.push(delta_text("Reference overlap", delta)) }
+        if r.counts is .Some(counts) {
+            text.push("\n\n${counts.entered} entered  ${counts.left} left  ${counts.moved} moved  ${counts.resized} resized  ${counts.edited} edited  ${counts.unchanged} unchanged")
+            if counts.sequence_decreased > 0 { text.push("\n${counts.sequence_decreased} matched occurrences have a lower SEQUENCE") }
+        }
+        for change in r.changes {
+            text.push("\n\n${change.action.name()}  ${change.uid}")
+            if !change.recurrence_id.is_empty() { text.push("  ${change.recurrence_id}") }
+            for field in change.fields { text.push("  ${field.name()}") }
+            if change.before is .Some(version) { text.push("\n   - ${version_text(version.event)}") }
+            if change.after is .Some(version) { text.push("\n   + ${version_text(version.event)}") }
+        }
+        text
+    }
+    fn csv(r: Self) -> str {
+        if r.counts is .None {
+            let rows: Vec<ChangedTime> = []
+            add_delta(mut rows, "reserved", r.impact.reserved)
+            add_delta(mut rows, "simultaneous", r.impact.simultaneous)
+            if r.impact.against is .Some(delta) { add_delta(mut rows, "against", delta) }
+            return csv_table("effect,change,start_utc,end_utc,seconds", rows)
+        }
+        let rows = [ChangeRow {
+            action: change.action.name(), uid: change.uid.clone(), recurrence_id: change.recurrence_id.clone(),
+            fields: [field.name() for field in change.fields], before: version_cells(change.before), after: version_cells(change.after),
+        } for change in r.changes]
+        csv_table("action,uid,recurrence_id,fields,before_start_utc,before_end_utc,before_summary,before_location,before_status,before_sequence,after_start_utc,after_end_utc,after_summary,after_location,after_status,after_sequence", rows)
+    }
+}
+
+priv fn delta_text(heading: str, delta: daybook.TimeDelta) -> str {
+    let text = "\n$heading  ${duration(delta.before_seconds)} to ${duration(delta.after_seconds)}  gained ${duration(delta.gained_seconds)}  lost ${duration(delta.lost_seconds)}"
+    for range in delta.gained { text.push("\n   + ${range_text(range)}") }
+    for range in delta.lost { text.push("\n   - ${range_text(range)}") }
+    text
+}
+
+priv fn version_text(event: daybook.AgendaEntry) -> str { "${event.start} to ${event.end_exclusive}  ${daybook.one_line(event.summary)}${notes_text(event)}" }
+
+priv fn add_delta(mut rows: Vec<ChangedTime>, effect: str, delta: daybook.TimeDelta) {
+    for range in delta.gained { rows.push(changed_time(effect, "gained", range)) }
+    for range in delta.lost { rows.push(changed_time(effect, "lost", range)) }
+}
+
+priv fn changed_time(effect: str, change: str, range: daybook.TimeRange) -> ChangedTime {
+    ChangedTime { effect: effect.clone(), change: change.clone(), start_utc: range.start_utc.clone(), end_utc: range.end_utc.clone(), seconds: range.seconds }
+}
+
+priv fn version_cells(version: Option<daybook.Version>) -> VersionCells {
+    let .Some(found) = version else { return std.Default.default() }
+    let event = found.event
+    VersionCells {
+        start_utc: event.start_utc.clone(), end_utc: event.end_utc.clone(), summary: event.summary.clone(), location: event.location.clone(),
+        status: .Some(event.status), sequence: .Some(found.sequence),
+    }
+}

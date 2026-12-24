@@ -1,99 +1,199 @@
 namespace daybook.cli
 
-const MAX_MEMBERS: u64 = 32
-const MAX_TEAM_FILES: u64 = 64
-
-@derive(Copy, Eq)
-enum Role { Required, Optional, Resource }
-
-struct Member {
-    id: str
-    label: str
-    role: Role
-    zone: Zone
-    files: Vec<str> = []
-    hours: OpeningHours = OpeningHours {}
-    preferred: Option<OpeningHours> = .None
-    policy: BusyPolicy = BusyPolicy {}
+@derive(cli.Command)
+struct RosterOptions {
+    @cli.Command(positional: true, help: "Team file")
+    team: str
+    @cli.Command(help: "Print JSON")
+    json: bool
 }
 
-struct Team {
-    name: str
-    zone: Zone
-    members: Vec<Member> = []
-    required: u64 = 0
-    people: u64 = 0
-    files: u64 = 0
+@derive(cli.Command)
+struct TeamDates {
+    dates: Dates
+    @cli.Command(positional: true, help: "Team file")
+    team: str
 }
 
-fn member_role(value: str) -> Role fails { Invalid } {
-    if value == "required" { return .Required }
-    if value == "optional" { return .Optional }
-    if value == "resource" { return .Resource }
-    fail Invalid { why: "expected a required or optional member, or a resource" }
+@derive(cli.Command)
+struct TogetherOptions {
+    plan: TeamDates
+    @cli.Command(help: "Count the optional members too")
+    everyone: bool
+    @cli.Command(value_name: "MINUTES", help: "Leave out openings shorter than this", default: "0")
+    min: Arg<Minutes>
+    @cli.Command(exclusive: true)
+    format: Format = .Text
 }
 
-fn role_text(role: Role) -> str {
-    if role == .Required { return "required" }
-    if role == .Optional { return "optional" }
-    "resource"
+@derive(cli.Command, Copy)
+struct ChoiceOptions {
+    @cli.Command(help: "How many choices to show", default: "5")
+    limit: u64
+    @cli.Command(help: "Show choices that overlap each other")
+    overlap: bool
+    @cli.Command(help: "Show at most one choice a day")
+    distinct_days: bool
 }
 
-fn relative_file(owner: str, path: str) -> str fails { Invalid } {
-    if path == "" || path.len() > 4096 { fail Invalid { why: "expected a local file path" } }
-    if path.starts_with("/") { return path.clone() }
-    let i = owner.len()
-    while i > 0 && owner.byte(i - 1) != '/' { i -= 1 }
-    "${owner[0..i]}$path"
+@derive(cli.Command)
+struct SuggestOptions {
+    plan: TeamDates
+    grid: GridOptions
+    @cli.Command(exclusive: true)
+    quorum: Option<QuorumOption>
+    choices: ChoiceOptions
+    hold: HoldOptions
+    @cli.Command(exclusive: true)
+    format: Format = .Text
 }
 
-fn member_key(raw: str) -> str fails { Invalid } {
-    if raw.len() == 0 || raw.len() > 48 { fail Invalid { why: "expected a member identifier of 1 through 48 bytes" } }
-    for i in 0..raw.len() {
-        let c = raw.byte(i)
-        if c >= 'a' && c <= 'z' { continue }
-        if i > 0 && (std.text.is_ascii_digit(c) || c == '-' || c == '_') { continue }
-        fail Invalid { why: "use a lowercase letter followed by letters, digits, hyphens or underscores for '$raw'" }
+@derive(cli.Command)
+struct WeeklyOptions {
+    suggest: SuggestOptions
+    @cli.Command(value_name: "N", help: "Allow this many weeks without a meeting", default: "0")
+    max_missed: u64
+}
+
+@derive(cli.Command)
+struct RotateOptions {
+    plan: TeamDates
+    grid: GridOptions
+    @cli.Command(exclusive: true)
+    quorum: Option<QuorumOption>
+    @cli.Command(value_name: "N", help: "Allow this many weeks without a meeting", default: "0")
+    max_missed: u64
+    hold: HoldOptions
+    @cli.Command(exclusive: true)
+    format: Format = .Text
+}
+
+@derive(cli.Command)
+struct AppointmentOptions {
+    plan: TeamDates
+    grid: GridOptions
+    @cli.Command(value_name: "MINUTES", help: "Time between two appointments", default: "0")
+    turnaround: Arg<Minutes>
+    @cli.Command(value_name: "ID", help: "Hold the appointment of this guest only")
+    guest: Option<str>
+    hold: HoldOptions
+    @cli.Command(exclusive: true)
+    format: Format = .Text
+}
+
+@derive(cli.Command)
+struct WhyOptions {
+    plan: TeamDates
+    grid: GridOptions
+    @cli.Command(value_name: "CLOCK", help: "Examine this start on every day, such as 14:30")
+    at: Option<Arg<Clock>>
+    @cli.Command(exclusive: true)
+    quorum: Option<QuorumOption>
+    @cli.Command(help: "How many times to show", default: "5")
+    limit: u64
+    @cli.Command(exclusive: true)
+    format: Format = .Text
+}
+
+@derive(cli.Command)
+struct PlannerOptions {
+    plan: TeamDates
+    @cli.Command(value_name: "MINUTES", help: "Meeting lengths to offer, the first one is shown", default: "45,30,60,90")
+    durations: Arg<Durations>
+    @cli.Command(value_name: "MINUTES", help: "Distance between possible starts", default: "15")
+    step: Arg<Minutes>
+    @cli.Command(value_name: "FILE", conflicts: "json", help: "Web page to write")
+    html: Option<str>
+    @cli.Command(require: "html", help: "Replace an existing web page")
+    replace: bool
+    @cli.Command(help: "Print the data as JSON instead")
+    json: bool
+}
+
+struct Planning { atlas: daybook.Atlas, plan: daybook.Plan }
+
+fn TeamDates.open(t: TeamDates) -> Planning needs { std.sys.Fs } fails { daybook.Error } {
+    let atlas = daybook.Atlas.new()
+    let team = daybook.Team.open(t.team, mut atlas)?
+    let zone = if t.dates.zone is .Some(name) { atlas.open(name)? } else { team.zone }
+    let plan = daybook.Plan.open(team, zone, t.dates.first.value, t.dates.end.value, mut atlas)?
+    Planning { atlas, plan }
+}
+
+fn RosterOptions.run(o: RosterOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let atlas = daybook.Atlas.new()
+    let roster = daybook.Team.open(o.team, mut atlas)?.roster(mut atlas)?
+    if o.json { std.json.encode(roster) } else { roster_text(roster) }
+}
+
+fn TogetherOptions.run(o: TogetherOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let planning = o.plan.open()?
+    o.format.print(planning.plan.together(o.everyone, std.num.max(1, o.min.value.seconds), planning.atlas))
+}
+
+fn SuggestOptions.search(o: SuggestOptions) -> daybook.Search {
+    let limit = std.num.max(1, o.choices.limit)
+    daybook.Search { quorum: quorum(o.quorum), limit, allow_overlap: o.choices.overlap, distinct_days: o.choices.distinct_days, ..o.grid.search() }
+}
+
+fn SuggestOptions.run(o: SuggestOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let planning = o.plan.open()?
+    let suggestions = planning.plan.suggest(o.search(), planning.atlas)?
+    let request = o.hold.request() ?? return o.format.print(suggestions)
+    let choice = suggestions.choices[request.index(suggestions.choices.len())?]
+    request.hold.calendar([choice.slot.span()?])?
+}
+
+fn WeeklyOptions.run(o: WeeklyOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let planning = o.suggest.plan.open()?
+    let weekly = planning.plan.weekly(o.suggest.search(), o.max_missed, planning.atlas)?
+    let request = o.suggest.hold.request() ?? return o.suggest.format.print(weekly)
+    let visits: Vec<daybook.Span> = []
+    for date in weekly.choices[request.index(weekly.choices.len())?].dates {
+        if date.visit is .Some(visit) { visits.push(visit.slot.span()?) }
     }
-    raw.clone()
+    request.hold.calendar(visits)?
 }
 
-fn remaining_text(line: str, words: Vec<str>, skip: u64) -> str {
-    let tail = line.clone()
-    for i in 0..skip { tail = trim_head(tail, words[i]) }
-    tail
+fn RotateOptions.run(o: RotateOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let planning = o.plan.open()?
+    let search = daybook.Search { quorum: quorum(o.quorum), ..o.grid.search() }
+    let rotation = planning.plan.rotate(search, o.max_missed, planning.atlas)?
+    let request = o.hold.request() ?? return o.format.print(rotation)
+    let _ = request.index(1)?
+    let visits: Vec<daybook.Span> = []
+    for week in rotation.weeks { if week.visit is .Some(visit) { visits.push(visit.slot.span()?) } }
+    request.hold.calendar(visits)?
 }
 
-fn read_member(mut zones: ZoneBook, mut team: Team, line: str, words: Vec<str>) needs { std.sys.Fs } fails { Invalid } {
-    if words.len() < 5 { fail Invalid { why: "expected member ID ROLE ZONE LABEL" } }
-    if team.members.len() >= MAX_MEMBERS { fail Invalid { why: "at most $MAX_MEMBERS team members including resources" } }
-    let id = member_key(words[1])?
-    for entry in team.members {
-        if entry.id == id { fail Invalid { why: "duplicate member '$id'" } }
+fn AppointmentOptions.run(o: AppointmentOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let planning = o.plan.open()?
+    let schedule = planning.plan.appointments(o.grid.search(), o.turnaround.value.seconds, planning.atlas)?
+    let request = o.hold.request() ?? {
+        if o.guest is .Some(_) { fail .Missing { what: "--hold 1", owner: "--guest" } }
+        return o.format.print(schedule)
     }
-    let role = member_role(words[2])?
-    let zone = get_zone(mut zones, words[3])?
-    let label = remaining_text(line, words, 4)
-    if label.len() > 180 { fail Invalid { why: "member label exceeds 180 bytes" } }
-    if role == .Required { team.required += 1 }
-    if role != .Resource { team.people += 1 }
-    team.members.push(Member { id, label, role, zone })
-}
-
-fn has_hours(hours: OpeningHours) -> bool {
-    for shifts in hours.weekdays { if shifts.ranges.len() != 0 { return true } }
-    false
-}
-
-fn set_shifts(mut hours: OpeningHours, words: Vec<str>) fails { Invalid } {
-    if words.len() != 3 { fail Invalid { why: "expected ${words[0]} MO,TU,... HH:MM-HH:MM,..." } }
-    let mask = parse_weekdays(words[1].split(","), 0)?
-    let shifts = parse_shifts(words[2])?
-    for i in 0..7 {
-        if !mask[i] { continue }
-        if hours.weekdays[i].ranges.len() > 0 {
-            fail Invalid { why: "duplicate ${words[0]} for ${weekday_code(i.to_i64() + 1)}" }
-        }
-        hours.weekdays[i] = shifts.clone()
+    let _ = request.index(1)?
+    let visits: Vec<daybook.Span> = []
+    for appointment in schedule.appointments {
+        if o.guest is .None || o.guest == .Some(appointment.guest.member.id.clone()) { visits.push(appointment.slot.span()?) }
     }
+    if o.guest is .Some(id) && visits.is_empty() { fail .Impossible("there is no appointment for a guest '$id'") }
+    request.hold.calendar(visits)?
+}
+
+fn WhyOptions.run(o: WhyOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    if o.at is .Some(_) && o.grid.hours is .Some(_) { fail .Together { one: "--at", other: "--hours" } }
+    let planning = o.plan.open()?
+    let search = daybook.Search { quorum: quorum(o.quorum), limit: std.num.max(1, o.limit), ..o.grid.search() }
+    let clock: Option<i64> = if o.at is .Some(at) { .Some(at.value.seconds) } else { .None }
+    o.format.print(planning.plan.why(search, clock, planning.atlas)?)
+}
+
+fn PlannerOptions.run(o: PlannerOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    if o.html is .None && !o.json { fail .Missing { what: "--html FILE or --json", owner: "planner" } }
+    let planning = o.plan.open()?
+    let planner = planning.plan.planner(o.durations.value.seconds, o.step.value.seconds, planning.atlas)?
+    let path = o.html ?? return std.json.encode(planner.report()?)
+    save_page(planner_page(std.json.encode(planner)), path, o.replace)?
 }

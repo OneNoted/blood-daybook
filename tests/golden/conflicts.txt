@@ -1,0 +1,45 @@
+$ daybook conflicts 2026-03-06 2026-03-07 examples/bench.ics examples/press.ics
+UTC  conflicts: 1
+2026-03-06T10:00:00+00:00 to 2026-03-06T14:00:00+00:00  4h
+  Ink delivery [Riverbend Press] / Unavailable [Repair bench]
+
+$ daybook conflicts 2026-03-06 2026-03-07 examples/bench.ics examples/press.ics --csv
+start,end_exclusive,seconds,actual_seconds,source_a,uid_a,recurrence_id_a,source_b,uid_b,recurrence_id_b
+2026-03-06T10:00:00+00:00,2026-03-06T14:00:00+00:00,14400,14400,1,press-ink-26,,0,bench-window-03,20260306T100000Z
+
+$ daybook conflicts 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm
+Europe/Stockholm  conflicts: 3
+2026-03-07T13:00:00+01:00 to 2026-03-07T14:30:00+01:00  1h30m
+  Open studio, spring session [Riverbend Press] / Morning route [Courier relay]
+2026-03-07T14:15:00+01:00 to 2026-03-07T14:30:00+01:00  15m
+  Open studio, spring session [Riverbend Press] / Proof review [Riverbend Press] tentative
+2026-03-07T14:15:00+01:00 to 2026-03-07T15:00:00+01:00  45m
+  Morning route [Courier relay] / Proof review [Riverbend Press] tentative
+
+$ daybook conflicts 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --csv
+start,end_exclusive,seconds,actual_seconds,source_a,uid_a,recurrence_id_a,source_b,uid_b,recurrence_id_b
+2026-03-07T13:00:00+01:00,2026-03-07T14:30:00+01:00,5400,5400,0,press-open-26,,1,relay-morning,
+2026-03-07T14:15:00+01:00,2026-03-07T14:30:00+01:00,900,900,0,press-open-26,,0,press-proof-26,
+2026-03-07T14:15:00+01:00,2026-03-07T15:00:00+01:00,2700,2700,1,relay-morning,,0,press-proof-26,
+
+$ daybook conflicts 2026-01-01 2027-01-01 examples/bindery.ics examples/booth.ics examples/dispatch.ics examples/proofs.ics --before 10 --after 20 --csv
+start,end_exclusive,seconds,actual_seconds,source_a,uid_a,recurrence_id_a,source_b,uid_b,recurrence_id_b
+2026-03-02T09:50:00+00:00,2026-03-02T11:05:00+00:00,4500,2700,1,booth-calibration,20260302T100000Z,3,proof-typo,20260302T100000Z
+2026-03-03T13:35:00+00:00,2026-03-03T13:55:00+00:00,1200,0,2,dispatch-sort,20260303T130000Z,1,booth-review,20260303T134500Z
+2026-03-05T09:50:00+00:00,2026-03-05T10:20:00+00:00,1800,0,0,bindery-collection,20260305T090000Z,3,proof-typo,20260305T100000Z
+2026-03-05T13:35:00+00:00,2026-03-05T13:55:00+00:00,1200,0,2,dispatch-sort,20260305T130000Z,1,booth-review,20260305T134500Z
+2026-03-09T09:50:00+00:00,2026-03-09T11:05:00+00:00,4500,2700,1,booth-calibration,20260309T100000Z,3,proof-typo,20260309T100000Z
+2026-03-12T09:50:00+00:00,2026-03-12T10:20:00+00:00,1800,0,0,bindery-collection,20260312T090000Z,3,proof-typo,20260312T100000Z
+2026-03-12T14:35:00+00:00,2026-03-12T14:50:00+00:00,900,0,1,booth-review,20260312T134500Z,2,dispatch-carrier,20260312T144500Z
+2026-03-16T09:50:00+00:00,2026-03-16T11:05:00+00:00,4500,2700,1,booth-calibration,20260316T100000Z,3,proof-typo,20260316T100000Z
+2026-03-19T09:50:00+00:00,2026-03-19T10:20:00+00:00,1800,0,0,bindery-collection,20260319T090000Z,3,proof-typo,20260319T100000Z
+2026-03-19T14:35:00+00:00,2026-03-19T14:50:00+00:00,900,0,1,booth-review,20260319T134500Z,2,dispatch-carrier,20260319T144500Z
+2026-03-20T15:05:00+00:00,2026-03-20T15:50:00+00:00,2700,900,2,dispatch-stock,,3,proof-colour,20260320T151500Z
+2026-03-23T09:50:00+00:00,2026-03-23T11:05:00+00:00,4500,2700,1,booth-calibration,20260323T100000Z,3,proof-typo,20260323T100000Z
+2026-03-26T09:50:00+00:00,2026-03-26T10:20:00+00:00,1800,0,0,bindery-collection,20260326T090000Z,3,proof-typo,20260326T100000Z
+2026-03-26T14:35:00+00:00,2026-03-26T14:50:00+00:00,900,0,1,booth-review,20260326T134500Z,2,dispatch-carrier,20260326T144500Z
+
+$ daybook conflicts 2026-03-07 2026-03-08 examples/shift.ics --before 75 --after 60
+UTC  conflicts: 1
+2026-03-07T14:45:00+00:00 to 2026-03-07T15:00:00+00:00  15m  buffer only
+  Morning route [Courier relay] / Depot handover [Courier relay]

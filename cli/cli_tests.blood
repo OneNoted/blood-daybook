@@ -1,0 +1,116 @@
+namespace daybook.cli
+
+fn run(line: str) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error } { run_words(line.split(" "))? }
+
+fn run_words(words: Vec<str>) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error } { cli.parse_versioned<Command>("daybook", VERSION, words)?.run()? }
+
+fn is_refused(line: str) -> bool needs { std.sys.Fs } { 
+    try { run(line)?.is_empty() } catch { cli.Usage { .. } => true, error => !error.message().is_empty() }
+}
+
+priv fn split_line(line: str) -> Vec<str> {
+    let words: Vec<str> = []
+    let parts = line.split("\"")
+    for i in 0..parts.len() {
+        if i % 2 == 1 { words.push(parts[i].clone()); continue }
+        for word in parts[i].split_whitespace() { words.push(word.clone()) }
+    }
+    words
+}
+
+test "every command prints what its golden file says" {
+    provide { std.sys.SystemFs } {
+        let count: u64 = 0
+        for entry in std.sys.Fs.list("tests/golden")? {
+            let text = std.sys.Fs.read_text("tests/golden/${entry.name}")?
+            for session in text.split("$$ daybook ")[1..] {
+                let pair = session.split_once("\n")?
+                assert run_words(split_line(pair.before))?.replace("\r\n", "\n").trim_end() == pair.after.trim_end()
+                count += 1
+            }
+        }
+        assert count > 50
+    }
+}
+
+test "options that make no sense together or have no value are refused" {
+    provide { std.sys.SystemFs } {
+        let agenda = "agenda 2026-03-01 2026-04-01 examples/press.ics"
+        for line in ["", "nothing", "agenda", "agenda 2026-03-01 2026-04-01", "$agenda --zone", "$agenda --find", "$agenda --csv --json", "$agenda --busy --busy", "$agenda --zone UTC --zone UTC",
+            "$agenda examples/press.ics", "$agenda missing.ics", "$agenda --before 30", "$agenda --stamp 2026-03-01T09:00Z", "$agenda --html x.html --json", "$agenda --mask", "$agenda --replace",
+            "$agenda --title Name", "$agenda --html x.ics", "agenda 2026-01-01 2027-01-03 examples/press.ics --html x.html",
+            "export 2026-03-01 2026-03-08 examples/press.ics", "export 2026-03-01 2026-03-08 examples/press.ics --stamp 2026-03-01T00:00:00", "export 2026-03-01 2026-03-08 examples/press.ics --stamp 2026-03-01T09:00Z --csv",
+            "busy 2026-03-07 2026-03-08 examples/press.ics --before -1", "busy 2026-03-07 2026-03-08 examples/press.ics --after", "busy 2026-03-07 2026-03-08 examples/press.ics --find review",
+            "busy 2026-03-07 2026-03-08 examples/press.ics --min 1", "free 2026-03-01 2026-03-03 --hours 01:00-25:00", "free 2026-03-01 2026-03-03 --work", "free 2026-03-01 2026-03-03 --work examples/missing.work",
+            "free 2026-03-01 2026-03-10 --by week", "capacity 2026-03-01 2026-03-10 --by hour", "capacity 2026-03-01 2026-03-10 --by day --week-start TU",
+            "changes 2026-03-01 2026-03-02 a", "changes 2026-03-01 2026-03-02 a b c", "changes 2026-03-12 2026-03-13 examples/bench.ics examples/press.ics",
+            "freebusy 2026-03-01 2026-03-05 examples/press.ics", "freebusy 2026-03-01 2026-03-05 examples/press.ics --uid board"] {
+            assert is_refused(line)
+        }
+        let share = "freebusy 2026-03-01 2026-03-05 examples/press.ics --uid board --stamp 2026-02-28T12:00Z"
+        assert !is_refused(share)
+        for tail in ["--ignore-tentative --keep-tentative", "--keep-tentative --hide-gaps 60", "--csv", "--busy", "--round", "--hide-gaps x", "--uid other"] { assert is_refused("$share $tail") }
+    }
+}
+
+test "meetings need a length, and holds need all of their words" {
+    provide { std.sys.SystemFs } {
+        let suggest = "suggest 2026-03-09 2026-03-10 examples/press.team"
+        assert is_refused(suggest) && !is_refused("$suggest --duration 60")
+        for tail in ["--duration 20", "--min 5", "--step 0", "--everyone --quorum 2", "--quorum 1", "--quorum 4", "--zone", "--unknown 1", "--max-missed 1", "--at 09:00", "--days MO,MO", "--days X",
+            "--hours 12:00-12:00", "--hold 1", "--uid only", "--title no", "--hold 0 --uid a --stamp 2026-02-23T16:00Z --title b", "--hold 99 --uid a --stamp 2026-02-23T16:00Z --title b"] {
+            assert is_refused("$suggest --duration 60 $tail")
+        }
+        for line in ["together 2026-03-01 2026-03-02 examples/press.team --overlap", "weekly 2026-03-02 2026-04-06 examples/edition.team --duration 30 --max-missed -1",
+            "rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60 --limit 1", "rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60 --hold 2 --uid a --stamp 2026-02-23T16:00Z --title b",
+            "appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --quorum 1", "appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --guest box",
+            "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --at 15:00 --hours 09:00-10:00", "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --hold 1",
+            "planner 2026-03-02 2026-03-04 examples/workshop.team", "planner 2026-03-02 2026-03-04 examples/workshop.team --json --html x.html", "planner 2026-03-02 2026-03-04 examples/workshop.team --json --replace"] {
+            assert is_refused(line)
+        }
+    }
+}
+
+test "one guest can get an appointment file of their own" {
+    provide { std.sys.SystemFs } {
+        let line = "appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5 --hold 1 --uid public-review --title Review --stamp 2026-02-20T09:00Z"
+        let all = run(line)?
+        let one = run("$line --guest box")?
+        assert all.split("RDATE:").len() == 8 && one.contains("DTSTART:20260302T130000Z") && one.contains("DURATION:PT1500S") && !one.contains("RDATE:")
+        for word in ["Slipcase", "Portfolio", "Drypoint", "ATTENDEE", "tutor", "box", "room"] { assert !one.contains(word) && !all.contains(word) }
+        assert is_refused("$line --guest tutor") && is_refused("$line --guest unknown") && is_refused("${line.replace("03-02 ", "03-03 ")} --guest poster") == false
+    }
+}
+
+test "dates, weeks and clocks outside the calendar are refused" {
+    provide { std.sys.SystemFs } {
+        for line in ["date", "date 9999-12-31 --add 1", "date 2024-01-01 --add", "date 2024-01-01 --add --1", "date 2024-01-01 --json --json", "date 2000-01-01 --add 1 --add 2",
+            "week 2021-W53", "week 2020-W53 --sum", "month", "month 2024-2", "month 2024", "month 0000-01", "month 2014-13", "year 0", "year 2001-02", "year 10000", "move 2020-03-02", "move 2020-03-02 1 --work",
+            "move 2010-01-01 1.5", "span 2020-03-03 2020-03-02", "convert", "convert 2026-03-05T00:00", "convert 2026-03-05T00:00 UTC --fold", "convert 2026-03-05T00:00 UTC UTC", "at 0", "at 0 UTC --gap forward",
+            "at 253402300800 UTC", "at 253402300799 Asia/Tokyo", "at 0 --wrong", "at 0 Bay/Hill", "at 0 Bay/Hill --calendar examples/press.ics", "transitions UTC 2000 --txt", "transitions UTC 0"] {
+            assert is_refused(line)
+        }
+    }
+}
+
+test "a page is written once unless told otherwise and hides markup in its data" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let folder = std.r#test.TempDir.with_prefix("daybook")?
+        defer std.r#test.TempDir.close_quiet(move folder)
+        let path = folder.join("fair.html")?
+        let line = "agenda 2026-03-27 2026-03-31 examples/reading-final.ics --zone Europe/Stockholm --html $path"
+        assert run(line)?.starts_with("Saved $path (") && is_refused(line) && !is_refused("$line --replace")
+        let page = std.sys.Fs.read_text(path)?
+        assert page.contains("Lantern slides") && page.contains("connect-src 'none'") && !page.contains("@DATA@")
+        let label = "{\"title\":\"</SCRIPT><img src=x>& @DATA@\"}"
+        for page in [calendar_page(label), planner_page(label)] {
+            assert !page.contains("</SCRIPT>") && !page.contains("<img") && page.contains("\\u003c/SCRIPT\\u003e\\u003cimg src=x\\u003e\\u0026 @DATA@")
+        }
+    }
+}
+
+test "csv quotes only where it must and flattens rows" {
+    let row = daybook.TimeRange { start: "one, two", end_exclusive: "ink \"A\"", start_utc: "x\ny", end_utc: "", seconds: 7 }
+    let rows: Vec<daybook.TimeRange> = [row]
+    assert csv_table("a,b,c,d,e", rows) == "a,b,c,d,e\n\"one, two\",\"ink \"\"A\"\"\",\"x\ny\",,7"
+}

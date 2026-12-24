@@ -1,0 +1,123 @@
+$ daybook weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --limit 1
+Spring edition review  Europe/Stockholm  5 weeks  45m  quorum 2/3
+Eligible weekly times: 0  shown: 0
+No repeating time meets the attendance and missed-date limits
+
+$ daybook weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --limit 1 --csv
+rank,intended_local,status,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds
+
+$ daybook weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --limit 1 --max-missed 1
+Spring edition review  Europe/Stockholm  5 weeks  45m  quorum 2/3
+Eligible weekly times: 6  shown: 1
+
+1. Monday 15:00:00  4/5 meetings  minimum 3/3 people
+   2026-03-02T15:00:00+01:00  2026-03-02T14:00:00Z  3 attending
+   2026-03-09T15:00:00+01:00  2026-03-09T14:00:00Z  3 attending
+   2026-03-16T15:00:00  missed (required)  art
+   2026-03-23T15:00:00+01:00  2026-03-23T14:00:00Z  3 attending
+   2026-03-30T15:00:00+02:00  2026-03-30T13:00:00Z  3 attending
+   Art desk  4 visits  0s outside preference
+   Proof desk  4 visits  30m outside preference
+   Print floor  4 visits  0s outside preference
+
+$ daybook weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --limit 1 --max-missed 1 --csv
+rank,intended_local,status,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds
+1,2026-03-02T15:00:00,scheduled,2026-03-02T14:00:00Z,2026-03-02T14:45:00Z,3,0,0
+1,2026-03-09T15:00:00,scheduled,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,900,900
+1,2026-03-16T15:00:00,required,,,,,
+1,2026-03-23T15:00:00,scheduled,2026-03-23T14:00:00Z,2026-03-23T14:45:00Z,3,900,900
+1,2026-03-30T15:00:00,scheduled,2026-03-30T13:00:00Z,2026-03-30T13:45:00Z,3,0,0
+
+$ daybook weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --max-missed 1 --hold 1 --uid edition-review-03 --stamp 2026-02-20T08:30Z --title "Edition review"
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Local//Calendar Exchange 1.0//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:edition-review-03
+DTSTAMP:20260220T083000Z
+DTSTART:20260302T140000Z
+DURATION:PT2700S
+RDATE:20260309T140000Z
+RDATE:20260323T140000Z
+RDATE:20260330T130000Z
+SUMMARY:Edition review
+STATUS:TENTATIVE
+END:VEVENT
+END:VCALENDAR
+
+$ daybook weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --max-missed 1 --limit 1
+Spring edition review  Europe/Stockholm  5 weeks  45m  quorum 2/3
+Eligible weekly times: 6  shown: 1
+
+1. Monday 15:00:00  4/5 meetings  minimum 3/3 people
+   2026-03-02T15:00:00+01:00  2026-03-02T14:00:00Z  3 attending
+   2026-03-09T15:00:00+01:00  2026-03-09T14:00:00Z  3 attending
+   2026-03-16T15:00:00  missed (required)  art
+   2026-03-23T15:00:00+01:00  2026-03-23T14:00:00Z  3 attending
+   2026-03-30T15:00:00+02:00  2026-03-30T13:00:00Z  3 attending
+   Art desk  4 visits  0s outside preference
+   Proof desk  4 visits  30m outside preference
+   Print floor  4 visits  0s outside preference
+
+$ daybook weekly 2026-03-02 2026-04-06 examples/edition.team --duration 45 --max-missed 1 --limit 1 --csv
+rank,intended_local,status,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds
+1,2026-03-02T15:00:00,scheduled,2026-03-02T14:00:00Z,2026-03-02T14:45:00Z,3,0,0
+1,2026-03-09T15:00:00,scheduled,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,900,900
+1,2026-03-16T15:00:00,required,,,,,
+1,2026-03-23T15:00:00,scheduled,2026-03-23T14:00:00Z,2026-03-23T14:45:00Z,3,900,900
+1,2026-03-30T15:00:00,scheduled,2026-03-30T13:00:00Z,2026-03-30T13:45:00Z,3,0,0
+
+$ daybook weekly 2026-03-02 2026-03-30 examples/workshop.team --duration 30 --max-missed 2 --limit 10 --overlap --distinct-days
+Riverbend Press  Europe/Stockholm  4 weeks  30m  quorum 2/4
+Eligible weekly times: 38  shown: 5
+
+1. Wednesday 15:00:00  4/4 meetings  minimum 3/4 people
+   2026-03-04T15:00:00+01:00  2026-03-04T14:00:00Z  3 attending
+   2026-03-11T15:00:00+01:00  2026-03-11T14:00:00Z  4 attending
+   2026-03-18T15:00:00+01:00  2026-03-18T14:00:00Z  4 attending
+   2026-03-25T15:00:00+01:00  2026-03-25T14:00:00Z  4 attending
+   Studio desk  4 visits  0s outside preference
+   Dispatch  4 visits  0s outside preference
+   Proof desk  3 visits  0s outside preference
+   Bindery  4 visits  0s outside preference
+
+2. Monday 15:00:00  3/4 meetings  minimum 4/4 people
+   2026-03-02T15:00:00+01:00  2026-03-02T14:00:00Z  4 attending
+   2026-03-09T15:00:00+01:00  2026-03-09T14:00:00Z  4 attending
+   2026-03-16T15:00:00  missed (required)  studio
+   2026-03-23T15:00:00+01:00  2026-03-23T14:00:00Z  4 attending
+   Studio desk  3 visits  0s outside preference
+   Dispatch  3 visits  0s outside preference
+   Proof desk  3 visits  0s outside preference
+   Bindery  3 visits  0s outside preference
+
+3. Tuesday 15:30:00  3/4 meetings  minimum 4/4 people
+   2026-03-03T15:30:00+01:00  2026-03-03T14:30:00Z  4 attending
+   2026-03-10T15:30:00+01:00  2026-03-10T14:30:00Z  4 attending
+   2026-03-17T15:30:00  missed (required)  studio  bindery
+   2026-03-24T15:30:00+01:00  2026-03-24T14:30:00Z  4 attending
+   Studio desk  3 visits  0s outside preference
+   Dispatch  3 visits  0s outside preference
+   Proof desk  3 visits  0s outside preference
+   Bindery  3 visits  0s outside preference
+
+4. Thursday 16:45:00  3/4 meetings  minimum 3/4 people
+   2026-03-05T16:45:00  missed (required)  studio  dispatch
+   2026-03-12T16:45:00+01:00  2026-03-12T15:45:00Z  3 attending
+   2026-03-19T16:45:00+01:00  2026-03-19T15:45:00Z  4 attending
+   2026-03-26T16:45:00+01:00  2026-03-26T15:45:00Z  4 attending
+   Studio desk  3 visits  45m outside preference
+   Dispatch  3 visits  1h30m outside preference
+   Proof desk  2 visits  30m outside preference
+   Bindery  3 visits  1h30m outside preference
+
+5. Friday 16:45:00  3/4 meetings  minimum 3/4 people
+   2026-03-06T16:45:00  missed (required)  studio  proof
+   2026-03-13T16:45:00+01:00  2026-03-13T15:45:00Z  3 attending
+   2026-03-20T16:45:00+01:00  2026-03-20T15:45:00Z  3 attending
+   2026-03-27T16:45:00+01:00  2026-03-27T15:45:00Z  3 attending
+   Studio desk  3 visits  45m outside preference
+   Dispatch  3 visits  1h30m outside preference
+   Proof desk  0 visits  0s outside preference
+   Bindery  3 visits  1h30m outside preference

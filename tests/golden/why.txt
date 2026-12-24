@@ -1,0 +1,124 @@
+$ daybook why 2026-03-02 2026-03-03 examples/workshop.team --at 14:30 --duration 60 --everyone
+Riverbend Press  Europe/Stockholm  1h  quorum 4/4
+0 of 1 starts fit
+Blocked starts  required people 1  resources 0  guest shortfall 0
+Dispatch alone could unblock 1 starts
+
+2026-03-02T14:30:00+01:00 to 2026-03-02T15:30:00+01:00  1h  3/4 people available
+   Blocked  1 affected  15m combined unavailable time
+   Dispatch (required)  America/New_York
+      reserved   2026-03-02T08:30:00-05:00 to 2026-03-02T08:45:00-05:00  15m
+
+$ daybook why 2026-03-02 2026-03-03 examples/workshop.team --at 14:30 --duration 60 --everyone --csv
+start_utc,end_utc,fit,available_people,affected,missing_seconds,largest_gap_seconds,required_blocked,resources_blocked,optional_needed,member_ids
+2026-03-02T13:30:00Z,2026-03-02T14:30:00Z,false,3,1,900,900,1,0,0,dispatch
+
+$ daybook why 2026-03-03 2026-03-04 examples/workshop.team --at 17:30 --duration 45 --everyone
+Riverbend Press  Europe/Stockholm  45m  quorum 4/4
+0 of 1 starts fit
+Blocked starts  required people 0  resources 0  guest shortfall 1
+Bindery alone could unblock 1 starts
+
+2026-03-03T17:30:00+01:00 to 2026-03-03T18:15:00+01:00  45m  3/4 people available
+   Blocked  1 affected  30m combined unavailable time
+   Bindery (optional)  Europe/Stockholm
+      off shift  2026-03-03T17:45:00+01:00 to 2026-03-03T18:15:00+01:00  30m
+
+$ daybook why 2026-03-03 2026-03-04 examples/workshop.team --at 17:30 --duration 45 --everyone --csv
+start_utc,end_utc,fit,available_people,affected,missing_seconds,largest_gap_seconds,required_blocked,resources_blocked,optional_needed,member_ids
+2026-03-03T16:30:00Z,2026-03-03T17:15:00Z,false,3,1,1800,1800,0,0,1,bindery
+
+$ daybook why 2026-03-05 2026-03-06 examples/workshop.team --duration 45 --hours 14:00-18:00 --limit 2
+Riverbend Press  Europe/Stockholm  45m  quorum 2/4
+0 of 14 starts fit
+Blocked starts  required people 14  resources 5  guest shortfall 0
+Studio desk alone could unblock 2 starts
+Dispatch alone could unblock 2 starts
+
+2026-03-05T17:15:00+01:00 to 2026-03-05T18:00:00+01:00  45m  2/4 people available
+   Blocked  1 affected  20m combined unavailable time
+   Dispatch (required)  America/New_York
+      reserved   2026-03-05T11:15:00-05:00 to 2026-03-05T11:35:00-05:00  20m
+
+2026-03-05T15:30:00+01:00 to 2026-03-05T16:15:00+01:00  45m  3/4 people available
+   Blocked  1 affected  45m combined unavailable time
+   Studio desk (required)  Europe/Stockholm
+      reserved   2026-03-05T15:30:00+01:00 to 2026-03-05T16:15:00+01:00  45m
+
+$ daybook why 2026-03-05 2026-03-06 examples/workshop.team --duration 45 --hours 14:00-18:00 --limit 2 --csv
+start_utc,end_utc,fit,available_people,affected,missing_seconds,largest_gap_seconds,required_blocked,resources_blocked,optional_needed,member_ids
+2026-03-05T16:15:00Z,2026-03-05T17:00:00Z,false,2,1,1200,1200,1,0,0,dispatch
+2026-03-05T14:30:00Z,2026-03-05T15:15:00Z,false,3,1,2700,2700,1,0,0,studio
+
+$ daybook why 2026-03-05 2026-03-06 examples/workshop.team --hours 14:00-18:00 --duration 45 --limit 2
+Riverbend Press  Europe/Stockholm  45m  quorum 2/4
+0 of 14 starts fit
+Blocked starts  required people 14  resources 5  guest shortfall 0
+Studio desk alone could unblock 2 starts
+Dispatch alone could unblock 2 starts
+
+2026-03-05T17:15:00+01:00 to 2026-03-05T18:00:00+01:00  45m  2/4 people available
+   Blocked  1 affected  20m combined unavailable time
+   Dispatch (required)  America/New_York
+      reserved   2026-03-05T11:15:00-05:00 to 2026-03-05T11:35:00-05:00  20m
+
+2026-03-05T15:30:00+01:00 to 2026-03-05T16:15:00+01:00  45m  3/4 people available
+   Blocked  1 affected  45m combined unavailable time
+   Studio desk (required)  Europe/Stockholm
+      reserved   2026-03-05T15:30:00+01:00 to 2026-03-05T16:15:00+01:00  45m
+
+$ daybook why 2026-03-05 2026-03-06 examples/workshop.team --hours 14:00-18:00 --duration 45 --limit 2 --csv
+start_utc,end_utc,fit,available_people,affected,missing_seconds,largest_gap_seconds,required_blocked,resources_blocked,optional_needed,member_ids
+2026-03-05T16:15:00Z,2026-03-05T17:00:00Z,false,2,1,1200,1200,1,0,0,dispatch
+2026-03-05T14:30:00Z,2026-03-05T15:15:00Z,false,3,1,2700,2700,1,0,0,studio
+
+$ daybook why 2026-03-08 2026-03-09 examples/overnight.team --at 02:30 --duration 30
+Overnight desk  America/New_York  30m  quorum 2/3
+0 of 0 starts fit
+2026-03-08T02:30:00 does not exist in America/New_York
+
+$ daybook why 2026-03-08 2026-03-09 examples/overnight.team --at 02:30 --duration 30 --csv
+start_utc,end_utc,fit,available_people,affected,missing_seconds,largest_gap_seconds,required_blocked,resources_blocked,optional_needed,member_ids
+
+$ daybook why 2026-11-01 2026-11-02 examples/overnight.team --at 01:30 --duration 30
+Overnight desk  America/New_York  30m  quorum 2/3
+2 of 2 starts fit
+Blocked starts  required people 0  resources 0  guest shortfall 0
+
+2026-11-01T01:30:00-04:00 to 2026-11-01T01:00:00-05:00  30m  3/3 people available  fits
+
+2026-11-01T01:30:00-05:00 to 2026-11-01T02:00:00-05:00  30m  3/3 people available  fits
+
+$ daybook why 2026-11-01 2026-11-02 examples/overnight.team --at 01:30 --duration 30 --csv
+start_utc,end_utc,fit,available_people,affected,missing_seconds,largest_gap_seconds,required_blocked,resources_blocked,optional_needed,member_ids
+2026-11-01T05:30:00Z,2026-11-01T06:00:00Z,true,3,0,0,0,0,0,0,
+2026-11-01T06:30:00Z,2026-11-01T07:00:00Z,true,3,0,0,0,0,0,0,
+
+$ daybook why 2026-03-02 2026-03-30 examples/workshop.team --duration 45 --limit 20 --quorum 4 --hours 20:00-23:00
+Riverbend Press  Europe/Stockholm  45m  quorum 4/4
+0 of 280 starts fit
+Blocked starts  required people 280  resources 280  guest shortfall 280
+
+2026-03-02T20:00:00+01:00 to 2026-03-02T20:45:00+01:00  45m  1/4 people available
+   Blocked  4 affected  3h combined unavailable time
+   Studio desk (required)  Europe/Stockholm
+      off shift  2026-03-02T20:00:00+01:00 to 2026-03-02T20:45:00+01:00  45m
+   Viewing booth (resource)  Europe/Stockholm
+      off shift  2026-03-02T20:00:00+01:00 to 2026-03-02T20:45:00+01:00  45m
+   Proof desk (optional)  Europe/London
+      off shift  2026-03-02T19:00:00+00:00 to 2026-03-02T19:45:00+00:00  45m
+   Bindery (optional)  Europe/Stockholm
+      off shift  2026-03-02T20:00:00+01:00 to 2026-03-02T20:45:00+01:00  45m
+
+2026-03-02T21:30:00+01:00 to 2026-03-02T22:15:00+01:00  45m  0/4 people available
+   Blocked  5 affected  3h15m combined unavailable time
+   Studio desk (required)  Europe/Stockholm
+      off shift  2026-03-02T21:30:00+01:00 to 2026-03-02T22:15:00+01:00  45m
+   Dispatch (required)  America/New_York
+      off shift  2026-03-02T16:00:00-05:00 to 2026-03-02T16:15:00-05:00  15m
+   Viewing booth (resource)  Europe/Stockholm
+      off shift  2026-03-02T21:30:00+01:00 to 2026-03-02T22:15:00+01:00  45m
+   Proof desk (optional)  Europe/London
+      off shift  2026-03-02T20:30:00+00:00 to 2026-03-02T21:15:00+00:00  45m
+   Bindery (optional)  Europe/Stockholm
+      off shift  2026-03-02T21:30:00+01:00 to 2026-03-02T22:15:00+01:00  45m

@@ -1,0 +1,2 @@
+$ daybook span 2026-03-01 2026-04-01 --work examples/press.work
+[2026-03-01, 2026-04-01)  31 days  21 working  10 off

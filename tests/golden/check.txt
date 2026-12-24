@@ -1,0 +1,53 @@
+$ daybook check examples/bay.ics
+Bay observation room  2 events  default clock UTC
+1 recurring  0 all-day  0 floating  0 point events
+0 explicit dates  0 exclusions
+0 detached changes  0 cancelled instances
+0 tentative  0 cancelled  0 transparent
+Ignored 0 alarms and 0 other components
+Using embedded zone Bay/Hill
+
+$ daybook check examples/bench.ics
+Repair bench  4 free/busy periods
+Coverage 2026-03-01T00:00:00Z to 2026-04-02T00:00:00Z  as of 2026-03-01T09:30:00Z
+2h15m busy  45m tentative  4h unavailable
+
+$ daybook check examples/bindery.ics
+Brook Bridge Bindery  4 events  default clock UTC
+4 recurring  1 all-day  0 floating  0 point events
+0 explicit dates  0 exclusions
+0 detached changes  0 cancelled instances
+0 tentative  0 cancelled  0 transparent
+Ignored 0 alarms and 0 other components
+
+$ daybook check examples/edits.ics
+Ink clinic  1 events  default clock UTC
+1 recurring  0 all-day  0 floating  0 point events
+1 explicit dates  1 exclusions
+2 detached changes  1 cancelled instances
+0 tentative  0 cancelled  0 transparent
+Ignored 0 alarms and 0 other components
+
+$ daybook check examples/press.ics
+Riverbend Press  7 events  default clock UTC
+0 recurring  3 all-day  1 floating  1 point events
+0 explicit dates  0 exclusions
+0 detached changes  0 cancelled instances
+1 tentative  1 cancelled  1 transparent
+Ignored 1 alarms and 0 other components
+
+$ daybook check examples/press.ics --zone Europe/Stockholm
+Riverbend Press  7 events  default clock Europe/Stockholm
+0 recurring  3 all-day  1 floating  1 point events
+0 explicit dates  0 exclusions
+0 detached changes  0 cancelled instances
+1 tentative  1 cancelled  1 transparent
+Ignored 1 alarms and 0 other components
+
+$ daybook check examples/spring-fair.ics
+Print floor  8 events  default clock UTC
+2 recurring  1 all-day  0 floating  1 point events
+2 explicit dates  1 exclusions
+0 detached changes  0 cancelled instances
+0 tentative  0 cancelled  1 transparent
+Ignored 0 alarms and 0 other components

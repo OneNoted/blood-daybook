@@ -1,0 +1,19 @@
+$ daybook busy 2026-03-07 2026-03-08 examples/bench.ics
+UTC  3h busy  0s overlapping  45m tentative only  peak 1
+2026-03-07T07:30:00+00:00 to 2026-03-07T09:00:00+00:00  1h30m
+2026-03-07T14:30:00+00:00 to 2026-03-07T16:00:00+00:00  1h30m
+
+$ daybook busy 2026-03-07 2026-03-08 examples/bench.ics --csv
+start,end_exclusive,start_utc,end_utc,seconds
+2026-03-07T07:30:00+00:00,2026-03-07T09:00:00+00:00,2026-03-07T07:30:00Z,2026-03-07T09:00:00Z,5400
+2026-03-07T14:30:00+00:00,2026-03-07T16:00:00+00:00,2026-03-07T14:30:00Z,2026-03-07T16:00:00Z,5400
+
+$ daybook busy 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm
+Europe/Stockholm  6h busy  2h overlapping  0s tentative only  peak 3
+2026-03-07T10:00:00+01:00 to 2026-03-07T15:00:00+01:00  5h
+2026-03-07T17:00:00+01:00 to 2026-03-07T18:00:00+01:00  1h
+
+$ daybook busy 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm --csv
+start,end_exclusive,start_utc,end_utc,seconds
+2026-03-07T10:00:00+01:00,2026-03-07T15:00:00+01:00,2026-03-07T09:00:00Z,2026-03-07T14:00:00Z,18000
+2026-03-07T17:00:00+01:00,2026-03-07T18:00:00+01:00,2026-03-07T16:00:00Z,2026-03-07T17:00:00Z,3600

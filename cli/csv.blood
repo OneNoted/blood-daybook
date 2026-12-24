@@ -1,0 +1,29 @@
+namespace daybook.cli
+
+fn csv_table<T: std.Json>(header: str, rows: Vec<T>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str(header)
+    for row in rows {
+        let cells: Vec<str> = []
+        flatten(mut cells, std.json.Value.parse(std.json.encode(row)) ?? .Null)
+        for i in 0..cells.len() {
+            out.push_byte(if i == 0 { '\n' } else { ',' })
+            csv.write_field(mut out, cells[i], csv.Options.rfc4180())
+        }
+    }
+    out.into_str_lossy()
+}
+
+priv fn flatten(mut cells: Vec<str>, value: std.json.Value) {
+    match value {
+        .Null => cells.push(""),
+        .Str { value: text } => cells.push(text.clone()),
+        .Bool { .. } | .Number { .. } => cells.push(value.encode()),
+        .Object { values, .. } => for i in 0..values.len() { flatten(mut cells, values.get(i)) },
+        .List { items } => {
+            let words: Vec<str> = []
+            for i in 0..items.len() { flatten(mut words, items.get(i)) }
+            cells.push(std.text.join(words, " "))
+        }
+    }
+}

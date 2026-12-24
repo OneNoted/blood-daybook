@@ -1,150 +1,204 @@
 namespace daybook.cli
 
-const MAX_OCCURRENCES: u64 = 25000
-const MAX_CALENDARS: u64 = 32
-
-struct Window {
-    first_day: i64
-    end_day: i64
-    start: i64
-    end: i64
-    slices: Vec<Interval> = []
+@derive(cli.Command)
+struct AgendaOptions {
+    dates: Dates
+    @cli.Command(positional: true, value_name: "FILE", help: "Calendar files")
+    files: Vec<str>
+    filter: Filter
+    @cli.Command(exclusive: true)
+    format: Format = .Text
+    page: PageOptions
 }
 
-struct Occurrence {
-    source: u64
-    info: EventInfo
-    start: i64
-    end: i64
+@derive(cli.Command)
+struct Filter {
+    @cli.Command(help: "Leave out events that take no time or do not block it")
+    busy: bool
+    @cli.Command(value_name: "TEXT", help: "Keep events with this text in the title, place, description or UID")
+    find: Option<str>
+}
+
+@derive(cli.Command)
+struct PageOptions {
+    @cli.Command(value_name: "FILE", help: "Write a web page to browse and print instead")
+    html: Option<str>
+    @cli.Command(value_name: "NAME", require: "html", help: "Title of the web page")
+    title: Option<str>
+    @cli.Command(require: "html", help: "Hide titles, places and calendar names on the web page")
+    mask: bool
+    @cli.Command(require: "html", help: "Replace an existing web page")
+    replace: bool
+}
+
+@derive(cli.Command)
+struct ExportOptions {
+    dates: Dates
+    @cli.Command(positional: true, value_name: "FILE", help: "Calendar files")
+    files: Vec<str>
+    filter: Filter
+    @cli.Command(value_name: "UTC", help: "Creation time to write, such as 2026-03-01T10:00Z")
+    stamp: Arg<Stamp>
+}
+
+@derive(cli.Command)
+struct CheckOptions {
+    @cli.Command(positional: true, help: "Calendar file")
+    file: str
+    @cli.Command(value_name: "ZONE", help: "Time zone for dates and times without one", default: "UTC")
     zone: str
-    local_day: i64
-    days: i64 = 0
-    recurrence_id: str = ""
-    report_parts: Option<Vec<Interval>> = .None
+    @cli.Command(help: "Print JSON")
+    json: bool
 }
 
-struct Agenda {
-    zone: Zone
-    window: Window
-    sources: Vec<CalendarCheck> = []
-    items: Vec<Occurrence> = []
+@derive(cli.Command)
+struct ChangesOptions {
+    dates: Dates
+    @cli.Command(positional: true, value_name: "OLD", help: "Earlier version")
+    old: str
+    @cli.Command(positional: true, value_name: "NEW", help: "Later version")
+    new: str
+    @cli.Command(value_name: "FILE", help: "Calendar to check both versions against, can be repeated")
+    against: Vec<str>
+    @cli.Command(help: "Compare busy time only, without titles")
+    times_only: bool
+    buffers: BufferOptions
+    @cli.Command(exclusive: true)
+    format: Format = .Text
 }
 
-fn date_window(zone: Zone, first_day: i64, end_day: i64) -> Window fails { Invalid } {
-    if first_day >= end_day { fail Invalid { why: "choose an end date after the first date" } }
-    let start = day_boundary(zone, first_day)?
-    let end = day_boundary(zone, end_day)?
-    if start >= end { fail Invalid { why: "requested dates have no elapsed time in ${zone.name}" } }
-    Window { first_day, end_day, start, end }
+@derive(cli.Command)
+struct PlanningOptions {
+    dates: Dates
+    @cli.Command(positional: true, value_name: "FILE", help: "Calendar files")
+    files: Vec<str>
+    buffers: BufferOptions
+    @cli.Command(exclusive: true)
+    format: Format = .Text
 }
 
-fn date_slices(first: i64, end: i64, sections: Vec<ClockSection>) -> Vec<Interval> {
-    let local = Interval { start: first * DAY_SECONDS, end: end * DAY_SECONDS }
-    project_sections([local], sections)
+@derive(cli.Command)
+struct FreeOptions { planning: PlanningOptions, opening: OpeningOptions }
+
+@derive(cli.Command)
+struct CapacityOptions {
+    planning: PlanningOptions
+    opening: OpeningOptions
+    @cli.Command(help: "Length of a period", default: "week")
+    by: Period
+    @cli.Command(value_name: "DAY", help: "First day of the week (default: MO)")
+    week_start: Option<Arg<daybook.Weekday>>
 }
 
-fn calendar_window(zone: Zone, first_day: i64, end_day: i64) -> Window fails { Invalid } {
-    let window = date_window(zone, first_day, end_day)?
-    let starts = local_instants(zone, first_day * DAY_SECONDS)?
-    let ends = local_instants(zone, end_day * DAY_SECONDS)?
-    if starts.len() <= 1 && ends.len() <= 1 { return window }
-    if ends.len() > 1 { window.end = ends[ends.len() - 1] }
-    let sections = clock_sections(zone, window_interval(window))?
-    let spans = date_slices(first_day, end_day, sections)
-    if spans.len() == 0 { fail Invalid { why: "requested dates have no elapsed time in ${zone.name}" } }
-    window.start = spans[0].start
-    window.end = spans[spans.len() - 1].end
-    if spans.len() > 1 { window.slices = move spans }
-    window
+@derive(cli.Value, Copy, Eq)
+enum Period { Day, Week, Month }
+
+@derive(cli.Command)
+struct ShareOptions {
+    dates: Dates
+    @cli.Command(positional: true, value_name: "FILE", help: "Calendar files")
+    files: Vec<str>
+    buffers: BufferOptions
+    @cli.Command(value_name: "ID", help: "Public UID of the file")
+    uid: str
+    @cli.Command(value_name: "UTC", help: "Creation time to write, such as 2026-03-01T10:00Z")
+    stamp: Arg<Stamp>
+    @cli.Command(value_name: "MINUTES", help: "Round busy times outward to this grid")
+    round: Option<Arg<Minutes>>
+    @cli.Command(value_name: "MINUTES", conflicts: "keep_tentative", help: "Close gaps shorter than this")
+    hide_gaps: Option<Arg<Minutes>>
+    @cli.Command(help: "Mark tentative times as tentative")
+    keep_tentative: bool
 }
 
-fn blocking(item: Occurrence) -> bool {
-    item.start < item.end && !item.info.transparent && item.info.status != "CANCELLED"
-}
+struct Reading { atlas: daybook.Atlas, agenda: daybook.Agenda }
 
-fn within_window(window: Window, start: i64, end: i64) -> bool {
-    if start >= window.end { return false }
-    if window.slices.len() > 0 {
-        let i = next_range(window.slices, start)
-        if i >= window.slices.len() { return false }
-        if start == end { return start >= window.slices[i].start }
-        return end > window.slices[i].start
+fn Dates.read(d: Dates, files: [str], buffers: Option<daybook.Buffers>) -> Reading needs { std.sys.Fs } fails { daybook.Error } {
+    if files.len() > daybook.MOST_CALENDARS { fail .TooMany { what: "calendar files", most: daybook.MOST_CALENDARS } }
+    for i in 0..files.len() {
+        if files[..i].any({ other => other == files[i] }) { fail .Repeated(files[i].clone()) }
     }
-    if start == end { return start >= window.start }
-    end > window.start
+    let atlas = daybook.Atlas.new()
+    let home = atlas.open(d.zone ?? "UTC")?
+    let window = daybook.Window.new(atlas.zone(home), d.first.value, d.end.value)?
+    let agenda = daybook.Agenda.open(files, home, window, buffers, mut atlas)?
+    Reading { atlas, agenda }
 }
 
-fn add_occurrence(mut items: Vec<Occurrence>, source: u64, info: EventInfo, start: Moment, length: Length, recurrence_id: str, window: Window) fails { Invalid } {
-    if info.status == "CANCELLED" || start.instant >= window.end { return }
-    let end = event_end(start, length)?
-    if !within_window(window, start.instant, end) { return }
-    if items.len() >= MAX_OCCURRENCES {
-        fail Invalid { why: "more than $MAX_OCCURRENCES occurrences, shorten the date range" }
+fn Dates.read_some(d: Dates, files: [str], buffers: Option<daybook.Buffers>) -> Reading needs { std.sys.Fs } fails { daybook.Error } {
+    if files.is_empty() { fail .Missing { what: "at least one calendar file", owner: "this command" } }
+    d.read(files, buffers)?
+}
+
+fn AgendaOptions.run(o: AgendaOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let reading = o.dates.read_some(o.files, .None)?
+    reading.agenda.keep(o.filter.busy, o.filter.find ?? "")
+    if o.page.html is .Some(path) {
+        if o.format != .Text { fail .Together { one: "--html", other: "--json or --csv" } }
+        let title = o.page.title ?? "Personal calendar"
+        let board = reading.agenda.board(title, o.page.mask, reading.atlas)?
+        return save_page(calendar_page(std.json.encode(board)), path, o.page.replace)?
     }
-    let days = if start.form == .WholeDay { length.days } else { 0i64 }
-    items.push(Occurrence {
-        source, info: info.clone(), start: start.instant, end, zone: start.zone.name.clone(),
-        local_day: day_at(start.wall), days, recurrence_id: recurrence_id.clone(),
-    })
+    o.format.print(reading.agenda.view(reading.atlas))
 }
 
-fn append_calendar(mut items: Vec<Occurrence>, calendar: Calendar, source: u64, window: Window) fails { Invalid } {
-    if calendar.report is .Some { .. } { fail Invalid { why: "VFREEBUSY describes availability and contains no events" } }
-    let work = Expansion {}
-    for event in calendar.events {
-        if event.info.status == "CANCELLED" { continue }
-        if event.pattern is .Some(pattern) {
-            let span = start_window(event, window)
-            let starts = try { series_starts(mut work, pattern, event.start, span)? } catch {
-                Invalid { why } => fail Invalid { why: "line ${event.line}, UID '${event.info.uid}': $why" },
-            }
-            for start in starts { include_generated(mut items, source, event, start, window)? }
-        } else if is_series(event) {
-            include_generated(mut items, source, event, event.start, window)?
-        } else {
-            add_occurrence(mut items, source, event.info, event.start, event.length, "", window)?
-        }
-        include_additions(mut items, source, event, window)?
-        include_changes(mut items, source, event, window)?
+fn ExportOptions.run(o: ExportOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let reading = o.dates.read_some(o.files, .None)?
+    reading.agenda.keep(o.filter.busy, o.filter.find ?? "")
+    reading.agenda.export(o.stamp.value.instant)?
+}
+
+fn CheckOptions.run(o: CheckOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let atlas = daybook.Atlas.new()
+    let home = atlas.open(o.zone)?
+    let check = daybook.Calendar.open(o.file, home, mut atlas)?.check(atlas.zone(home))
+    if o.json { std.json.encode(check) } else { check_text(check) }
+}
+
+fn ChangesOptions.run(o: ChangesOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let buffers = o.buffers.buffers()
+    let old = o.dates.read([o.old.clone()], .Some(buffers))?
+    let atlas = old.atlas
+    let home = old.agenda.home
+    let window = old.agenda.window.clone()
+    let new = daybook.Agenda.open([o.new.clone()], home, window.clone(), .Some(buffers), mut atlas)?
+    let against = daybook.Agenda.open(o.against, home, window, .Some(buffers), mut atlas)?
+    let comparison = daybook.Comparison { old: old.agenda, new, against, buffers }
+    o.format.print(comparison.report(o.times_only, atlas)?)
+}
+
+fn PlanningOptions.busy(o: PlanningOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let reading = o.dates.read_some(o.files, .Some(o.buffers.buffers()))?
+    o.format.print(reading.agenda.busy_view(reading.atlas))
+}
+
+fn PlanningOptions.conflicts(o: PlanningOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let reading = o.dates.read_some(o.files, .Some(o.buffers.buffers()))?
+    o.format.print(reading.agenda.conflicts(reading.atlas)?)
+}
+
+fn FreeOptions.run(o: FreeOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let reading = o.planning.dates.read(o.planning.files, .Some(o.planning.buffers.buffers()))?
+    o.planning.format.print(reading.agenda.free_view(o.opening.open_hours()?, o.opening.minimum(), reading.atlas)?)
+}
+
+fn CapacityOptions.run(o: CapacityOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let week_start: daybook.Weekday = if o.week_start is .Some(day) { day.value } else { .Monday }
+    let grouping: daybook.Grouping = match o.by {
+        .Day => .Day,
+        .Week => .Week(week_start),
+        .Month => .Month,
     }
+    if o.week_start is .Some(_) && o.by != .Week { fail .Together { one: "--week-start", other: "days or months" } }
+    let reading = o.planning.dates.read(o.planning.files, .Some(o.planning.buffers.buffers()))?
+    o.planning.format.print(reading.agenda.capacity(o.opening.open_hours()?, o.opening.minimum(), grouping, reading.atlas)?)
 }
 
-fn order_items(mut items: Vec<Occurrence>) {
-    items.sort_by(|a: Occurrence, b: Occurrence| -> std.Ordering {
-        if a.start < b.start { .Less } else if a.start > b.start { .Greater }
-        else if a.days > 0 && b.days == 0 { .Less } else if b.days > 0 && a.days == 0 { .Greater }
-        else if a.source < b.source { .Less } else if a.source > b.source { .Greater }
-        else if a.info.uid != b.info.uid { std.Ord.cmp(a.info.uid, b.info.uid) }
-        else { std.Ord.cmp(a.recurrence_id, b.recurrence_id) }
-    })
-}
-
-fn matches_event(item: Occurrence, search: str) -> bool {
-    if search == "" { return true }
-    let info = item.info
-    info.summary.lower().contains(search) || info.location.lower().contains(search) ||
-        info.description.lower().contains(search) || info.uid.lower().contains(search)
-}
-
-fn filter_agenda(mut agenda: Agenda, busy: bool, search: str) {
-    if !busy && search == "" { return }
-    let kept: Vec<Occurrence> = []
-    for item in agenda.items {
-        if busy && !blocking(item) { continue }
-        if matches_event(item, search) { kept.push(item.clone()) }
-    }
-    agenda.items = move kept
-}
-
-fn collect_agenda(mut zones: ZoneBook, base: Zone, window: Window, files: Vec<str>, policy: Option<BusyPolicy>) -> Agenda needs { std.sys.Fs } fails { Invalid } {
-    let list = Agenda { zone: base.clone(), window: window.clone() }
-    for file in files {
-        let calendar = load_calendar(mut zones, base, file)?
-        try { append_source(mut list, calendar, policy)? } catch {
-            Invalid { why } => fail Invalid { why: "$file: $why" },
-        }
-        list.sources.push(check_calendar(calendar, base))
-    }
-    order_items(mut list.items)
-    list
+fn ShareOptions.run(o: ShareOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    if o.keep_tentative && o.buffers.ignore_tentative { fail .Together { one: "--keep-tentative", other: "--ignore-tentative" } }
+    let reading = o.dates.read_some(o.files, .Some(o.buffers.buffers()))?
+    let options = daybook.ShareOptions { uid: o.uid.clone(), stamp: o.stamp.value.instant, keep_tentative: o.keep_tentative }
+    if o.round is .Some(minutes) { options.round = std.num.max(1, minutes.value.seconds) }
+    if o.hide_gaps is .Some(minutes) { options.hide_gaps = minutes.value.seconds }
+    reading.agenda.share(options)?
 }

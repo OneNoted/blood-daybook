@@ -1,0 +1,120 @@
+namespace daybook.cli
+
+@derive(cli.Command, Copy, Eq)
+enum Format {
+    @cli.Command(flag: true, help: "Print text (default)")
+    Text
+    @cli.Command(flag: true, help: "Print JSON")
+    Json
+    @cli.Command(flag: true, help: "Print CSV")
+    Csv
+}
+
+@derive(cli.Command)
+struct Dates {
+    @cli.Command(positional: true, help: "First date, such as 2026-03-07, 2026-066 or 2026-W10-6")
+    first: Arg<daybook.Day>
+    @cli.Command(positional: true, help: "Date after the last one")
+    end: Arg<daybook.Day>
+    @cli.Command(value_name: "ZONE", help: "Time zone for dates and times (default: UTC, or the team's zone)")
+    zone: Option<str>
+}
+
+@derive(cli.Command, Copy)
+struct BufferOptions {
+    @cli.Command(value_name: "MINUTES", help: "Keep this much time free before each event", default: "0")
+    before: Arg<Minutes>
+    @cli.Command(value_name: "MINUTES", help: "Keep this much time free after each event", default: "0")
+    after: Arg<Minutes>
+    @cli.Command(help: "Treat tentative events as free")
+    ignore_tentative: bool
+}
+
+fn BufferOptions.buffers(o: BufferOptions) -> daybook.Buffers {
+    daybook.Buffers { before: o.before.value.seconds, after: o.after.value.seconds, ignore_tentative: o.ignore_tentative }
+}
+
+@derive(cli.Command)
+struct OpeningOptions {
+    @cli.Command(value_name: "HOURS", help: "Working hours of a day, such as 09:00-12:00,13:00-17:00", default: "09:00-17:00")
+    hours: Arg<Shifts>
+    @cli.Command(value_name: "FILE", help: "Work calendar with the working week, holidays and special openings")
+    work: Option<str>
+    @cli.Command(value_name: "MINUTES", help: "Leave out openings shorter than this", default: "0")
+    min: Arg<Minutes>
+}
+
+fn OpeningOptions.open_hours(o: OpeningOptions) -> daybook.Hours needs { std.sys.Fs } fails { daybook.Error } {
+    daybook.Hours.working(open_work(o.work)?, o.hours.value.spans)
+}
+
+fn OpeningOptions.minimum(o: OpeningOptions) -> i64 { std.num.max(1, o.min.value.seconds) }
+
+fn open_work(path: Option<str>) -> daybook.WorkCalendar needs { std.sys.Fs } fails { daybook.Error } {
+    if path is .Some(file) { daybook.WorkCalendar.open(file)? } else { daybook.WorkCalendar.office() }
+}
+
+@derive(cli.Command)
+struct GridOptions {
+    @cli.Command(value_name: "MINUTES", help: "Length of the meeting")
+    duration: Arg<Minutes>
+    @cli.Command(value_name: "MINUTES", help: "Distance between possible starts", default: "15")
+    step: Arg<Minutes>
+    @cli.Command(value_name: "DAYS", help: "Weekdays to use, such as MO,TU")
+    days: Option<Arg<daybook.Weekdays>>
+    @cli.Command(value_name: "HOURS", help: "Hours to use on the organizer's clock, such as 10:00-16:00")
+    hours: Option<Arg<Shifts>>
+}
+
+fn GridOptions.search(o: GridOptions) -> daybook.Search {
+    daybook.Search {
+        duration: o.duration.value.seconds, step: o.step.value.seconds,
+        days: if o.days is .Some(days) { days.value } else { daybook.EVERY_DAY },
+        shifts: if o.hours is .Some(hours) { .Some(hours.value.spans.clone()) } else { .None },
+    }
+}
+
+@derive(cli.Command, Copy)
+enum QuorumOption {
+    @cli.Command(flag: true, help: "Require all optional members too")
+    Everyone
+    @cli.Command(flag: true, value_name: "PEOPLE", help: "Require at least this many people")
+    Quorum { people: u64 }
+}
+
+fn quorum(option: Option<QuorumOption>) -> daybook.Quorum {
+    match option {
+        .None => .Required,
+        .Some(.Everyone) => .Everyone,
+        .Some(.Quorum(people)) => .People(people),
+    }
+}
+
+@derive(cli.Command)
+struct HoldOptions {
+    @cli.Command(value_name: "RANK", require: "uid", help: "Write this choice as a tentative iCalendar event")
+    hold: Option<u64>
+    @cli.Command(value_name: "ID", require: "stamp", help: "UID of the event")
+    uid: Option<str>
+    @cli.Command(value_name: "UTC", require: "title", help: "Creation time of the event, such as 2026-03-01T10:00Z")
+    stamp: Option<Arg<Stamp>>
+    @cli.Command(value_name: "TEXT", require: "hold", help: "Title of the event")
+    title: Option<str>
+    @cli.Command(value_name: "TEXT", require: "hold", help: "Location of the event")
+    location: Option<str>
+}
+
+struct HoldRequest { rank: u64, hold: daybook.Hold }
+
+fn HoldOptions.request(o: HoldOptions) -> Option<HoldRequest> {
+    let rank = o.hold ?? return .None
+    let uid = o.uid.clone() ?? return .None
+    let title = o.title.clone() ?? return .None
+    let stamp = o.stamp ?? return .None
+    .Some(HoldRequest { rank, hold: daybook.Hold { uid, title, stamp: stamp.value.instant, location: o.location.clone() ?? "" } })
+}
+
+fn HoldRequest.index(h: HoldRequest, choices: u64) -> u64 fails { daybook.Error } {
+    if h.rank == 0 || h.rank > choices { fail .Impossible("--hold ${h.rank} is not one of the $choices choices") }
+    h.rank - 1
+}

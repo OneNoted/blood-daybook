@@ -1,0 +1,45 @@
+$ daybook transitions Australia/Lord_Howe 2050
+Australia/Lord_Howe  UTC year 2050
+2050-04-02T15:00:00Z  fold  -1800 s
+  2050-04-03T01:59:59+11:00 +11  ->  2050-04-03T01:30:00+10:30 +1030
+2050-10-01T15:30:00Z  gap  1800 s
+  2050-10-02T01:59:59+10:30 +1030  ->  2050-10-02T02:30:00+11:00 +11
+
+$ daybook transitions Bay/Hill 2026 --calendar examples/bay.ics
+Bay/Hill  UTC year 2026
+2026-03-28T20:30:00Z  gap  1800 s
+  2026-03-29T01:59:59+05:30 BST  ->  2026-03-29T02:30:00+06:00 BDT
+2026-10-24T20:30:00Z  fold  -1800 s
+  2026-10-25T02:29:59+06:00 BDT  ->  2026-10-25T02:00:00+05:30 BST
+
+$ daybook transitions Pacific/Apia 2011
+Pacific/Apia  UTC year 2011
+2011-04-02T14:00:00Z  fold  -3600 s
+  2011-04-02T03:59:59-10:00 -10  ->  2011-04-02T03:00:00-11:00 -11
+2011-09-24T14:00:00Z  gap  3600 s
+  2011-09-24T02:59:59-11:00 -11  ->  2011-09-24T04:00:00-10:00 -10
+2011-12-30T10:00:00Z  gap  86400 s
+  2011-12-29T23:59:59-10:00 -10  ->  2011-12-31T00:00:00+14:00 +14
+
+$ daybook transitions Asia/Kathmandu 1985
+Asia/Kathmandu  UTC year 1985
+1985-12-31T18:30:00Z  gap  900 s
+  1985-12-31T23:59:59+05:30 +0530  ->  1986-01-01T00:15:00+05:45 +0545
+
+$ daybook transitions UTC 2026
+UTC  UTC year 2026
+No clock changes
+
+$ daybook transitions America/New_York 2007
+America/New_York  UTC year 2007
+2007-03-11T07:00:00Z  gap  3600 s
+  2007-03-11T01:59:59-05:00 EST  ->  2007-03-11T03:00:00-04:00 EDT
+2007-11-04T06:00:00Z  fold  -3600 s
+  2007-11-04T01:59:59-04:00 EDT  ->  2007-11-04T01:00:00-05:00 EST
+
+$ daybook transitions Antarctica/Troll 2026
+Antarctica/Troll  UTC year 2026
+2026-03-29T01:00:00Z  gap  7200 s
+  2026-03-29T00:59:59+00:00 +00  ->  2026-03-29T03:00:00+02:00 +02
+2026-10-25T01:00:00Z  fold  -7200 s
+  2026-10-25T02:59:59+02:00 +02  ->  2026-10-25T01:00:00+00:00 +00

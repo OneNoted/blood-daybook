@@ -1,0 +1,227 @@
+namespace daybook.cli
+
+@derive(cli.Command, Copy)
+struct DateOptions {
+    @cli.Command(positional: true, help: "Date, such as 2026-03-07, 2026-066 or 2026-W10-6")
+    date: Arg<daybook.Day>
+    @cli.Command(value_name: "DAYS", allow_hyphen_values: true, help: "Move this many days forward, or back with -", default: "0")
+    add: i64
+    @cli.Command(help: "Print JSON")
+    json: bool
+}
+
+@derive(cli.Command)
+struct WeekOptions {
+    @cli.Command(positional: true, help: "ISO week, such as 2026-W10")
+    week: str
+    @cli.Command(help: "Print JSON")
+    json: bool
+}
+
+@derive(cli.Command)
+struct WorkOptions {
+    @cli.Command(value_name: "FILE", help: "Work calendar with the working week, holidays and special openings")
+    work: Option<str>
+    @cli.Command(help: "Print JSON")
+    json: bool
+}
+
+@derive(cli.Command)
+struct MonthOptions {
+    @cli.Command(positional: true, help: "Month, such as 2026-03")
+    month: str
+    options: WorkOptions
+}
+
+@derive(cli.Command)
+struct YearOptions {
+    @cli.Command(positional: true, help: "Year, such as 2026")
+    year: u64
+    options: WorkOptions
+}
+
+@derive(cli.Command)
+struct SpanOptions {
+    @cli.Command(positional: true, help: "First date")
+    first: Arg<daybook.Day>
+    @cli.Command(positional: true, help: "Date after the last one")
+    end: Arg<daybook.Day>
+    options: WorkOptions
+}
+
+@derive(cli.Command)
+struct MoveOptions {
+    @cli.Command(positional: true, help: "Date to start from, which is not counted")
+    date: Arg<daybook.Day>
+    @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Working days forward, or back with -")
+    days: i64
+    options: WorkOptions
+}
+
+@derive(std.Json)
+struct DayInfo { date: daybook.Day, weekday: str, ordinal: i64, iso_week: str, unix_day: i64 }
+
+@derive(std.Json)
+struct WeekView { week: str, days: Vec<DayInfo>, clipped: bool }
+
+@derive(std.Json)
+struct MonthTotals { month: str, name: str, calendar_days: i64, working_days: i64, days_off: i64 }
+
+@derive(std.Json)
+struct MonthView { totals: MonthTotals, rows: Vec<MonthRow> }
+
+@derive(std.Json)
+struct MonthRow { iso_week: str, days: Vec<Option<MonthCell>> }
+
+@derive(std.Json)
+struct MonthCell { date: daybook.Day, day: i64, open: bool, exception: bool, label: str }
+
+@derive(std.Json)
+struct YearTotals { year: u64, months: Vec<MonthTotals>, calendar_days: i64, working_days: i64, days_off: i64 }
+
+@derive(Copy, std.Json)
+struct DateSpan { start: daybook.Day, end_exclusive: daybook.Day, calendar_days: i64, working_days: i64, days_off: i64 }
+
+@derive(std.Json)
+struct Deadline { start: daybook.Day, workdays: i64, calendar_days: i64, result: DayInfo, open: bool, note: str }
+
+fn day_info(day: daybook.Day) -> DayInfo {
+    DayInfo { date: day, weekday: day.weekday().name(), ordinal: day.ordinal(), iso_week: day.week_text(), unix_day: day.number }
+}
+
+priv fn moved(day: daybook.Day, days: i64) -> daybook.Day fails { daybook.Error } {
+    let there = daybook.Day { number: day.number.saturating_add(days) }
+    if there.is_valid() { there } else { fail .Impossible("$days days from ${day.iso()} is outside the years 0001 to 9999") }
+}
+
+fn DateOptions.run(o: DateOptions) -> str fails { daybook.Error } {
+    let info = day_info(moved(o.date.value, o.add)?)
+    if o.json { return std.json.encode(info) }
+    "${info.date.iso()}  ${info.weekday}  ${info.iso_week}  day ${info.ordinal}  Unix day ${info.unix_day}"
+}
+
+fn WeekOptions.run(o: WeekOptions) -> str fails { daybook.Error } {
+    let monday = daybook.parse_week(o.week)?
+    let days = [day_info(monday.plus(i)) for i in 0i64..7 if monday.plus(i).is_valid()]
+    let view = WeekView { week: o.week.clone(), clipped: days.len() < 7, days }
+    if o.json { return std.json.encode(view) }
+    let text = view.week.clone()
+    for day in view.days {
+        text.push("\n${day.date.iso()}  ")
+        text.push_u64_pad_start(day.ordinal.to_u64(), 3, std.text.Char('0'))
+        text.push("  ${day.weekday}")
+    }
+    if view.clipped { text.push("\nCalendar ends at 9999-12-31.") }
+    text
+}
+
+fn month_totals(work: daybook.WorkCalendar, first: daybook.Day) -> MonthTotals {
+    let date = first.date()
+    let days = daybook.month_length(date.year.to_i64(), date.month.to_i64())
+    let working = work.count(first, first.plus(days))
+    MonthTotals { month: first.iso()[..7].clone(), name: std.time.month_long(date.month), calendar_days: days, working_days: working, days_off: days - working }
+}
+
+fn month_view(work: daybook.WorkCalendar, first: daybook.Day) -> MonthView {
+    let view = MonthView { totals: month_totals(work, first), rows: [] }
+    let end = first.plus(view.totals.calendar_days)
+    let monday = first.back_to(.Monday)
+    while monday < end {
+        let row = MonthRow { iso_week: monday.week_text()[..8].clone(), days: [] }
+        for i in 0i64..7 {
+            let day = monday.plus(i)
+            if day < first || day >= end { row.days.push(.None); continue }
+            let cell = MonthCell { date: day, day: first.until(day) + 1, open: work.is_open(day), exception: false, label: "" }
+            if work.exceptions.get_view(day) is .Some(exception) {
+                cell.exception = true
+                cell.label = exception.label.clone()
+            }
+            row.days.push(.Some(cell))
+        }
+        view.rows.push(row)
+        monday = monday.plus(7)
+    }
+    view
+}
+
+fn MonthOptions.run(o: MonthOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let first = try { daybook.Day.parse("${o.month}-01")? } catch { _ => fail .Expected { what: "a month such as 2026-03", found: o.month.clone() } }
+    let view = month_view(open_work(o.options.work)?, first)
+    if o.options.json { std.json.encode(view) } else { month_text(view) }
+}
+
+fn YearOptions.run(o: YearOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    if o.year < 1 || o.year > 9999 { fail .OutOfRange { what: "the year", low: 1, high: 9999 } }
+    let work = open_work(o.options.work)?
+    let year = YearTotals { year: o.year, months: [], calendar_days: 0, working_days: 0, days_off: 0 }
+    for month in 1i64..=12 {
+        let totals = month_totals(work, daybook.month_start(o.year.to_i64(), month))
+        year.calendar_days += totals.calendar_days
+        year.working_days += totals.working_days
+        year.days_off += totals.days_off
+        year.months.push(totals)
+    }
+    if o.options.json { std.json.encode(year) } else { year_text(year) }
+}
+
+fn SpanOptions.run(o: SpanOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let (first, end) = (o.first.value, o.end.value)
+    if end < first { fail .Impossible("the end date is before the first date") }
+    let days = first.until(end)
+    let working = open_work(o.options.work)?.count(first, end)
+    if o.options.json { return std.json.encode(DateSpan { start: first, end_exclusive: end, calendar_days: days, working_days: working, days_off: days - working }) }
+    "[${first.iso()}, ${end.iso()})  $days days  $working working  ${days - working} off"
+}
+
+fn MoveOptions.run(o: MoveOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let work = open_work(o.options.work)?
+    let start = o.date.value
+    let end = work.move_by(start, o.days)?
+    let deadline = Deadline { start, workdays: o.days, calendar_days: start.until(end), result: day_info(end), open: work.is_open(end), note: "" }
+    if work.exceptions.get_view(end) is .Some(exception) { deadline.note = exception.label.clone() }
+    if o.options.json { return std.json.encode(deadline) }
+    let text = "${end.iso()}  ${deadline.result.weekday}  ${if deadline.open { "open" } else { "closed" }}"
+    if !deadline.note.is_empty() { text.push("  ${deadline.note}") }
+    text
+}
+
+priv fn month_text(view: MonthView) -> str {
+    let totals = view.totals
+    let text = "${totals.name} ${totals.month[..4]}  ${totals.working_days} working days"
+    text.push("\nISO week  Mo  Tu  We  Th  Fr  Sa  Su")
+    let notes = ""
+    for row in view.rows {
+        let line = row.iso_week.clone()
+        for day in row.days {
+            let .Some(cell) = day else { line.push("    "); continue }
+            line.push(match (cell.exception, cell.open) {
+                (false, true) => "  ",
+                (false, false) => " .",
+                (true, true) => " +",
+                (true, false) => " -",
+            })
+            line.push_u64_pad_start(cell.day.to_u64(), 2, std.text.Char('0'))
+            if !cell.exception { continue }
+            notes.push("\n${cell.date.iso()}  ${if cell.open { "open" } else { "closed" }}")
+            if !cell.label.is_empty() { notes.push("  ${cell.label}") }
+        }
+        text.push("\n${line.trim()}")
+    }
+    text.push("\n. off   + special opening   - closure$notes")
+    text
+}
+
+priv fn year_text(year: YearTotals) -> str {
+    let text = "Month    Days  Work  Off"
+    for month in year.months { text.push("\n${month.month}${totals_text(month.calendar_days, month.working_days, month.days_off)}") }
+    text.push("\n${daybook.year_start(year.year.to_i64()).iso()[..4]}   ${totals_text(year.calendar_days, year.working_days, year.days_off)}")
+    text
+}
+
+priv fn totals_text(days: i64, working: i64, off: i64) -> str {
+    let text = ""
+    text.push_u64_pad_start(days.to_u64(), 6, std.text.Char(' '))
+    text.push_u64_pad_start(working.to_u64(), 6, std.text.Char(' '))
+    text.push_u64_pad_start(off.to_u64(), 5, std.text.Char(' '))
+    text
+}

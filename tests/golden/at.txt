@@ -1,0 +1,22 @@
+$ daybook at -1 UTC America/New_York Asia/Tokyo
+1969-12-31T23:59:59Z  Unix -1
+  1969-12-31T23:59:59+00:00  Wednesday  UTC  UTC
+  1969-12-31T18:59:59-05:00  Wednesday  America/New_York  EST
+  1970-01-01T08:59:59+09:00  Thursday  Asia/Tokyo  JST
+
+$ daybook at -1 UTC America/New_York Asia/Tokyo --json
+{"requested":"-1","instants":[{"unix_seconds":-1,"utc":"1969-12-31T23:59:59Z","shifted_seconds":0,"clocks":[{"zone":"UTC","local":"1969-12-31T23:59:59","offset":"+00:00","offset_seconds":0,"abbreviation":"UTC","daylight":false,"weekday":"Wednesday"},{"zone":"America/New_York","local":"1969-12-31T18:59:59","offset":"-05:00","offset_seconds":-18000,"abbreviation":"EST","daylight":false,"weekday":"Wednesday"},{"zone":"Asia/Tokyo","local":"1970-01-01T08:59:59","offset":"+09:00","offset_seconds":32400,"abbreviation":"JST","daylight":false,"weekday":"Thursday"}]}]}
+
+$ daybook at 253402300799 UTC America/New_York
+9999-12-31T23:59:59Z  Unix 253402300799
+  9999-12-31T23:59:59+00:00  Friday  UTC  UTC
+  9999-12-31T18:59:59-05:00  Friday  America/New_York  EST
+
+$ daybook at -62135596800 UTC Asia/Tokyo
+0001-01-01T00:00:00Z  Unix -62135596800
+  0001-01-01T00:00:00+00:00  Monday  UTC  UTC
+  0001-01-01T09:18:59+09:18:59  Monday  Asia/Tokyo  LMT
+
+$ daybook at 0 Bay/Hill --calendar examples/bay.ics
+1970-01-01T00:00:00Z  Unix 0
+  1970-01-01T05:30:00+05:30  Thursday  Bay/Hill  UTC+05:30

@@ -1,0 +1,20 @@
+$ daybook together 2026-03-09 2026-03-14 examples/press.team --everyone --min 45
+Press and courier handover  Europe/Stockholm  22h30m required  11h30m everyone
+10h usable for everyone
+2026-03-09T14:30:00+01:00 to 2026-03-09T17:00:00+01:00  2h30m
+2026-03-10T14:30:00+01:00 to 2026-03-10T17:00:00+01:00  2h30m
+2026-03-11T14:30:00+01:00 to 2026-03-11T17:00:00+01:00  2h30m
+2026-03-13T14:30:00+01:00 to 2026-03-13T17:00:00+01:00  2h30m
+
+$ daybook together 2026-03-09 2026-03-14 examples/press.team --everyone --min 45 --csv
+start,end_exclusive,start_utc,end_utc,seconds
+2026-03-09T14:30:00+01:00,2026-03-09T17:00:00+01:00,2026-03-09T13:30:00Z,2026-03-09T16:00:00Z,9000
+2026-03-10T14:30:00+01:00,2026-03-10T17:00:00+01:00,2026-03-10T13:30:00Z,2026-03-10T16:00:00Z,9000
+2026-03-11T14:30:00+01:00,2026-03-11T17:00:00+01:00,2026-03-11T13:30:00Z,2026-03-11T16:00:00Z,9000
+2026-03-13T14:30:00+01:00,2026-03-13T17:00:00+01:00,2026-03-13T13:30:00Z,2026-03-13T16:00:00Z,9000
+
+$ daybook together 2026-11-01 2026-11-02 examples/overnight.team
+Overnight desk  America/New_York  6h30m required  3h everyone
+6h30m usable for required people and resources
+2026-11-01T00:00:00-04:00 to 2026-11-01T04:00:00-05:00  5h
+2026-11-01T22:30:00-05:00 to 2026-11-02T00:00:00-05:00  1h30m

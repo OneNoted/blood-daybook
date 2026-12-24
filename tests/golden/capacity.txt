@@ -1,0 +1,138 @@
+$ daybook capacity 2009-10-31 2009-11-02 examples/midnight.ics --zone America/St_Johns --work examples/watch.work --hours 23:15-23:45 --by day
+America/St_Johns  [2009-10-31, 2009-11-02)  minimum 1s
+2009-10-31  1h open  30m blocked  30m free  30m usable  15m longest
+2009-11-01  30m open  0s blocked  30m free  30m usable  30m longest
+Total  1h30m open  30m blocked  1h free  1h usable  30m longest
+
+$ daybook capacity 2009-10-31 2009-11-02 examples/midnight.ics --zone America/St_Johns --work examples/watch.work --hours 23:15-23:45 --by day --csv
+period,first,end_exclusive,partial,elapsed_seconds,open_seconds,blocked_seconds,free_seconds,usable_seconds,longest_free_seconds,busy_seconds,outside_seconds,simultaneous_seconds,tentative_only_seconds,peak_events
+2009-10-31,2009-10-31,2009-11-01,false,89940,3600,1800,1800,1800,900,1800,0,0,0,1
+2009-11-01,2009-11-01,2009-11-02,false,86460,1800,0,1800,1800,1800,0,0,0,0,0
+
+$ daybook capacity 2026-03-01 2026-04-01 examples/bench.ics examples/press.ics --work examples/press.work --by week --week-start SU --csv
+period,first,end_exclusive,partial,elapsed_seconds,open_seconds,blocked_seconds,free_seconds,usable_seconds,longest_free_seconds,busy_seconds,outside_seconds,simultaneous_seconds,tentative_only_seconds,peak_events
+2026-W09,2026-03-01,2026-03-08,false,604800,144000,22500,121500,121500,28800,114300,91800,16200,3600,2
+2026-W10,2026-03-08,2026-03-15,false,604800,144000,0,144000,144000,28800,0,0,0,0,0
+2026-W11,2026-03-15,2026-03-22,false,604800,86400,0,86400,86400,28800,172800,172800,0,0,1
+2026-W12,2026-03-22,2026-03-29,false,604800,172800,0,172800,172800,28800,0,0,0,0,0
+2026-W13,2026-03-29,2026-04-01,true,259200,57600,0,57600,57600,28800,0,0,0,0,0
+
+$ daybook capacity 2026-03-01 2026-04-01 examples/bench.ics examples/press.ics --work examples/press.work --by week --week-start SU
+UTC  [2026-03-01, 2026-04-01)  minimum 1s  weeks start SU
+2026-W09  40h open  6h15m blocked  33h45m free  33h45m usable  8h longest  25h30m outside hours  4h30m overlapping  1h tentative only
+2026-W10  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W11  24h open  0s blocked  24h free  24h usable  8h longest  48h outside hours
+2026-W12  48h open  0s blocked  48h free  48h usable  8h longest
+2026-W13*  16h open  0s blocked  16h free  16h usable  8h longest
+Total  168h open  6h15m blocked  161h45m free  161h45m usable  8h longest  73h30m outside hours  4h30m overlapping  1h tentative only
+* Partial period
+
+$ daybook capacity 2026-10-30 2026-11-03 --zone America/New_York --work examples/watch.work --hours 22:00-03:00 --by day --min 300
+America/New_York  [2026-10-30, 2026-11-03)  minimum 5h
+2026-10-30  5h open  0s blocked  5h free  2h usable  3h longest
+2026-10-31  5h open  0s blocked  5h free  5h usable  3h longest
+2026-11-01  6h open  0s blocked  6h free  6h usable  4h longest
+2026-11-02  5h open  0s blocked  5h free  3h usable  3h longest
+Total  21h open  0s blocked  21h free  16h usable  6h longest
+
+$ daybook capacity 2026-10-30 2026-11-03 --zone America/New_York --work examples/watch.work --hours 22:00-03:00 --by day --min 300 --csv
+period,first,end_exclusive,partial,elapsed_seconds,open_seconds,blocked_seconds,free_seconds,usable_seconds,longest_free_seconds,busy_seconds,outside_seconds,simultaneous_seconds,tentative_only_seconds,peak_events
+2026-10-30,2026-10-30,2026-10-31,false,86400,18000,0,18000,7200,10800,0,0,0,0,0
+2026-10-31,2026-10-31,2026-11-01,false,86400,18000,0,18000,18000,10800,0,0,0,0,0
+2026-11-01,2026-11-01,2026-11-02,false,90000,21600,0,21600,21600,14400,0,0,0,0,0
+2026-11-02,2026-11-02,2026-11-03,false,86400,18000,0,18000,10800,10800,0,0,0,0,0
+
+$ daybook capacity 2026-10-30 2026-11-03 --zone America/New_York --work examples/watch.work --hours 22:00-03:00 --min 300 --by day
+America/New_York  [2026-10-30, 2026-11-03)  minimum 5h
+2026-10-30  5h open  0s blocked  5h free  2h usable  3h longest
+2026-10-31  5h open  0s blocked  5h free  5h usable  3h longest
+2026-11-01  6h open  0s blocked  6h free  6h usable  4h longest
+2026-11-02  5h open  0s blocked  5h free  3h usable  3h longest
+Total  21h open  0s blocked  21h free  16h usable  6h longest
+
+$ daybook capacity 2026-10-30 2026-11-03 --zone America/New_York --work examples/watch.work --hours 22:00-03:00 --min 300 --by day --csv
+period,first,end_exclusive,partial,elapsed_seconds,open_seconds,blocked_seconds,free_seconds,usable_seconds,longest_free_seconds,busy_seconds,outside_seconds,simultaneous_seconds,tentative_only_seconds,peak_events
+2026-10-30,2026-10-30,2026-10-31,false,86400,18000,0,18000,7200,10800,0,0,0,0,0
+2026-10-31,2026-10-31,2026-11-01,false,86400,18000,0,18000,18000,10800,0,0,0,0,0
+2026-11-01,2026-11-01,2026-11-02,false,90000,21600,0,21600,21600,14400,0,0,0,0,0
+2026-11-02,2026-11-02,2026-11-03,false,86400,18000,0,18000,10800,10800,0,0,0,0,0
+
+$ daybook capacity 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm --min 90
+Europe/Stockholm  [2026-12-23, 2027-01-09)  minimum 1h30m  weeks start MO
+2026-W52*  24h open  0s blocked  24h free  24h usable  8h longest
+2026-W53  40h open  2h15m blocked  37h45m free  37h45m usable  8h longest  30m overlapping
+2027-W01*  40h open  30m blocked  39h30m free  39h30m usable  8h longest
+Total  104h open  2h45m blocked  101h15m free  101h15m usable  8h longest  30m overlapping
+* Partial period
+
+$ daybook capacity 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm --min 90 --csv
+period,first,end_exclusive,partial,elapsed_seconds,open_seconds,blocked_seconds,free_seconds,usable_seconds,longest_free_seconds,busy_seconds,outside_seconds,simultaneous_seconds,tentative_only_seconds,peak_events
+2026-W52,2026-12-23,2026-12-28,true,432000,86400,0,86400,86400,28800,0,0,0,0,0
+2026-W53,2026-12-28,2027-01-04,false,604800,144000,8100,135900,135900,28800,8100,0,1800,0,2
+2027-W01,2027-01-04,2027-01-09,true,432000,144000,1800,142200,142200,28800,1800,0,0,0,1
+
+$ daybook capacity 2026-01-01 2027-01-01 examples/bindery.ics examples/booth.ics --by week --zone America/New_York
+America/New_York  [2026-01-01, 2027-01-01)  minimum 1s  weeks start MO
+2026-W01*  16h open  0s blocked  16h free  16h usable  8h longest
+2026-W02  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W03  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W04  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W05  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W06  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W07  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W08  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W09  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W10  40h open  1h blocked  39h free  39h usable  8h longest  5h outside hours
+2026-W11  40h open  1h30m blocked  38h30m free  38h30m usable  8h longest  4h45m outside hours
+2026-W12  40h open  1h30m blocked  38h30m free  38h30m usable  8h longest  4h15m outside hours
+2026-W13  40h open  1h30m blocked  38h30m free  38h30m usable  8h longest  4h15m outside hours
+2026-W14  40h open  45m blocked  39h15m free  39h15m usable  8h longest  2h outside hours
+2026-W15  40h open  0s blocked  40h free  40h usable  8h longest  2h outside hours
+2026-W16  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W17  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W18  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W19  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W20  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W21  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W22  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W23  40h open  16h blocked  24h free  24h usable  8h longest  32h outside hours
+2026-W24  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W25  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W26  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W27  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W28  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W29  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W30  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W31  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W32  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W33  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W34  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W35  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W36  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W37  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W38  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W39  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W40  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W41  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W42  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W43  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W44  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W45  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W46  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W47  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W48  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W49  40h open  45m blocked  39h15m free  39h15m usable  8h longest
+2026-W50  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W51  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W52  40h open  0s blocked  40h free  40h usable  8h longest
+2026-W53*  32h open  45m blocked  31h15m free  31h15m usable  8h longest
+Total  2088h open  30h30m blocked  2057h30m free  2057h30m usable  8h longest  54h15m outside hours
+* Partial period
+
+$ daybook capacity 2026-03-27 2026-03-31 examples/reading-final.ics examples/reading-desk.ics --zone Europe/Stockholm --by day --hours 10:00-14:00 --min 90
+Europe/Stockholm  [2026-03-27, 2026-03-31)  minimum 1h30m
+2026-03-27  4h open  1h20m blocked  2h40m free  2h40m usable  2h40m longest  10m outside hours
+2026-03-28  0s open  0s blocked  0s free  0s usable  0s longest  2h45m outside hours  1h30m overlapping
+2026-03-29  0s open  0s blocked  0s free  0s usable  0s longest  1h outside hours  1h tentative only
+2026-03-30  4h open  1h blocked  3h free  3h usable  3h longest
+Total  8h open  2h20m blocked  5h40m free  5h40m usable  3h longest  3h55m outside hours  1h30m overlapping  1h tentative only

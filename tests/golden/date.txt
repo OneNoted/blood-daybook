@@ -1,0 +1,35 @@
+$ daybook date 2020-W53-5
+2021-01-01  Friday  2020-W53-5  day 1  Unix day 18628
+
+$ daybook date 2020-W53-5 --json
+{"date":"2021-01-01","weekday":"Friday","ordinal":1,"iso_week":"2020-W53-5","unix_day":18628}
+
+$ daybook date 2021-001 --json
+{"date":"2021-01-01","weekday":"Friday","ordinal":1,"iso_week":"2020-W53-5","unix_day":18628}
+
+$ daybook date 2021-001
+2021-01-01  Friday  2020-W53-5  day 1  Unix day 18628
+
+$ daybook date 2021-01-01 --json
+{"date":"2021-01-01","weekday":"Friday","ordinal":1,"iso_week":"2020-W53-5","unix_day":18628}
+
+$ daybook date 2021-01-01
+2021-01-01  Friday  2020-W53-5  day 1  Unix day 18628
+
+$ daybook date 2024-03-01 --add -1
+2024-02-29  Thursday  2024-W09-4  day 60  Unix day 19782
+
+$ daybook date 2024-03-01 --add -1 --json
+{"date":"2024-02-29","weekday":"Thursday","ordinal":60,"iso_week":"2024-W09-4","unix_day":19782}
+
+$ daybook date 2024-060 --add 7 --json
+{"date":"2024-03-07","weekday":"Thursday","ordinal":67,"iso_week":"2024-W10-4","unix_day":19789}
+
+$ daybook date 2024-060 --add 7
+2024-03-07  Thursday  2024-W10-4  day 67  Unix day 19789
+
+$ daybook date 0001-01-01 --json
+{"date":"0001-01-01","weekday":"Monday","ordinal":1,"iso_week":"0001-W01-1","unix_day":-719162}
+
+$ daybook date 2015-W53-7 --add +1
+2016-01-04  Monday  2016-W01-1  day 4  Unix day 16804

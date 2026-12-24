@@ -1,0 +1,48 @@
+namespace daybook.cli
+
+@derive(Copy)
+struct Arg<T> { value: T }
+
+trait Readable { fn read(text: str) -> Self fails { daybook.Error }; }
+
+impl<T: Readable> cli.Value for Arg<T> {
+    fn kind() -> cli.Kind { .One }
+    fn read(move texts: Vec<str>) -> Self fails { cli.ValueError } {
+        let text = texts[texts.len() - 1].clone()
+        try { Arg { value: Readable.read<T>(text)? } } catch { error => fail cli.ValueError { text, detail: error.message() } }
+    }
+    fn choices() -> Vec<str> { [] }
+}
+
+@derive(Copy)
+struct Minutes { seconds: i64 }
+
+@derive(Copy)
+struct Clock { seconds: i64 }
+
+@derive(Copy)
+struct Stamp { instant: i64 }
+
+struct Durations { seconds: Vec<i64> }
+
+struct Shifts { spans: daybook.Spans }
+
+impl Readable for daybook.Day { fn read(text: str) -> Self fails { daybook.Error } { daybook.Day.parse(text)? } }
+
+impl Readable for daybook.Weekday { fn read(text: str) -> Self fails { daybook.Error } { daybook.Weekday.parse(text)? } }
+
+impl Readable for daybook.Weekdays { fn read(text: str) -> Self fails { daybook.Error } { daybook.Weekdays.parse(text)? } }
+
+impl Readable for daybook.Wall { fn read(text: str) -> Self fails { daybook.Error } { daybook.Wall.parse(text)? } }
+
+impl Readable for Shifts { fn read(text: str) -> Self fails { daybook.Error } { Shifts { spans: daybook.parse_shifts(text)? } } }
+
+impl Readable for Minutes { fn read(text: str) -> Self fails { daybook.Error } { Minutes { seconds: daybook.parse_minutes(text)? } } }
+
+impl Readable for Clock { fn read(text: str) -> Self fails { daybook.Error } { Clock { seconds: daybook.parse_clock(text)? } } }
+
+impl Readable for Stamp { fn read(text: str) -> Self fails { daybook.Error } { Stamp { instant: daybook.parse_utc(text)? } } }
+
+impl Readable for Durations {
+    fn read(text: str) -> Self fails { daybook.Error } { Durations { seconds: [daybook.parse_minutes(word)? for word in text.split(",")] } }
+}

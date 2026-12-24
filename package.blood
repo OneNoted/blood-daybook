@@ -3,5 +3,8 @@ Package {
     version: "0.17.0"
     src: "cli"
     entry: "daybook.cli.main"
-    deps: [Dep { name: "daybook" }]
+    deps: [
+        Dep { name: "daybook" }
+        Dep { name: "csv", source: .Blood }
+    ]
 }

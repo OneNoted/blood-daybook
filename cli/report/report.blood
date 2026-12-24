@@ -1,0 +1,79 @@
+namespace daybook.cli
+
+trait Report {
+    fn text(r: Self) -> str;
+    fn csv(r: Self) -> str;
+}
+
+fn Format.print<T: Report + std.Json>(f: Format, report: T) -> str {
+    match f {
+        .Text => report.text(),
+        .Json => std.json.encode(report),
+        .Csv => report.csv(),
+    }
+}
+
+priv const RANGE_COLUMNS: str = "start,end_exclusive,start_utc,end_utc,seconds"
+
+fn range_text(range: daybook.TimeRange) -> str { "${range.start} to ${range.end_exclusive}  ${daybook.duration_text(range.seconds)}" }
+
+fn ranges_text(ranges: [daybook.TimeRange]) -> str {
+    let text = ""
+    for range in ranges { text.push("\n${range_text(range)}") }
+    text
+}
+
+fn duration(seconds: i64) -> str { daybook.duration_text(seconds) }
+
+impl Report for daybook.BusyView {
+    fn text(r: Self) -> str {
+        "${r.zone}  ${duration(r.busy_seconds)} busy  ${duration(r.simultaneous_seconds)} overlapping  ${duration(r.tentative_only_seconds)} tentative only  peak ${r.peak_events}${ranges_text(r.ranges)}"
+    }
+    fn csv(r: Self) -> str { csv_table(RANGE_COLUMNS, r.ranges) }
+}
+
+impl Report for daybook.FreeView {
+    fn text(r: Self) -> str {
+        let text = "${r.zone}  ${duration(r.open_seconds)} open  ${duration(r.blocked_seconds)} blocked  ${duration(r.free_seconds)} free  ${duration(r.usable_seconds)} usable"
+        if r.ranges.is_empty() { text.push("\nNo qualifying openings") }
+        text.push(ranges_text(r.ranges))
+        text
+    }
+    fn csv(r: Self) -> str { csv_table(RANGE_COLUMNS, r.ranges) }
+}
+
+impl Report for daybook.SharedTime {
+    fn text(r: Self) -> str {
+        let who = if r.include_optional { "everyone" } else { "required people and resources" }
+        let text = "${r.team}  ${r.zone}  ${duration(r.common_seconds)} required  ${duration(r.all_seconds)} everyone\n${duration(r.usable_seconds)} usable for $who"
+        if r.ranges.is_empty() { text.push("\nNo qualifying openings") }
+        text.push(ranges_text(r.ranges))
+        text
+    }
+    fn csv(r: Self) -> str { csv_table(RANGE_COLUMNS, r.ranges) }
+}
+
+impl Report for daybook.CapacityView {
+    fn text(r: Self) -> str {
+        let text = "${r.zone}  [${r.total.first.iso()}, ${r.total.end_exclusive.iso()})  minimum ${duration(r.minimum_seconds)}"
+        if !r.week_start.is_empty() { text.push("  weeks start ${r.week_start}") }
+        for row in r.periods { text.push("\n${capacity_line(row)}") }
+        text.push("\n${capacity_line(r.total)}")
+        if r.periods.any({ row => row.partial }) { text.push("\n* Partial period") }
+        text
+    }
+    fn csv(r: Self) -> str {
+        csv_table("period,first,end_exclusive,partial,elapsed_seconds,open_seconds,blocked_seconds,free_seconds,usable_seconds,longest_free_seconds,busy_seconds,outside_seconds,simultaneous_seconds,tentative_only_seconds,peak_events", r.periods)
+    }
+}
+
+priv fn capacity_line(row: daybook.CapacityRow) -> str {
+    let text = "${row.period}${if row.partial { "*" } else { "" }}"
+    if row.elapsed_seconds == 0 { return "$text  no elapsed time" }
+    text.push("  ${duration(row.open_seconds)} open  ${duration(row.blocked_seconds)} blocked  ${duration(row.free_seconds)} free")
+    text.push("  ${duration(row.usable_seconds)} usable  ${duration(row.longest_free_seconds)} longest")
+    if row.outside_seconds > 0 { text.push("  ${duration(row.outside_seconds)} outside hours") }
+    if row.simultaneous_seconds > 0 { text.push("  ${duration(row.simultaneous_seconds)} overlapping") }
+    if row.tentative_only_seconds > 0 { text.push("  ${duration(row.tentative_only_seconds)} tentative only") }
+    text
+}

@@ -1,0 +1,125 @@
+$ daybook suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 1
+Press and courier handover  Europe/Stockholm  45m  quorum 2/3
+Eligible starts: 72  shown: 1
+
+1. 2026-03-09T15:00:00+01:00 to 2026-03-09T15:45:00+01:00  45m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Riverbend studio (required)  2026-03-09T15:00:00+01:00 to 2026-03-09T15:45:00+01:00
+   Morning courier (required)  2026-03-09T10:00:00-04:00 to 2026-03-09T10:45:00-04:00
+   Proof desk (optional)  2026-03-09T14:00:00+00:00 to 2026-03-09T14:45:00+00:00
+   Repair bench (resource)  2026-03-09T15:00:00+01:00 to 2026-03-09T15:45:00+01:00
+
+$ daybook suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 1 --csv
+rank,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds,id,member,role,zone,local_start,local_end,status,outside_seconds
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,studio,Riverbend studio,required,Europe/Stockholm,2026-03-09T15:00:00+01:00,2026-03-09T15:45:00+01:00,available,0
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,relay,Morning courier,required,America/New_York,2026-03-09T10:00:00-04:00,2026-03-09T10:45:00-04:00,available,0
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,proof,Proof desk,optional,Europe/London,2026-03-09T14:00:00+00:00,2026-03-09T14:45:00+00:00,available,0
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,room,Repair bench,resource,Europe/Stockholm,2026-03-09T15:00:00+01:00,2026-03-09T15:45:00+01:00,available,0
+
+$ daybook suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 3 --distinct-days
+Press and courier handover  Europe/Stockholm  45m  quorum 2/3
+Eligible starts: 72  shown: 3
+
+1. 2026-03-09T15:00:00+01:00 to 2026-03-09T15:45:00+01:00  45m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Riverbend studio (required)  2026-03-09T15:00:00+01:00 to 2026-03-09T15:45:00+01:00
+   Morning courier (required)  2026-03-09T10:00:00-04:00 to 2026-03-09T10:45:00-04:00
+   Proof desk (optional)  2026-03-09T14:00:00+00:00 to 2026-03-09T14:45:00+00:00
+   Repair bench (resource)  2026-03-09T15:00:00+01:00 to 2026-03-09T15:45:00+01:00
+
+2. 2026-03-10T15:00:00+01:00 to 2026-03-10T15:45:00+01:00  45m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Riverbend studio (required)  2026-03-10T15:00:00+01:00 to 2026-03-10T15:45:00+01:00
+   Morning courier (required)  2026-03-10T10:00:00-04:00 to 2026-03-10T10:45:00-04:00
+   Proof desk (optional)  2026-03-10T14:00:00+00:00 to 2026-03-10T14:45:00+00:00
+   Repair bench (resource)  2026-03-10T15:00:00+01:00 to 2026-03-10T15:45:00+01:00
+
+3. 2026-03-11T15:00:00+01:00 to 2026-03-11T15:45:00+01:00  45m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Riverbend studio (required)  2026-03-11T15:00:00+01:00 to 2026-03-11T15:45:00+01:00
+   Morning courier (required)  2026-03-11T10:00:00-04:00 to 2026-03-11T10:45:00-04:00
+   Proof desk (optional)  2026-03-11T14:00:00+00:00 to 2026-03-11T14:45:00+00:00
+   Repair bench (resource)  2026-03-11T15:00:00+01:00 to 2026-03-11T15:45:00+01:00
+
+$ daybook suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 3 --distinct-days --csv
+rank,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds,id,member,role,zone,local_start,local_end,status,outside_seconds
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,studio,Riverbend studio,required,Europe/Stockholm,2026-03-09T15:00:00+01:00,2026-03-09T15:45:00+01:00,available,0
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,relay,Morning courier,required,America/New_York,2026-03-09T10:00:00-04:00,2026-03-09T10:45:00-04:00,available,0
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,proof,Proof desk,optional,Europe/London,2026-03-09T14:00:00+00:00,2026-03-09T14:45:00+00:00,available,0
+1,2026-03-09T14:00:00Z,2026-03-09T14:45:00Z,3,0,0,room,Repair bench,resource,Europe/Stockholm,2026-03-09T15:00:00+01:00,2026-03-09T15:45:00+01:00,available,0
+2,2026-03-10T14:00:00Z,2026-03-10T14:45:00Z,3,0,0,studio,Riverbend studio,required,Europe/Stockholm,2026-03-10T15:00:00+01:00,2026-03-10T15:45:00+01:00,available,0
+2,2026-03-10T14:00:00Z,2026-03-10T14:45:00Z,3,0,0,relay,Morning courier,required,America/New_York,2026-03-10T10:00:00-04:00,2026-03-10T10:45:00-04:00,available,0
+2,2026-03-10T14:00:00Z,2026-03-10T14:45:00Z,3,0,0,proof,Proof desk,optional,Europe/London,2026-03-10T14:00:00+00:00,2026-03-10T14:45:00+00:00,available,0
+2,2026-03-10T14:00:00Z,2026-03-10T14:45:00Z,3,0,0,room,Repair bench,resource,Europe/Stockholm,2026-03-10T15:00:00+01:00,2026-03-10T15:45:00+01:00,available,0
+3,2026-03-11T14:00:00Z,2026-03-11T14:45:00Z,3,0,0,studio,Riverbend studio,required,Europe/Stockholm,2026-03-11T15:00:00+01:00,2026-03-11T15:45:00+01:00,available,0
+3,2026-03-11T14:00:00Z,2026-03-11T14:45:00Z,3,0,0,relay,Morning courier,required,America/New_York,2026-03-11T10:00:00-04:00,2026-03-11T10:45:00-04:00,available,0
+3,2026-03-11T14:00:00Z,2026-03-11T14:45:00Z,3,0,0,proof,Proof desk,optional,Europe/London,2026-03-11T14:00:00+00:00,2026-03-11T14:45:00+00:00,available,0
+3,2026-03-11T14:00:00Z,2026-03-11T14:45:00Z,3,0,0,room,Repair bench,resource,Europe/Stockholm,2026-03-11T15:00:00+01:00,2026-03-11T15:45:00+01:00,available,0
+
+$ daybook suggest 2026-03-02 2026-03-09 examples/workshop.team --duration 30 --days TU --hours 10:00-10:30 --zone America/New_York
+Riverbend Press  America/New_York  30m  quorum 2/4
+Eligible starts: 1  shown: 1
+
+1. 2026-03-03T10:00:00-05:00 to 2026-03-03T10:30:00-05:00  30m  3/4 people
+   Outside preference  worst 30m  total 30m
+   Studio desk (required)  2026-03-03T16:00:00+01:00 to 2026-03-03T16:30:00+01:00
+   Dispatch (required)  2026-03-03T10:00:00-05:00 to 2026-03-03T10:30:00-05:00
+   Proof desk (optional)  2026-03-03T15:00:00+00:00 to 2026-03-03T15:30:00+00:00  busy
+   Bindery (optional)  2026-03-03T16:00:00+01:00 to 2026-03-03T16:30:00+01:00  30m outside preference
+   Viewing booth (resource)  2026-03-03T16:00:00+01:00 to 2026-03-03T16:30:00+01:00
+
+$ daybook suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --hold 1 --title "Press, ink; trial" --location "Counter 4" --uid meet-1 --stamp 2026-02-20T15:15Z
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Local//Calendar Exchange 1.0//EN
+CALSCALE:GREGORIAN
+BEGIN:VEVENT
+UID:meet-1
+DTSTAMP:20260220T151500Z
+DTSTART:20260309T140000Z
+DURATION:PT2700S
+SUMMARY:Press\, ink\; trial
+LOCATION:Counter 4
+STATUS:TENTATIVE
+END:VEVENT
+END:VCALENDAR
+
+$ daybook suggest 2026-11-01 2026-11-02 examples/overnight.team --days SA --hours 23:00-02:00 --duration 30 --step 30 --overlap --limit 10
+Overnight desk  America/New_York  30m  quorum 2/3
+Eligible starts: 6  shown: 6
+
+1. 2026-11-01T01:00:00-04:00 to 2026-11-01T01:30:00-04:00  30m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Night press (required)  2026-11-01T01:00:00-04:00 to 2026-11-01T01:30:00-04:00
+   Radio room (required)  2026-11-01T05:00:00+00:00 to 2026-11-01T05:30:00+00:00
+   Door desk (optional)  2026-11-01T05:00:00+00:00 to 2026-11-01T05:30:00+00:00
+
+2. 2026-11-01T01:30:00-04:00 to 2026-11-01T01:00:00-05:00  30m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Night press (required)  2026-11-01T01:30:00-04:00 to 2026-11-01T01:00:00-05:00
+   Radio room (required)  2026-11-01T05:30:00+00:00 to 2026-11-01T06:00:00+00:00
+   Door desk (optional)  2026-11-01T05:30:00+00:00 to 2026-11-01T06:00:00+00:00
+
+3. 2026-11-01T01:00:00-05:00 to 2026-11-01T01:30:00-05:00  30m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Night press (required)  2026-11-01T01:00:00-05:00 to 2026-11-01T01:30:00-05:00
+   Radio room (required)  2026-11-01T06:00:00+00:00 to 2026-11-01T06:30:00+00:00
+   Door desk (optional)  2026-11-01T06:00:00+00:00 to 2026-11-01T06:30:00+00:00
+
+4. 2026-11-01T01:30:00-05:00 to 2026-11-01T02:00:00-05:00  30m  3/3 people
+   Outside preference  worst 0s  total 0s
+   Night press (required)  2026-11-01T01:30:00-05:00 to 2026-11-01T02:00:00-05:00
+   Radio room (required)  2026-11-01T06:30:00+00:00 to 2026-11-01T07:00:00+00:00
+   Door desk (optional)  2026-11-01T06:30:00+00:00 to 2026-11-01T07:00:00+00:00
+
+5. 2026-11-01T00:00:00-04:00 to 2026-11-01T00:30:00-04:00  30m  2/3 people
+   Outside preference  worst 30m  total 30m
+   Night press (required)  2026-11-01T00:00:00-04:00 to 2026-11-01T00:30:00-04:00
+   Radio room (required)  2026-11-01T04:00:00+00:00 to 2026-11-01T04:30:00+00:00  30m outside preference
+   Door desk (optional)  2026-11-01T04:00:00+00:00 to 2026-11-01T04:30:00+00:00  outside hours
+
+6. 2026-11-01T00:30:00-04:00 to 2026-11-01T01:00:00-04:00  30m  2/3 people
+   Outside preference  worst 30m  total 30m
+   Night press (required)  2026-11-01T00:30:00-04:00 to 2026-11-01T01:00:00-04:00
+   Radio room (required)  2026-11-01T04:30:00+00:00 to 2026-11-01T05:00:00+00:00  30m outside preference
+   Door desk (optional)  2026-11-01T04:30:00+00:00 to 2026-11-01T05:00:00+00:00  outside hours

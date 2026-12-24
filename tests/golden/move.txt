@@ -1,0 +1,8 @@
+$ daybook move 2026-03-05 1 --work examples/press.work
+2026-03-07  Saturday  open  Open studio
+
+$ daybook move 2026-03-13 -7 --work examples/press.work
+2026-03-04  Wednesday  open
+
+$ daybook move 2024-03-01 104355
+2424-03-01  Friday  open

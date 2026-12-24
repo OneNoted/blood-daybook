@@ -1,0 +1,58 @@
+$ daybook convert 2024-10-06T02:12:34 Australia/Lord_Howe UTC --gap forward
+2024-10-05T15:42:34Z  Unix 1728142954  shifted 1800 s from 2024-10-06T02:12:34
+  2024-10-06T02:42:34+11:00  Sunday  Australia/Lord_Howe  +11
+  2024-10-05T15:42:34+00:00  Saturday  UTC  UTC
+
+$ daybook convert 2024-11-03T01:30 America/New_York Europe/Stockholm Asia/Kathmandu --fold both
+2024-11-03T05:30:00Z  Unix 1730611800
+  2024-11-03T01:30:00-04:00  Sunday  America/New_York  EDT
+  2024-11-03T06:30:00+01:00  Sunday  Europe/Stockholm  CET
+  2024-11-03T11:15:00+05:45  Sunday  Asia/Kathmandu  +0545
+
+2024-11-03T06:30:00Z  Unix 1730615400
+  2024-11-03T01:30:00-05:00  Sunday  America/New_York  EST
+  2024-11-03T07:30:00+01:00  Sunday  Europe/Stockholm  CET
+  2024-11-03T12:15:00+05:45  Sunday  Asia/Kathmandu  +0545
+
+$ daybook convert 2024-11-03T01:30 America/New_York Europe/Stockholm --fold both
+2024-11-03T05:30:00Z  Unix 1730611800
+  2024-11-03T01:30:00-04:00  Sunday  America/New_York  EDT
+  2024-11-03T06:30:00+01:00  Sunday  Europe/Stockholm  CET
+
+2024-11-03T06:30:00Z  Unix 1730615400
+  2024-11-03T01:30:00-05:00  Sunday  America/New_York  EST
+  2024-11-03T07:30:00+01:00  Sunday  Europe/Stockholm  CET
+
+$ daybook convert 2026-10-25T02:15 Bay/Hill UTC --fold both --calendar examples/bay.ics
+2026-10-24T20:15:00Z  Unix 1792872900
+  2026-10-25T02:15:00+06:00  Sunday  Bay/Hill  BDT
+  2026-10-24T20:15:00+00:00  Saturday  UTC  UTC
+
+2026-10-24T20:45:00Z  Unix 1792874700
+  2026-10-25T02:15:00+05:30  Sunday  Bay/Hill  BST
+  2026-10-24T20:45:00+00:00  Saturday  UTC  UTC
+
+$ daybook convert 2024-03-10T02:15 America/New_York --gap forward
+2024-03-10T07:15:00Z  Unix 1710054900  shifted 3600 s from 2024-03-10T02:15:00
+  2024-03-10T03:15:00-04:00  Sunday  America/New_York  EDT
+
+$ daybook convert 2024-11-03T01:30 America/New_York --fold later
+2024-11-03T06:30:00Z  Unix 1730615400
+  2024-11-03T01:30:00-05:00  Sunday  America/New_York  EST
+
+$ daybook convert 2011-12-30T12:00 Pacific/Apia --gap forward
+2011-12-30T22:00:00Z  Unix 1325282400  shifted 86400 s from 2011-12-30T12:00:00
+  2011-12-31T12:00:00+14:00  Saturday  Pacific/Apia  +14
+
+$ daybook convert 1900-01-01T00:00 Europe/Amsterdam UTC Asia/Kathmandu
+1900-01-01T00:00:00Z  Unix -2208988800
+  1900-01-01T00:00:00+00:00  Monday  Europe/Amsterdam  WET
+  1900-01-01T00:00:00+00:00  Monday  UTC  UTC
+  1900-01-01T05:41:16+05:41:16  Monday  Asia/Kathmandu  LMT
+
+$ daybook convert 2300-07-01T12:00 Europe/Stockholm America/Santiago Africa/Casablanca Asia/Gaza
+2300-07-01T10:00:00Z  Unix 10429466400
+  2300-07-01T12:00:00+02:00  Sunday  Europe/Stockholm  CEST
+  2300-07-01T06:00:00-04:00  Sunday  America/Santiago  -04
+  2300-07-01T10:00:00+00:00  Sunday  Africa/Casablanca  +00
+  2300-07-01T13:00:00+03:00  Sunday  Asia/Gaza  EEST

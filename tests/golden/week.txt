@@ -1,0 +1,18 @@
+$ daybook week 2020-W53
+2020-W53
+2020-12-28  363  Monday
+2020-12-29  364  Tuesday
+2020-12-30  365  Wednesday
+2020-12-31  366  Thursday
+2021-01-01  001  Friday
+2021-01-02  002  Saturday
+2021-01-03  003  Sunday
+
+$ daybook week 9999-W52
+9999-W52
+9999-12-27  361  Monday
+9999-12-28  362  Tuesday
+9999-12-29  363  Wednesday
+9999-12-30  364  Thursday
+9999-12-31  365  Friday
+Calendar ends at 9999-12-31.

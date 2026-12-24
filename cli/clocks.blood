@@ -1,0 +1,189 @@
+namespace daybook.cli
+
+@derive(cli.Command)
+struct ClockOptions {
+    @cli.Command(positional: true, value_name: "ZONE", help: "Time zones, the first one is the source")
+    zones: Vec<str>
+    @cli.Command(value_name: "FILE", help: "Calendar file that defines more time zones")
+    calendar: Option<str>
+    @cli.Command(help: "Print JSON")
+    json: bool
+}
+
+@derive(cli.Command)
+struct ConvertOptions {
+    @cli.Command(positional: true, help: "Local time in the first zone, such as 2026-03-07T10:00")
+    local: Arg<daybook.Wall>
+    clocks: ClockOptions
+    @cli.Command(help: "Which one to take when the clocks show this time twice")
+    fold: Option<FoldChoice>
+    @cli.Command(help: "Where to go when the clocks skip this time")
+    gap: Option<GapChoice>
+}
+
+@derive(cli.Value, Copy)
+enum FoldChoice { Earlier, Later, Both }
+
+@derive(cli.Value, Copy)
+enum GapChoice { Forward, Backward }
+
+@derive(cli.Command)
+struct AtOptions {
+    @cli.Command(positional: true, allow_non_letter_hyphens: true, help: "Seconds since 1970-01-01T00:00:00Z")
+    seconds: i64
+    clocks: ClockOptions
+}
+
+@derive(cli.Command)
+struct TransitionOptions {
+    @cli.Command(positional: true, help: "Time zone")
+    zone: str
+    @cli.Command(positional: true, help: "Year, counted in UTC")
+    year: u64
+    @cli.Command(value_name: "FILE", help: "Calendar file that defines more time zones")
+    calendar: Option<str>
+    @cli.Command(help: "Print JSON")
+    json: bool
+}
+
+@derive(std.Json)
+struct Conversion { requested: str, instants: Vec<InstantView> }
+
+@derive(std.Json)
+struct InstantView { unix_seconds: i64, utc: str, shifted_seconds: i64, clocks: Vec<ClockReading> }
+
+@derive(std.Json)
+struct ClockReading {
+    zone: str
+    local: str
+    offset: str
+    offset_seconds: i64
+    abbreviation: str
+    daylight: bool
+    weekday: str
+}
+
+@derive(std.Json)
+struct YearOfChanges { zone: str, utc_year: u64, transitions: Vec<TransitionView> }
+
+@derive(std.Json)
+struct TransitionView { utc: str, unix_seconds: i64, delta_seconds: i64, kind: ChangeKind, before: ClockReading, after: ClockReading }
+
+@derive(Copy, std.Json, std.Name)
+@std.Json(rename_all: "lowercase")
+enum ChangeKind { Gap, Fold, Label }
+
+fn open_atlas(calendar: Option<str>) -> daybook.Atlas needs { std.sys.Fs } fails { daybook.Error } {
+    let atlas = daybook.Atlas.new()
+    if calendar is .Some(path) { atlas.open_calendar_zones(path)? }
+    atlas
+}
+
+fn ClockOptions.open(o: ClockOptions, mut atlas: daybook.Atlas) -> Vec<daybook.ZoneId> needs { std.sys.Fs } fails { daybook.Error } {
+    if o.zones.is_empty() { fail .Missing { what: "at least one time zone", owner: "this command" } }
+    let ids: Vec<daybook.ZoneId> = []
+    for name in o.zones {
+        let id = atlas.open(name)?
+        if ids.contains(id) { fail .Repeated(name.clone()) }
+        ids.push(id)
+    }
+    ids
+}
+
+fn read_clock(zone: daybook.Zone, instant: i64) -> ClockReading fails { daybook.Error } {
+    let offset = zone.offset(instant)
+    let wall = zone.wall(instant)
+    if !offset.is_known() { fail .Impossible("local time in ${zone.name} is not known for this date") }
+    if !wall.day().is_valid() { fail .Impossible("${zone.name} is outside the years 0001 to 9999 at this time") }
+    ClockReading {
+        zone: zone.name.clone(), local: wall.iso(), offset: daybook.offset_text(offset.seconds), offset_seconds: offset.seconds,
+        abbreviation: offset.name.clone(), daylight: offset.summer, weekday: wall.day().weekday().name(),
+    }
+}
+
+fn read_instant(instant: i64, shifted_seconds: i64, zones: [daybook.ZoneId], atlas: daybook.Atlas) -> InstantView fails { daybook.Error } {
+    let clocks = [read_clock(atlas.zone(id), instant)? for id in zones]
+    InstantView { unix_seconds: instant, utc: daybook.utc_text(instant), shifted_seconds, clocks }
+}
+
+fn ConvertOptions.conversion(o: ConvertOptions) -> Conversion needs { std.sys.Fs } fails { daybook.Error } {
+    let atlas = open_atlas(o.clocks.calendar)?
+    let zones = o.clocks.open(mut atlas)?
+    let source = atlas.zone(zones[0])
+    let wall = o.local.value
+    let fold: Option<daybook.Fold> = match o.fold {
+        .None => .None,
+        .Some(.Earlier) => .Some(.Earlier),
+        .Some(.Later) => .Some(.Later),
+        .Some(.Both) => .Some(.Both),
+    }
+    let gap: Option<daybook.Gap> = match o.gap {
+        .None => .None,
+        .Some(.Forward) => .Some(.Forward),
+        .Some(.Backward) => .Some(.Backward),
+    }
+    let instants: Vec<InstantView> = []
+    for instant in source.resolve(wall, fold, gap)? {
+        instants.push(read_instant(instant, source.wall(instant).seconds - wall.seconds, zones, atlas)?)
+    }
+    Conversion { requested: wall.iso(), instants }
+}
+
+fn ConvertOptions.run(o: ConvertOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let conversion = o.conversion()?
+    if o.clocks.json { std.json.encode(conversion) } else { conversion_text(conversion) }
+}
+
+fn AtOptions.run(o: AtOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    if !(daybook.Wall { seconds: o.seconds }).day().is_valid() { fail .Impossible("${o.seconds} is outside the years 0001 to 9999") }
+    let atlas = open_atlas(o.clocks.calendar)?
+    let zones = o.clocks.open(mut atlas)?
+    let conversion = Conversion { requested: "${o.seconds}", instants: [read_instant(o.seconds, 0, zones, atlas)?] }
+    if o.clocks.json { std.json.encode(conversion) } else { conversion_text(conversion) }
+}
+
+fn TransitionOptions.changes(o: TransitionOptions) -> YearOfChanges needs { std.sys.Fs } fails { daybook.Error } {
+    if o.year < 1 || o.year > 9999 { fail .OutOfRange { what: "the year", low: 1, high: 9999 } }
+    let atlas = open_atlas(o.calendar)?
+    let id = atlas.open(o.zone)?
+    let zone = atlas.zone(id)
+    let year = o.year.to_i64()
+    let span = daybook.Span { start: daybook.year_start(year).at(0).seconds, end: daybook.year_start(year + 1).at(0).seconds }
+    let transitions: Vec<TransitionView> = []
+    for change in zone.transitions(span) {
+        let delta = change.after.seconds - change.before.seconds
+        transitions.push(TransitionView {
+            utc: daybook.utc_text(change.at), unix_seconds: change.at, delta_seconds: delta,
+            kind: if delta > 0 { .Gap } else if delta < 0 { .Fold } else { .Label },
+            before: read_clock(zone, change.at - 1)?, after: read_clock(zone, change.at)?,
+        })
+    }
+    YearOfChanges { zone: o.zone.clone(), utc_year: o.year, transitions }
+}
+
+fn TransitionOptions.run(o: TransitionOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    let changes = o.changes()?
+    if o.json { std.json.encode(changes) } else { changes_of_year_text(changes) }
+}
+
+priv fn conversion_text(conversion: Conversion) -> str {
+    let blocks: Vec<str> = []
+    for item in conversion.instants {
+        let text = "${item.utc}  Unix ${item.unix_seconds}"
+        if item.shifted_seconds != 0 { text.push("  shifted ${item.shifted_seconds} s from ${conversion.requested}") }
+        for clock in item.clocks { text.push("\n  ${clock.local}${clock.offset}  ${clock.weekday}  ${clock.zone}  ${clock.abbreviation}") }
+        blocks.push(text)
+    }
+    std.text.join(blocks, "\n\n")
+}
+
+priv fn changes_of_year_text(changes: YearOfChanges) -> str {
+    let text = "${changes.zone}  UTC year ${daybook.year_start(changes.utc_year.to_i64()).iso()[..4]}"
+    if changes.transitions.is_empty() { text.push("\nNo clock changes") }
+    for change in changes.transitions {
+        text.push("\n${change.utc}  ${change.kind.name()}  ${change.delta_seconds} s")
+        text.push("\n  ${change.before.local}${change.before.offset} ${change.before.abbreviation}")
+        text.push("  ->  ${change.after.local}${change.after.offset} ${change.after.abbreviation}")
+    }
+    text
+}

@@ -1,0 +1,18 @@
+namespace daybook.web
+
+@derive(std.Json)
+priv struct Refusal { error: str }
+
+pub fn answer(request: [u8]) -> str {
+    try { std.json.encode(std.json.decode_bytes<daybook.ScreenRequest>(request)?.answer()?) } catch {
+        std.json.Bad { at, .. } => std.json.encode(Refusal { error: "the request cannot be read at byte $at" }),
+        error => std.json.encode(Refusal { error: error.message() }),
+    }
+}
+
+@export("daybook_screen")
+pub fn screen(request: [u8], mut reply: [u8]) -> u32 {
+    let text = answer(request)
+    if text.len() <= reply.len() { let _ = reply.copy_bytes(text) }
+    text.len().to_u32()
+}

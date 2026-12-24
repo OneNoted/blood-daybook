@@ -1,0 +1,243 @@
+namespace daybook.cli
+
+fn roster_text(roster: daybook.Roster) -> str {
+    let text = "${roster.team}  ${roster.zone}  ${roster.required_people} required  ${roster.optional_people} optional  resources: ${roster.resources}"
+    for check in roster.members {
+        let member = check.member
+        text.push("\n${member.id}  ${member.label}  ${member.role.name()}  ${member.zone}")
+        text.push("  files: ${check.calendars}  events: ${check.events}  date overrides: ${check.date_overrides}")
+        for report in check.reports { text.push("\n  free/busy coverage ${report.start_utc} to ${report.end_utc}") }
+    }
+    text
+}
+
+impl Report for daybook.Suggestions {
+    fn text(r: Self) -> str {
+        let text = "${r.team}  ${r.zone}  ${duration(r.duration_seconds)}  quorum ${r.quorum}/${r.people}"
+        text.push("\nEligible starts: ${r.eligible}  shown: ${r.choices.len()}")
+        if r.choices.is_empty() { text.push("\nNo meeting fits every required schedule and the people quorum") }
+        for i in 0..r.choices.len() {
+            let choice = r.choices[i]
+            text.push("\n\n${i + 1}. ${range_text(choice.slot)}  ${choice.people}/${r.people} people")
+            text.push("\n   Outside preference  worst ${duration(choice.worst_outside_seconds)}  total ${duration(choice.total_outside_seconds)}")
+            for person in choice.attendance { text.push("\n   ${attendance_text(person)}") }
+        }
+        text
+    }
+    fn csv(r: Self) -> str {
+        let rows: Vec<SuggestionCells> = []
+        for i in 0..r.choices.len() {
+            let choice = r.choices[i]
+            for person in choice.attendance {
+                rows.push(SuggestionCells {
+                    rank: i + 1, slot: utc_cells(choice.slot), people: choice.people, worst_outside_seconds: choice.worst_outside_seconds,
+                    total_outside_seconds: choice.total_outside_seconds, member: person.member.clone(), local_start: person.local_start.clone(),
+                    local_end: person.local_end.clone(), status: person.status, outside_seconds: person.outside_seconds,
+                })
+            }
+        }
+        csv_table("rank,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds,id,member,role,zone,local_start,local_end,status,outside_seconds", rows)
+    }
+}
+
+@derive(std.Json)
+priv struct UtcCells { start_utc: str, end_utc: str }
+
+priv fn utc_cells(range: daybook.TimeRange) -> UtcCells { UtcCells { start_utc: range.start_utc.clone(), end_utc: range.end_utc.clone() } }
+
+@derive(std.Json)
+priv struct SuggestionCells {
+    rank: u64
+    slot: UtcCells
+    people: u64
+    worst_outside_seconds: i64
+    total_outside_seconds: i64
+    member: daybook.Person
+    local_start: str
+    local_end: str
+    status: daybook.Presence
+    outside_seconds: i64
+}
+
+priv fn attendance_text(person: daybook.Attendance) -> str {
+    let text = "${person.member.label} (${person.member.role.name()})  ${person.local_start} to ${person.local_end}"
+    text.push(match person.status {
+        .Available => "",
+        .OutsidePreference => "  ${duration(person.outside_seconds)} outside preference",
+        .Busy => "  busy",
+        .OutsideHours => "  outside hours",
+    })
+    text
+}
+
+@derive(std.Json, std.Default)
+priv struct VisitCells { start_utc: str, end_utc: str, people: Option<u64>, worst_outside_seconds: Option<i64>, total_outside_seconds: Option<i64> }
+
+priv fn visit_cells(visit: Option<daybook.Suggestion>) -> VisitCells {
+    let .Some(found) = visit else { return std.Default.default() }
+    VisitCells {
+        start_utc: found.slot.start_utc.clone(), end_utc: found.slot.end_utc.clone(), people: .Some(found.people),
+        worst_outside_seconds: .Some(found.worst_outside_seconds), total_outside_seconds: .Some(found.total_outside_seconds),
+    }
+}
+
+@derive(std.Json)
+priv struct WeeklyRow { rank: u64, intended_local: str, status: daybook.VisitStatus, visit: VisitCells }
+
+impl Report for daybook.WeeklyView {
+    fn text(r: Self) -> str {
+        let text = "${r.team}  ${r.zone}  ${r.weeks} weeks  ${duration(r.duration_seconds)}  quorum ${r.quorum}/${r.people}"
+        text.push("\nEligible weekly times: ${r.eligible}  shown: ${r.choices.len()}")
+        if r.choices.is_empty() { text.push("\nNo repeating time meets the attendance and missed-date limits") }
+        for i in 0..r.choices.len() {
+            let choice = r.choices[i]
+            text.push("\n\n${i + 1}. ${choice.weekday} ${choice.clock}  ${choice.meetings}/${r.weeks} meetings  minimum ${choice.min_people}/${r.people} people")
+            for date in choice.dates {
+                if date.visit is .Some(visit) { text.push("\n   ${visit.slot.start}  ${visit.slot.start_utc}  ${visit.people} attending"); continue }
+                text.push("\n   ${date.intended_local}  missed (${date.status.name().replace("_", "-")})")
+                for id in date.unavailable { text.push("  $id") }
+            }
+            for person in choice.preferences { text.push("\n   ${person.member.label}  ${person.visits} visits  ${duration(person.outside_seconds)} outside preference") }
+        }
+        text
+    }
+    fn csv(r: Self) -> str {
+        let rows: Vec<WeeklyRow> = []
+        for i in 0..r.choices.len() {
+            for date in r.choices[i].dates { rows.push(WeeklyRow { rank: i + 1, intended_local: date.intended_local.clone(), status: date.status, visit: visit_cells(date.visit) }) }
+        }
+        csv_table("rank,intended_local,status,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds", rows)
+    }
+}
+
+@derive(std.Json)
+priv struct RotationRow { first: daybook.Day, end_exclusive: daybook.Day, eligible: u64, best_people: u64, status: daybook.WeekStatus, visit: VisitCells }
+
+impl Report for daybook.RotationView {
+    fn text(r: Self) -> str {
+        let text = "${r.team}  ${r.zone}  ${r.weeks.len()} weeks  ${duration(r.duration_seconds)}  quorum ${r.quorum}/${r.people}"
+        if r.score is .Some(score) {
+            text.push("\n${r.meetings} meetings  ${r.total_attendance}/${r.meetings * r.people} places filled  most missed by one guest: ${score.max_missed}")
+            text.push("\nOutside preference  worst ${duration(score.worst_outside)}  total ${duration(score.total_outside)}")
+        } else { text.push("\nNo schedule: ${r.empty_weeks} empty weeks, ${r.allowed_misses} allowed") }
+        for week in r.weeks {
+            text.push("\n\nWeek of ${week.first.iso()}  ${week.eligible} eligible starts")
+            let .Some(visit) = week.visit else { text.push("  ${week.status.name()}"); continue }
+            let local = if r.zone == "UTC" { "" } else { "${visit.slot.start}  " }
+            text.push("\n   $local${visit.slot.start_utc}  ${visit.people}/${r.people} people")
+            for person in visit.attendance { if !person.available { text.push("\n   ${person.member.label} absent (${person.status.name().replace("_", "-")})") } }
+        }
+        if !r.preferences.is_empty() { text.push("\n\nAttendance") }
+        for person in r.preferences { text.push("\n   ${person.member.label}  ${person.visits}/${r.meetings} visits  ${duration(person.outside_seconds)} outside preference") }
+        text
+    }
+    fn csv(r: Self) -> str {
+        let rows = [RotationRow {
+            first: week.first, end_exclusive: week.end_exclusive, eligible: week.eligible, best_people: week.best_people, status: week.status, visit: visit_cells(week.visit),
+        } for week in r.weeks]
+        csv_table("first,end_exclusive,eligible,best_people,status,start_utc,end_utc,people,worst_outside_seconds,total_outside_seconds", rows)
+    }
+}
+
+@derive(std.Json)
+priv struct AppointmentRow {
+    id: str
+    label: str
+    zone: str
+    status: str
+    eligible: u64
+    position: Option<u64>
+    start_utc: str
+    end_utc: str
+    local_start: str
+    local_end: str
+    outside_seconds: Option<i64>
+    competing: Vec<str>
+    shared_slots: Option<u64>
+}
+
+impl Report for daybook.AppointmentSchedule {
+    fn text(r: Self) -> str {
+        let text = "${r.team}  ${r.zone}  ${duration(r.duration_seconds)}  turnaround ${duration(r.turnaround_seconds)}"
+        text.push("\n${r.appointments.len()}/${r.guests} guests scheduled  ${r.slots} host slots  ${duration(r.score.outside)} outside preference")
+        for appointment in r.appointments {
+            let guest = appointment.guest
+            text.push("\n\n${appointment.position}. ${range_text(appointment.slot)}")
+            text.push("\n   ${guest.member.label} (${guest.member.id})  ${guest.local_start}  ${guest.member.zone}")
+            if appointment.outside_seconds > 0 { text.push("\n   ${duration(appointment.outside_seconds)} outside preference across host and guest") }
+        }
+        if !r.waiting.is_empty() { text.push("\n\nUnplaced") }
+        for guest in r.waiting {
+            text.push("\n   ${guest.guest.label} (${guest.guest.id})")
+            if guest.reason is .NoOpening { text.push("  no compatible slot"); continue }
+            let noun = if guest.slots.len() == 1 { "slot" } else { "slots" }
+            text.push("  ${guest.competing.len()} guests share ${guest.slots.len()} $noun  ${std.text.join(guest.competing, " ")}")
+            for slot in guest.slots { text.push("\n      ${slot.start}") }
+        }
+        text
+    }
+    fn csv(r: Self) -> str {
+        let rows: Vec<AppointmentRow> = []
+        for appointment in r.appointments {
+            let guest = appointment.guest.clone()
+            rows.push(AppointmentRow {
+                id: guest.member.id, label: guest.member.label, zone: guest.member.zone, status: "scheduled", eligible: appointment.eligible,
+                position: .Some(appointment.position), start_utc: appointment.slot.start_utc.clone(), end_utc: appointment.slot.end_utc.clone(),
+                local_start: guest.local_start, local_end: guest.local_end, outside_seconds: .Some(appointment.outside_seconds), competing: [], shared_slots: .None,
+            })
+        }
+        for waiting in r.waiting {
+            let guest = waiting.guest.clone()
+            rows.push(AppointmentRow {
+                id: guest.id, label: guest.label, zone: guest.zone, status: waiting.reason.name().replace("_", "-"), eligible: waiting.eligible, position: .None, start_utc: "",
+                end_utc: "", local_start: "", local_end: "", outside_seconds: .None, competing: waiting.competing.clone(), shared_slots: .Some(waiting.slots.len()),
+            })
+        }
+        csv_table("id,label,zone,status,eligible,position,start_utc,end_utc,local_start,local_end,outside_seconds,competing,shared_slots", rows)
+    }
+}
+
+@derive(std.Json)
+priv struct TrialRow {
+    slot: UtcCells
+    fit: bool
+    available_people: u64
+    affected: u64
+    missing_seconds: i64
+    largest_gap_seconds: i64
+    required_blocked: u64
+    resources_blocked: u64
+    optional_needed: u64
+    member_ids: Vec<str>
+}
+
+impl Report for daybook.Diagnosis {
+    fn text(r: Self) -> str {
+        let text = "${r.team}  ${r.zone}  ${duration(r.duration_seconds)}  quorum ${r.quorum}/${r.people}\n${r.feasible} of ${r.considered} starts fit"
+        if r.considered > 0 {
+            text.push("\nBlocked starts  required people ${r.required_blocked}  resources ${r.resources_blocked}  guest shortfall ${r.insufficient_guests}")
+        } else if r.clock_gaps.is_empty() && r.outside_window.is_empty() { text.push("\nNo start fits the organizer hours, duration and grid") }
+        for gap in r.clock_gaps { text.push("\n$gap does not exist in ${r.zone}") }
+        for start in r.outside_window { text.push("\n$start falls outside the window or ends after it") }
+        for row in r.members { if row.sole_barrier > 0 { text.push("\n${row.member.label} alone could unblock ${row.sole_barrier} starts") } }
+        for choice in r.choices {
+            text.push("\n\n${range_text(choice.slot)}  ${choice.available_people}/${r.people} people available")
+            if choice.fit { text.push("  fits"); continue }
+            text.push("\n   Blocked  ${choice.barriers.len()} affected  ${duration(choice.missing_seconds)} combined unavailable time")
+            for barrier in choice.barriers {
+                text.push("\n   ${barrier.member.label} (${barrier.member.role.name()})  ${barrier.member.zone}")
+                for range in barrier.off_shift { text.push("\n      off shift  ${range_text(range)}") }
+                for range in barrier.reserved { text.push("\n      reserved   ${range_text(range)}") }
+            }
+        }
+        text
+    }
+    fn csv(r: Self) -> str {
+        let rows = [TrialRow {
+            slot: utc_cells(choice.slot), fit: choice.fit, available_people: choice.available_people, affected: choice.barriers.len(), missing_seconds: choice.missing_seconds,
+            largest_gap_seconds: choice.largest_gap_seconds, required_blocked: choice.required_blocked, resources_blocked: choice.resources_blocked,
+            optional_needed: choice.optional_needed, member_ids: [barrier.member.id.clone() for barrier in choice.barriers],
+        } for choice in r.choices]
+        csv_table("start_utc,end_utc,fit,available_people,affected,missing_seconds,largest_gap_seconds,required_blocked,resources_blocked,optional_needed,member_ids", rows)
+    }
+}

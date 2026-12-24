@@ -1,0 +1,20 @@
+$ daybook roster examples/press.team
+Press and courier handover  Europe/Stockholm  2 required  1 optional  resources: 1
+studio  Riverbend studio  required  Europe/Stockholm  files: 1  events: 7  date overrides: 6
+relay  Morning courier  required  America/New_York  files: 1  events: 4  date overrides: 1
+proof  Proof desk  optional  Europe/London  files: 1  events: 1  date overrides: 1
+room  Repair bench  resource  Europe/Stockholm  files: 1  events: 0  date overrides: 0
+  free/busy coverage 2026-03-01T00:00:00Z to 2026-04-02T00:00:00Z
+
+$ daybook roster examples/consult.team
+Portfolio reviews  Europe/Stockholm  1 required  8 optional  resources: 1
+tutor  Print tutor  required  Europe/Stockholm  files: 0  events: 0  date overrides: 0
+table  Viewing table  resource  Europe/Stockholm  files: 0  events: 0  date overrides: 1
+type  Type specimen  optional  Asia/Kolkata  files: 0  events: 0  date overrides: 0
+box  Slipcase  optional  Europe/London  files: 0  events: 0  date overrides: 0
+plates  Drypoint plates  optional  America/New_York  files: 0  events: 0  date overrides: 0
+paper  Marble paper  optional  Europe/Stockholm  files: 0  events: 0  date overrides: 0
+ink  Ink swatches  optional  UTC  files: 0  events: 0  date overrides: 0
+binding  Thread samples  optional  Europe/London  files: 0  events: 0  date overrides: 0
+etch  Etching proofs  optional  Europe/Stockholm  files: 0  events: 0  date overrides: 0
+poster  Woodcut poster  optional  Europe/London  files: 0  events: 0  date overrides: 0

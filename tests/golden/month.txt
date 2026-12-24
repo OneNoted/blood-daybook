@@ -1,0 +1,25 @@
+$ daybook month 2026-03 --work examples/press.work
+March 2026  21 working days
+ISO week  Mo  Tu  We  Th  Fr  Sa  Su
+2026-W09                         .01
+2026-W10  02  03  04  05 -06 +07 .08
+2026-W11  09  10  11  12  13 .14 .15
+2026-W12 -16 -17  18  19  20 .21 +22
+2026-W13  23  24  25  26  27 .28 .29
+2026-W14  30  31
+. off   + special opening   - closure
+2026-03-06  closed  Ink delivery
+2026-03-07  open  Open studio
+2026-03-16  closed  Press maintenance
+2026-03-17  closed  Press maintenance
+2026-03-22  open  Print fair
+
+$ daybook month 9999-12
+December 9999  23 working days
+ISO week  Mo  Tu  We  Th  Fr  Sa  Su
+9999-W48          01  02  03 .04 .05
+9999-W49  06  07  08  09  10 .11 .12
+9999-W50  13  14  15  16  17 .18 .19
+9999-W51  20  21  22  23  24 .25 .26
+9999-W52  27  28  29  30  31
+. off   + special opening   - closure
