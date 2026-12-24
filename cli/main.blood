@@ -60,7 +60,9 @@ enum Command {
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    let command = try { cli.parse_versioned<Command>("daybook", VERSION, std.os.args())? } catch { usage => return cli.report(usage) }
+    let args = std.os.args()
+    if args.is_empty() { args.push("--help") }
+    let command = try { cli.parse_versioned<Command>("daybook", VERSION, args)? } catch { usage => return cli.report(usage) }
     let output = try { command.run()? } catch {
         error => {
             std.sys.Stdio.eprintln("daybook: ${error.message()}")

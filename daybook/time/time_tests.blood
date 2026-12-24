@@ -17,6 +17,8 @@ test "dates that do not exist or lie outside the years 1 to 9999 are refused" {
         "2021-W53-1", "0001-02", ""] {
         assert (try Day.parse(text)) is .Err(_)
     }
+    let .Err(error) = try Day.parse("2024-02-30") else { assert false; return }
+    assert error.message() == "there is no day 2024-02-30"
 }
 
 test "day numbers are reversible across the epoch, leap days and the ends of a cycle" {

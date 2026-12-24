@@ -37,3 +37,7 @@ UTC  40h open  0s blocked  40h free  40h usable
 $ daybook free 2026-03-08 2026-03-09 examples/press.ics --work examples/watch.work --hours 00:00-07:00 --after 720 --zone Europe/Stockholm
 Europe/Stockholm  7h open  3h blocked  4h free  4h usable
 2026-03-08T03:00:00+01:00 to 2026-03-08T07:00:00+01:00  4h
+
+$ daybook free 2026-03-07 2026-03-08 examples/press.ics
+UTC  0s open  0s blocked  0s free  0s usable
+No working hours on these dates

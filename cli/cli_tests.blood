@@ -4,7 +4,7 @@ fn run(line: str) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error }
 
 fn run_words(words: Vec<str>) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error } { cli.parse_versioned<Command>("daybook", VERSION, words)?.run()? }
 
-fn is_refused(line: str) -> bool needs { std.sys.Fs } { 
+fn is_refused(line: str) -> bool needs { std.sys.Fs } {
     try { run(line)?.is_empty() } catch { cli.Usage { .. } => true, error => !error.message().is_empty() }
 }
 

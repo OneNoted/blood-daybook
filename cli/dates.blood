@@ -91,7 +91,7 @@ fn day_info(day: daybook.Day) -> DayInfo {
 
 priv fn moved(day: daybook.Day, days: i64) -> daybook.Day fails { daybook.Error } {
     let there = daybook.Day { number: day.number.saturating_add(days) }
-    if there.is_valid() { there } else { fail .Impossible("$days days from ${day.iso()} is outside the years 0001 to 9999") }
+    if there.is_valid() { there } else { fail .Impossible("${day.iso()} plus $days days is outside the years 0001 to 9999") }
 }
 
 fn DateOptions.run(o: DateOptions) -> str fails { daybook.Error } {

@@ -39,10 +39,15 @@ pub fn month_length(year: i64, month: i64) -> i64 {
 }
 
 pub fn Day.parse(text: str) -> Day fails { Error } {
-    let wanted = "a date such as 2026-03-07, 2026-066 or 2026-W10-6"
-    let day = calendar_date(text) ?? ordinal_date(text) ?? week_date(text) ?? fail .Expected { what: wanted, found: text.clone() }
+    let day = calendar_date(text) ?? ordinal_date(text) ?? week_date(text) ?? fail no_date(text)
     if !day.is_valid() { fail .Impossible("${text} is outside the years 0001 to 9999") }
     day
+}
+
+priv fn no_date(text: str) -> Error {
+    let shape = [if std.text.is_ascii_digit(c) { '0' } else { c } for c in std.bytes.of_str(text)]
+    if ["0000-00-00", "0000-000", "0000-W00-0"].any({ known => shape == std.bytes.of_str(known) }) { return .Impossible("there is no day $text") }
+    .Expected { what: "a date such as 2026-03-07, 2026-066 or 2026-W10-6", found: text.clone() }
 }
 
 pub fn Day.parse_basic(text: str) -> Day fails { Error } {

@@ -35,7 +35,7 @@ impl Report for daybook.BusyView {
 impl Report for daybook.FreeView {
     fn text(r: Self) -> str {
         let text = "${r.zone}  ${duration(r.open_seconds)} open  ${duration(r.blocked_seconds)} blocked  ${duration(r.free_seconds)} free  ${duration(r.usable_seconds)} usable"
-        if r.ranges.is_empty() { text.push("\nNo qualifying openings") }
+        if r.open_seconds == 0 { text.push("\nNo working hours on these dates") } else if r.ranges.is_empty() { text.push("\nNo qualifying openings") }
         text.push(ranges_text(r.ranges))
         text
     }
