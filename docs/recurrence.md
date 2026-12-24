@@ -1,9 +1,9 @@
 # Repeating appointments
 
 ```sh
-mise run run -- check examples/bindery.ics
-mise run run -- agenda 2026-03-07 2026-03-11 examples/bindery.ics --zone America/New_York
-mise run run -- agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm --json
+daybook check examples/bindery.ics
+daybook agenda 2026-03-07 2026-03-11 examples/bindery.ics --zone America/New_York
+daybook agenda 2026-03-01 2026-04-03 examples/edits.ics --zone Europe/Stockholm --json
 ```
 
 The overnight humidity check runs three times. March 8 has no 02:30 in New York, so the dates are March 7, 9 and 10. The bindery equipment check uses the last weekday in each month. The clinic moves one Wednesday in March to a Thursday in April.
@@ -35,7 +35,7 @@ The first period is considered in full before dropping earlier dates. The anchor
 ## Numbered weeks
 
 ```sh
-mise run run -- agenda 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm
+daybook agenda 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm
 ```
 
 A yearly rule with `BYWEEKNO` uses complete week years. The first week starts on `WKST` and contains January 4. For a Monday start this gives ISO weeks. A selected week can include dates from two calendar years. Daybook anchors the interval to the week year of `DTSTART` and applies set positions across the whole week year. Month, day-of-month and day-of-year filters inspect each actual civil date. A bare week number selects every day of that week. Use `BYDAY=MO` for Mondays alone. Numeric weekdays such as `1MO` are invalid with numbered weeks.
@@ -45,8 +45,8 @@ Week −1 is the last week even when there are only 52 weeks. Selecting both `53
 ## Repeating within a day
 
 ```sh
-mise run run -- agenda 2026-03-29 2026-03-30 examples/stewards.ics --zone Europe/Stockholm --find floor
-mise run run -- agenda 2026-03-28 2026-03-29 examples/stewards.ics --zone Europe/Stockholm --find lamps
+daybook agenda 2026-03-29 2026-03-30 examples/stewards.ics --zone Europe/Stockholm --find floor
+daybook agenda 2026-03-28 2026-03-29 examples/stewards.ics --zone Europe/Stockholm --find lamps
 ```
 
 The first command shows six floor walks across a clock change, including the walk moved to 03:20. The second shows five short lamp checks seven minutes apart. The grid stays aligned to the starting local clock even if the stride does not divide an hour or a day. Missing local times are skipped. A repeated hour uses the earlier reading. Use UTC starts for a uniform elapsed cadence.
@@ -67,4 +67,4 @@ JSON and CSV carry the original UID plus `recurrence_id`. This key is a compact 
 
 ## Boundaries
 
-`EXRULE` and `RANGE=THISANDFUTURE` are unsupported. The reader rejects subdaily frequencies and clock selectors for whole-day events. It uses the observance start time for embedded transitions and rejects both clock selectors and numbered weeks on those rules. There is no leap second support. Each period may produce up to 25,000 clock candidates before applying gap and position filters. No interpolation of multiple revisions. Use a single snapshot per calendar. The reader limits work in both validation and expansion. Open rules seek to a period near the requested dates. Counted rules can require scanning from the start to account for gaps and skipped dates. Prefer `UNTIL` when querying long-lived series with complex filters. The agenda stops on excess work instead of returning a partial schedule.
+`EXRULE` and `RANGE=THISANDFUTURE` are unsupported. The reader rejects subdaily frequencies and clock selectors for whole-day events. The rules inside an [embedded clock](embedded.md) follow the same table. There is no leap second support. Each period may produce up to 250,000 clock candidates before applying gap and position filters. No interpolation of multiple revisions. Use a single snapshot per calendar. The reader limits work in both validation and expansion. Open rules seek to a period near the requested dates. Counted rules can require scanning from the start to account for gaps and skipped dates. Prefer `UNTIL` when querying long-lived series with complex filters. The agenda stops on excess work instead of returning a partial schedule.

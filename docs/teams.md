@@ -3,9 +3,9 @@
 A team file records people and shared resources with their local schedules. The example uses only fictional work. Read the file before loading it. A team can reference other local calendar and work files.
 
 ```sh
-mise run run -- roster examples/press.team
-mise run run -- together 2026-03-09 2026-03-14 examples/press.team --everyone --min 45
-mise run run -- suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 3 --distinct-days
+daybook roster examples/press.team
+daybook together 2026-03-09 2026-03-14 examples/press.team --everyone --min 45
+daybook suggest 2026-03-09 2026-03-14 examples/press.team --duration 45 --limit 3 --distinct-days
 ```
 
 `roster` validates the team and its referenced files. It lists clocks, date overrides and the coverage of any reservation snapshots. `together` computes maximal shared windows. `suggest` ranks individual starts of a fixed elapsed length. They work locally and do not send invitations. See [weekly meetings and tentative holds](weekly.md) to compare a run of dates or save a selected time.
@@ -62,6 +62,6 @@ Eligible starts sort by these criteria in order.
 3. Fewer such seconds summed over attendees.
 4. Earlier UTC start.
 
-The first five non-overlapping choices appear by default. Change the count with `--limit 1` through `--limit 100`. `--overlap` allows alternative starts that overlap higher-ranked meetings. `--distinct-days` keeps at most one start per date in the organizer’s clock. These are greedy alternatives, without any guarantee of packing the most meetings into the week. The search stops above 50,000 candidate starts or 500,000 member evaluations.
+The first five non-overlapping choices appear by default. Change the count with `--limit`. `--overlap` allows alternative starts that overlap higher-ranked meetings. `--distinct-days` keeps at most one start per date in the organizer’s clock. These are greedy alternatives, without any guarantee of packing the most meetings into the week. The search stops above 50,000 candidate starts or 500,000 member evaluations.
 
 `--json` includes counts before diversity filtering, each participant’s local endpoints and an attendance status. `--csv` gives one row per choice and member. They expose names, availability and preferences. Neither includes private booking text.

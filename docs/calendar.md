@@ -1,13 +1,13 @@
 # Dates and working calendars
 
 ```sh
-mise run run -- date 2020-W53-5
-mise run run -- date 2024-060 --add 7 --json
-mise run run -- week 2020-W53
-mise run run -- month 2026-03 --work examples/press.work
-mise run run -- year 2026 --work examples/press.work --json
-mise run run -- span 2026-03-01 2026-04-01 --work examples/press.work
-mise run run -- move 2026-03-05 1 --work examples/press.work
+daybook date 2020-W53-5
+daybook date 2024-060 --add 7 --json
+daybook week 2020-W53
+daybook month 2026-03 --work examples/press.work
+daybook year 2026 --work examples/press.work --json
+daybook span 2026-03-01 2026-04-01 --work examples/press.work
+daybook move 2026-03-05 1 --work examples/press.work
 ```
 
 Daybook uses the proleptic Gregorian calendar for the years 0001 through 9999. The rules apply even before individual regions adopted them. Unix day zero is Thursday, 1970-01-01. The calendar calculations do not use the computer’s current time or local time zone.

@@ -3,7 +3,7 @@
 Use `capacity` to measure how much working time is taken, how much is still useful and whether work spills outside the scheduled hours. To list exact openings, use [free](availability.md).
 
 ```sh
-mise run run -- capacity 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm --min 90
+daybook capacity 2026-12-23 2027-01-09 examples/inventory.ics --zone Europe/Stockholm --min 90
 ```
 
 The inventory team has three workdays in the first partial week and five in each of the next two. Week 53 includes two Monday appointments. Counting paper boxes runs from 09:00 to 11:00. Checking the extra ledger starts at 10:30 and ends at 11:15. The work occupies two hours and 15 minutes. Half an hour has two simultaneous commitments. That leaves 37 hours and 45 minutes for other work in the week.
@@ -15,8 +15,8 @@ The start date is included and the end date is excluded. Without files the repor
 The [working hours and occupancy controls](availability.md) are shared with `free`. The defaults are 09:00–17:00 Monday to Friday in UTC. Use `--work` for other working days, `--hours` for one or more shifts and `--zone` for the local calendar. `--before` and `--after` add elapsed minutes to reservations. `--ignore-tentative` removes provisional holds. The calculations cover up to ten years.
 
 ```sh
-mise run run -- capacity 2026-03-01 2026-04-01 examples/bench.ics examples/press.ics --work examples/press.work --by week --week-start SU --csv
-mise run run -- capacity 2026-10-30 2026-11-03 --zone America/New_York --work examples/watch.work --hours 22:00-03:00 --by day --min 300 --json
+daybook capacity 2026-03-01 2026-04-01 examples/bench.ics examples/press.ics --work examples/press.work --by week --week-start SU --csv
+daybook capacity 2026-10-30 2026-11-03 --zone America/New_York --work examples/watch.work --hours 22:00-03:00 --by day --min 300 --json
 ```
 
 `--by` accepts `day`, `week` or `month`. Weeks start on Monday unless you supply `--week-start` with a weekday code from `MO` through `SU`. The first numbered week contains January 4. With a custom start, the labels follow that same rule on the new boundary. Partial periods have an asterisk in text and `partial: true` in JSON. A skipped date inside the selected range still appears in a daily report with zero elapsed time.
@@ -44,7 +44,7 @@ The minimum opening is applied once to each continuous free interval inside the 
 ## When midnight happens twice
 
 ```sh
-mise run run -- capacity 2009-10-31 2009-11-02 examples/midnight.ics --zone America/St_Johns --work examples/watch.work --hours 23:15-23:45 --by day
+daybook capacity 2009-10-31 2009-11-02 examples/midnight.ics --zone America/St_Johns --work examples/watch.work --hours 23:15-23:45 --by day
 ```
 
 In this clock history, the first minute of November was followed by another 59 minutes of October. The two 23:15 inspections belong to October 31. That date gets two half-hour shifts and two separate reservations. A gap through a different date breaks the longest free interval in a single-day report. Reporting across both dates can still show a continuous opening in the total.

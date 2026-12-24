@@ -3,15 +3,15 @@
 A [team file](teams.md) can describe a studio with several visitors. Every required person hosts every appointment. Every resource must also be available. Each optional person requests one visit. A visit belongs to just one guest, even when several guests could make that time.
 
 ```sh
-mise run run -- appointments 2026-03-02 2026-03-03 examples/consult.team --duration 25 --turnaround 5
-mise run run -- appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5 --json
+daybook appointments 2026-03-02 2026-03-03 examples/consult.team --duration 25 --turnaround 5
+daybook appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5 --json
 ```
 
 On Monday the print tutor and viewing table have six slots. Slipcase and Etching proofs share only the first one. Woodcut poster can attend only on Tuesday. Adding Tuesday makes room for all eight guests. The final plan keeps Monday’s first appointment for Slipcase. Etching proofs moves to Tuesday.
 
 ## The host timetable
 
-Use an exclusive end date. Choose `--duration MINUTES` between 1 and 1,440. The local grid uses 15 minutes by default. Change it with `--step MINUTES`. `--turnaround MINUTES` accepts 0 through 1,440 elapsed minutes and defaults to zero. `--days`, `--hours` and `--zone` use the same [organizer controls](teams.md) as other meeting commands.
+Use an exclusive end date. Choose `--duration MINUTES` between 1 and 1,440. The local grid uses 15 minutes by default. Change it with `--step MINUTES`. `--turnaround MINUTES` accepts 0 through 10,080 elapsed minutes and defaults to zero. `--days`, `--hours` and `--zone` use the same [organizer controls](teams.md) as other meeting commands.
 
 The timetable is fixed before guest preferences are considered. Start with the first grid point where the hosts and resources have a complete opening. After an appointment, advance by the requested turnaround and take the next complete opening on the grid. The gap separates appointments and can include a break or unrelated booking. Use member buffers to protect time around other bookings.
 
@@ -33,9 +33,9 @@ Unplaced guests have one of two explanations.
 JSON includes placements in chronological order, guest and staff clocks, opportunity counts, aggregate costs and shortage groups. CSV contains one row per guest, including unplaced guests. These reports reveal guest labels, schedules and preferences.
 
 ```sh
-mise run run -- appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5 --hold 1 --uid private-desk --stamp 2026-02-20T09:00Z --title Review > desk.ics
-mise run run -- appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5 --hold 1 --guest box --uid review-01 --stamp 2026-02-20T09:00Z --title Review > visit.ics
-mise run run -- check visit.ics
+daybook appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5 --hold 1 --uid private-desk --stamp 2026-02-20T09:00Z --title Review > desk.ics
+daybook appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --turnaround 5 --hold 1 --guest box --uid review-01 --stamp 2026-02-20T09:00Z --title Review > visit.ics
+daybook check visit.ics
 ```
 
 `--hold 1` exports every scheduled appointment as a [tentative series](weekly.md), even when other guests remain unplaced. It omits turnaround gaps. Add `--guest ID` to export exactly that guest’s visit. Missing, unplaced and non-guest IDs fail. Give each calendar product a distinct public UID. The hold contains only your chosen metadata and the times. No guest names, attendee addresses or original calendar contents are added. No calendar is updated and no message is sent.

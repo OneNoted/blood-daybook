@@ -3,13 +3,13 @@
 To inspect two versions of the same schedule, see [comparing calendar revisions](changes.md). For reservation-only documents, see [free/busy snapshots](freebusy.md). Use `check` to inspect one local UTF-8 iCalendar 2.0 document, then request a half-open date range. Daybook reads snapshots. It never follows a URL, fires an alarm, contacts an organizer or sends a reply.
 
 ```sh
-mise run run -- check examples/press.ics --zone Europe/Stockholm
-mise run run -- agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm
-mise run run -- agenda 2026-03-01 2026-04-01 examples/press.ics --find roller --json
-mise run run -- agenda 2026-11-01 2026-11-02 examples/shift.ics --zone America/New_York --csv
+daybook check examples/press.ics --zone Europe/Stockholm
+daybook agenda 2026-03-07 2026-03-08 examples/press.ics examples/shift.ics --zone Europe/Stockholm
+daybook agenda 2026-03-01 2026-04-01 examples/press.ics --find roller --json
+daybook agenda 2026-11-01 2026-11-02 examples/shift.ics --zone America/New_York --csv
 ```
 
-The agenda includes dates from `START` up to but excluding `END`. If an offset change takes a clock back across midnight, both parts of the repeated date are included. See the [midnight example](capacity.md#when-midnight-happens-twice). An event spanning the range keeps its original start and end. A point with no duration appears only at its start. The search compares lowercase substrings of summary, UID, location and description. `--busy` keeps positive-length opaque events, including tentative ones. Cancelled events only appear in the check counts. CSV quotes every field and can contain embedded line breaks. Treat imported text as data when opening CSV in a spreadsheet. Formula-like text is preserved.
+The agenda includes dates from `START` up to but excluding `END`. If an offset change takes a clock back across midnight, both parts of the repeated date are included. See the [midnight example](capacity.md#when-midnight-happens-twice). An event spanning the range keeps its original start and end. A point with no duration appears only at its start. The search compares lowercase substrings of summary, UID, location and description. `--busy` keeps positive-length opaque events, including tentative ones. Cancelled events only appear in the check counts. CSV cells can contain line breaks, and are quoted where they have to be. Treat imported text as data when opening CSV in a spreadsheet. Formula-like text is preserved.
 
 To search, browse and print a day in a browser, build an [offline agenda](visual-agenda.md) with `--html FILE`.
 
@@ -24,8 +24,8 @@ To search, browse and print a day in a browser, build an [offline agenda](visual
 ## Saving a snapshot
 
 ```sh
-mise run run -- export 2026-03-01 2026-04-01 examples/press.ics --zone Europe/Stockholm --stamp 2026-02-28T15:00Z > march.ics
-mise run run -- check march.ics
+daybook export 2026-03-01 2026-04-01 examples/press.ics --zone Europe/Stockholm --stamp 2026-02-28T15:00Z > march.ics
+daybook check march.ics
 ```
 
 Choose a separate output file. Shell redirection truncates its destination before the program runs. Use a UTC `--stamp` for the new snapshot. Its value becomes `DTSTAMP` on every event. Output uses CRLF and folds at 75 bytes, including the space on continuation lines. Timed events become UTC. Dates remain dates and follow the receiving calendar’s local clock. `UID`, `SEQUENCE`, status, transparency, summary, location and description survive. Duplicate output identifiers and empty exports fail. Two files can share a UID when displayed together. Daybook does not infer revisions across sources.
@@ -36,4 +36,4 @@ The interchange subset follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545
 
 This is a lossy normalized export. Alarms, tasks, journals, embedded rules, URLs, attachments, access classifications, attendees, organizers and unrecognized fields are omitted. Use a separate copy for interchange. Summaries, locations and descriptions may contain sensitive text. Exporting with `--busy` still includes those fields.
 
-Per file, allow up to 4 MiB, 100,000 logical lines, 32 KiB per unfolded line and 10,000 events. The agenda takes up to 32 files and 25,000 in-range occurrences before filtering. The export respects the single-file reader limits. Errors exit with status 2 and a diagnostic on standard error.
+A file can have up to 64 MiB, 2,000,000 properties, 32 KiB in one property and 200,000 events. The agenda takes up to 32 files and 250,000 occurrences within the dates. An export holds up to 100,000 events. Errors exit with status 2 and a diagnostic on standard error.

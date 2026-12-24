@@ -3,8 +3,8 @@
 Choose `weekly` for a fixed organizer weekday and time. Choose `rotate` when each week may have a different appointment. Both search the same [local team schedules](teams.md).
 
 ```sh
-mise run run -- rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60
-mise run run -- rotate 2026-03-02 2026-03-30 examples/workshop.team --duration 45 --step 10 --json
+daybook rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60
+daybook rotate 2026-03-02 2026-03-30 examples/workshop.team --duration 45 --step 10 --json
 ```
 
 The translation example has two possible room reservations on Tuesdays, 13:00 and 16:00 UTC. On March 10 only the earlier time is free. On March 24 only the later time is free. Each appointment suits one required desk and one optional guest. The selected sequence starts early, late, early, late, late and early. Both required desks spend three hours outside their preferences. Each guest can attend three times.
@@ -23,9 +23,9 @@ Use a range of 2 through 26 complete seven-day weeks. Weeks begin on the first d
 - `--hold 1` writes the chosen dates with the same [calendar metadata](weekly.md) required by other meeting commands. The search returns one complete schedule, so it does not accept `--limit`, `--distinct-days` or `--overlap`.
 
 ```sh
-mise run run -- rotate 2026-03-02 2026-04-06 examples/edition.team --duration 45 --max-missed 1 --csv
-mise run run -- rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60 --hold 1 --uid round-01 --stamp 2026-02-10T12:00Z --title "Translation meeting" > round.ics
-mise run run -- agenda 2026-02-23 2026-04-06 round.ics
+daybook rotate 2026-03-02 2026-04-06 examples/edition.team --duration 45 --max-missed 1 --csv
+daybook rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60 --hold 1 --uid round-01 --stamp 2026-02-10T12:00Z --title "Translation meeting" > round.ics
+daybook agenda 2026-02-23 2026-04-06 round.ics
 ```
 
 ## How the sequence is chosen

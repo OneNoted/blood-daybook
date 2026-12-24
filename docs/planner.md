@@ -1,13 +1,15 @@
 # Offline meeting planner
 
-Run these commands from the project root. Opening a finished planner requires only a current browser with JavaScript enabled.
+`daybook planner` writes a web page on which others can compare the possible times. Opening it takes a current browser with JavaScript, and no connection.
+
+To try a team without writing a file, use [the board](https://onenoted.github.io/blood-daybook/).
 
 ```sh
-mise run demo
-mise run run -- planner 2026-03-02 2026-03-09 examples/workshop.team --durations 30,60 --step 10 --json
+daybook planner 2026-03-02 2026-03-30 examples/workshop.team --html workshop.html
+daybook planner 2026-03-02 2026-03-09 examples/workshop.team --durations 30,60 --step 10 --json
 ```
 
-Open `build/daybook.html`. The demo command replaces it and the [visual agenda](visual-agenda.md) example each time. The schedule belongs to a fictional printing cooperative. It combines split shifts, a work calendar, appointment buffers, a room and guest preferences across the March clock changes.
+Open `workshop.html`, or [the same page online](https://onenoted.github.io/blood-daybook/planner/). The schedule belongs to a fictional printing cooperative. It combines split shifts, a work calendar, appointment buffers, a room and guest preferences across the March clock changes.
 
 ## Plan a handover
 
@@ -24,20 +26,18 @@ Click a schedule near the time you want or select the exact time beneath it. Lef
 ## Build a file
 
 ```sh
-mise run run -- planner 2026-11-01 2026-11-02 examples/overnight.team --durations 60,30 --step 30 --html overnight.html
+daybook planner 2026-11-01 2026-11-02 examples/overnight.team --durations 60,30 --step 30 --html night.html
 ```
 
 The two readings of 01:30 in New York have different UTC offsets. Pick the first one with a 60-minute duration. The meeting ends at the second 01:30, exactly one elapsed hour later.
 
 - Use a [team file](teams.md) and 1 through 42 dates with an exclusive end. The team clock determines the range and the grid. `--zone ZONE` chooses another organizing clock when building the snapshot. Changing the display in the browser keeps that original grid.
-- Choose one output. `--json` writes to standard output. `--html FILE` reads the local templates in `web/`, writes a file ending in `.html` and reports its size. The parent directory must exist. An existing destination needs `--replace`. Use separate paths for concurrent exports.
+- Choose one output. `--json` writes to standard output. `--html FILE` writes a file ending in `.html` and reports its size. The parent directory must exist. An existing destination needs `--replace`. Use separate paths for concurrent exports.
 - The first duration opens by default. Choose up to eight distinct whole minutes from 1 through 1,440. Defaults are `45,30,60,90`. The default step is 15 minutes. `--step` accepts 1 through 1,440.
-- A snapshot admits up to 12,000 ranked choices over all durations and up to 25,000 normalized intervals across shifts, free time, preferred time and shared windows. The [meeting search limits](teams.md) also apply to each duration. Use fewer dates, fewer durations or a larger step for dense calendars.
+- A snapshot admits up to 12,000 ranked choices over all durations. The [meeting search limits](teams.md) also apply to each duration. Use fewer dates, fewer durations or a larger step for dense calendars.
 
 ## Data boundary
 
 Both formats contain team and member names, member identifiers and roles, clock names and offsets, the date range, working hours, available and preferred intervals, shared windows and ranked options. Times in JSON are integer Unix seconds. Intervals include the start and exclude the end. Clock sections extend through the last possible end instant so a meeting ending on a transition can show the new offset.
 
 Recipients can infer reservations by comparing available intervals with working hours and can inspect all dates and options regardless of the visible filters. Treat a planner like a schedule. Before sending it, review the team labels and the date range. For a smaller disclosure use a [free/busy file](freebusy.md). A snapshot never refreshes itself. Regenerate it when the calendars or clock rules change.
-
-`mise run test-demo` requires Chromium. It rebuilds the example and exercises six window widths, keyboard controls, clock changes, empty results, printing, clipboard fallback and downloaded holds.

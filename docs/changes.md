@@ -3,7 +3,7 @@
 `changes` compares two independent snapshots over a half-open date range. The first file is the baseline. The second is the proposed replacement. The command never chooses a winner or edits a file.
 
 ```sh
-mise run run -- changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --against examples/reading-desk.ics
+daybook changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --against examples/reading-desk.ics
 ```
 
 The fictional reading room moves Saturday’s tour from 10:00 to 11:30, changes its entrance and extends a slide presentation. It cancels Sunday’s tour, updates an all-day notice and adds a tentative afternoon reading. A Friday key pickup disappears. Two unchanged tours and a reminder survive the revision.
@@ -37,10 +37,10 @@ Supply `--against FILE` up to 32 times with distinct local paths. Reference sche
 ## Output
 
 ```sh
-mise run run -- changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --json
-mise run run -- changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --times-only --ignore-tentative --csv
+daybook changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --json
+daybook changes 2026-03-27 2026-03-31 examples/reading-draft.ics examples/reading-final.ics --zone Europe/Stockholm --times-only --ignore-tentative --csv
 ```
 
 - Text shows time changes and a line for each version of a changed visit. JSON includes both full [agenda entries](ical.md), their sequence numbers and the field differences. CSV has one row per changed occurrence with both UTC ranges, titles, locations, status and sequence. Treat imported CSV values as data.
 - `--times-only` omits event identities, details, calendar names and revision counts. JSON still includes the window, busy policy and changed intervals. CSV switches to one row per gained or lost range. This mode is required if either revision is a free/busy file. The result still discloses actual changes to the schedule.
-- The detailed report accepts up to 5,000 changed visits and 4 MiB of selected event text. Each effect admits 20,000 changed ranges. Narrow the date range if these limits or the [calendar input limits](ical.md) are exceeded.
+- The detailed report accepts up to 5,000 changed visits. Narrow the date range if these limits or the [calendar input limits](ical.md) are exceeded.
