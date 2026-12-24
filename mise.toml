@@ -21,7 +21,7 @@ quiet = true
 run = "build/daybook"
 
 [tasks.pack]
-description = "Put the pages from web/ and the planner's WebAssembly module into the program"
+description = "Rebuild the pages inside the program, after a change in web/ or daybook/"
 run = [
     "mkdir -p build",
     "blood build daybook.web --opt z --target wasm32-unknown-unknown --emit cdylib -o build/screen.wasm",

@@ -114,3 +114,11 @@ test "csv quotes only where it must and flattens rows" {
     let rows: Vec<daybook.TimeRange> = [row]
     assert csv_table("a,b,c,d,e", rows) == "a,b,c,d,e\n\"one, two\",\"ink \"\"A\"\"\",\"x\ny\",,7"
 }
+
+test "the pages in the program are the ones in web/" {
+    provide { std.sys.SystemFs } {
+        for (page, files) in [(CALENDAR_PAGE, "base.css calendar.css calendar.js"), (PLANNER_PAGE, "base.css planner.css screen.js planner.js")] {
+            for file in files.split(" ") { assert page.contains(std.sys.Fs.read_text("web/$file")?) }
+        }
+    }
+}
