@@ -41,7 +41,6 @@ async function openPlanner() {
   }
   function setup() {
     const { team, clocks, durations, required, people, step, zone } = planner
-    document.title = team + " · Daybook"
     byId("team").textContent = byId("team").title = team
     const cities = clocks.map(clock => clock.name.split("/").pop().replaceAll("_", " "))
     options("zone", clocks.map((clock, i) => [clock.name, cities.indexOf(cities[i]) === cities.lastIndexOf(cities[i]) ? cities[i] : clock.name]))

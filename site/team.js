@@ -24,12 +24,13 @@ export function readTeam(text) {
     const shifts = () => rest.join("").split(",").map(shift => shift.split("-").map(toMinutes)).map(([from, to]) => ({ from, to }))
     if (word === "team") Object.assign(team, { zone: first, name: label(rest.join(" ")) })
     if (word === "member") team.people.push({ ...newPerson(label(rest.slice(2).join(" ")), rest[1]), role: rest[0] })
-    if (word === "hours") Object.assign(last, { days: first.split(","), ...shifts()[0] })
-    if (word === "busy") for (const day of first.split(",")) last.busy.push(...shifts().map(shift => ({ day, ...shift })))
+    if (word === "hours" && last) Object.assign(last, { days: first.split(","), ...shifts()[0] })
+    if (word === "busy" && last) for (const day of first.split(",")) last.busy.push(...shifts().map(shift => ({ day, ...shift })))
   }
   const sound = n => Number.isInteger(n) && n >= 0 && n <= DAY
-  const valid = team.name && team.people.length && team.people.every(person =>
-    person.name && person.zone && [person, ...person.busy].every(({ from, to }) => sound(from) && sound(to)) &&
+  const named = zone => /^[\w+-]+(\/[\w+-]+)*$/.test(zone)
+  const valid = team.name && named(team.zone) && team.people.length && team.people.every(person =>
+    person.name && named(person.zone) && [person, ...person.busy].every(({ from, to }) => sound(from) && sound(to)) &&
     [...person.days, ...person.busy.map(({ day }) => day)].every(day => WEEK.includes(day)))
   if (!valid) throw new Error("This link does not hold a team that Daybook can read")
   return team

@@ -194,5 +194,5 @@ fn PlannerOptions.run(o: PlannerOptions) -> str needs { std.sys.Fs } fails { day
     let planning = o.plan.open()?
     let planner = planning.plan.planner(o.durations.value.seconds, o.step.value.seconds, planning.atlas)?
     let path = o.html ?? return std.json.encode(planner.report()?)
-    save_page(planner_page(std.json.encode(planner)), path, o.replace)?
+    save_page(PLANNER_PAGE.filled(planner.team, std.json.encode(planner)), path, o.replace)?
 }

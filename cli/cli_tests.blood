@@ -107,10 +107,10 @@ test "a page is written once unless told otherwise and hides markup in its data"
         let line = "agenda 2026-03-27 2026-03-31 examples/reading-final.ics --zone Europe/Stockholm --html $path"
         assert run(line)?.starts_with("Saved $path (") && is_refused(line) && !is_refused("$line --replace")
         let page = std.sys.Fs.read_text(path)?
-        assert page.contains("Lantern slides") && page.contains("connect-src 'none'") && !page.contains("@DATA@")
+        assert page.contains("<title>Personal calendar · Daybook</title>") && page.contains("Lantern slides") && page.contains("connect-src 'none'") && !page.contains("@DATA@")
         let label = "{\"title\":\"</SCRIPT><img src=x>& @DATA@\"}"
-        for page in [calendar_page(label), planner_page(label)] {
-            assert !page.contains("</SCRIPT>") && !page.contains("<img") && page.contains("\\u003c/SCRIPT\\u003e\\u003cimg src=x\\u003e\\u0026 @DATA@")
+        for page in [CALENDAR_PAGE.filled("</title>", label), PLANNER_PAGE.filled("</title>", label)] {
+            assert page.contains("<title>&lt;/title> · Daybook</title>") && !page.contains("</SCRIPT>") && !page.contains("<img") && page.contains("\\u003c/SCRIPT\\u003e\\u003cimg src=x\\u003e\\u0026 @DATA@")
         }
     }
 }
@@ -123,8 +123,11 @@ test "csv quotes only where it must and flattens rows" {
 
 test "the pages in the program are the ones in web/" {
     provide { std.sys.SystemFs } {
-        for (page, files) in [(CALENDAR_PAGE, "base.css calendar.css calendar.js"), (PLANNER_PAGE, "base.css planner.css screen.js planner.js")] {
+        for (page, files) in [(CALENDAR_PAGE.filled("", ""), "base.css calendar.css calendar.js"), (PLANNER_PAGE.filled("", ""), "base.css planner.css screen.js planner.js")] {
             for file in files.split(" ") { assert page.contains(std.sys.Fs.read_text("web/$file")?) }
+            for file in ["mast.html", files.split(" ")[1].replace("css", "html")] {
+                for line in std.sys.Fs.read_text("web/$file")?.lines() { assert line.contains("@") || page.contains(line) }
+            }
         }
     }
 }

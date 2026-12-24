@@ -141,7 +141,7 @@ fn AgendaOptions.run(o: AgendaOptions) -> str needs { std.sys.Fs } fails { daybo
         if o.format != .Text { fail .Together { one: "--html", other: "--json or --csv" } }
         let title = o.page.title ?? "Personal calendar"
         let board = reading.agenda.board(title, o.page.mask, reading.atlas)?
-        return save_page(calendar_page(std.json.encode(board)), path, o.page.replace)?
+        return save_page(CALENDAR_PAGE.filled(title, std.json.encode(board)), path, o.page.replace)?
     }
     o.format.print(reading.agenda.view(reading.atlas))
 }

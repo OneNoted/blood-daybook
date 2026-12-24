@@ -51,6 +51,7 @@ wrap() {
         print "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@type\":\"WebPage\",\"name\":\"" title "\",\"url\":\"" url "\",\"about\":{\"@id\":\"" base "/#program\"}}</script>"
         next
     }
+    /<span>Daybook<\/span>/ { sub(/<span>Daybook<\/span>/, "<a href=\"../\" style=\"color: inherit; text-decoration: none\">Daybook</a>") }
     { sub(/img-src data:/, "img-src data: \x27self\x27"); print }
     ' "$parts/$name.html" > "$out/$name/index.html"
 }

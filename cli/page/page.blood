@@ -1,13 +1,11 @@
 namespace daybook.cli
 
-fn calendar_page(data: str) -> str { filled(CALENDAR_PAGE, data) }
+struct Page { head: str, body: str, tail: str }
 
-fn planner_page(data: str) -> str { filled(PLANNER_PAGE, data) }
-
-priv fn filled(page: str, data: str) -> str {
-    let place = page.find("@DATA@") ?? page.len()
+fn Page.filled(p: Page, name: str, data: str) -> str {
+    let title = name.replace("&", "&amp;").replace("<", "&lt;")
     let safe = data.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
-    "${page[..place]}$safe${page[place + 6..]}"
+    "${p.head}$title${p.body}$safe${p.tail}"
 }
 
 fn save_page(page: str, path: str, replace: bool) -> str needs { std.sys.Fs } fails { daybook.Error } {

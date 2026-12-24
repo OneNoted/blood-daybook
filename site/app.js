@@ -283,7 +283,7 @@ function change(edit) {
     board = before
     ask()
     draw()
-    notify(error.message.replace(/^\/board\/(\d+\/)?/, ""))
+    notify(error.message)
     return false
   }
   past.push(before)
@@ -519,7 +519,10 @@ const edits = {
 for (const [name, edit] of Object.entries(edits)) {
   id(name).addEventListener("change", event => {
     const person = board.team.people[edited]
-    change(() => edit(person, event.target.value))
+    change(() => {
+      edit(person, event.target.value)
+      if (person.from % DAY === person.to % DAY) throw new Error("The day has to end at another time than it starts")
+    })
     fillEditor()
   })
 }

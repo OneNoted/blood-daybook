@@ -351,7 +351,6 @@ function openCalendar() {
     else return
     event.preventDefault()
   })
-  document.title = data.title + " · Daybook"
   show("team", data.title)
   show("range", days[0].date + " to " + days.at(-1).date + (data.masked ? " · Details masked" : " · Offline calendar"))
   readLocation()

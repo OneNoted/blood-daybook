@@ -19,7 +19,8 @@ const zones = new Map()
 
 export async function needZones(names) {
   await Promise.all(names.filter(name => name !== "UTC" && !zones.has(name)).map(async name => {
-    zones.set(name, { path: "/usr/share/zoneinfo/" + name, base64: toBase64(await read("zones/" + name)) })
+    const file = await read("zones/" + name).catch(() => { throw new Error(`The clocks of ${name} could not be loaded`) })
+    zones.set(name, { path: "/usr/share/zoneinfo/" + name, base64: toBase64(file) })
   }))
 }
 
@@ -32,7 +33,13 @@ export async function readCalendar(file) {
 
 export async function openEngine() {
   const answer = await loadScreen(await read("board.wasm"), "daybook_board")
-  return request => answer({ ...request, files: [...zones.values(), ...request.files] })
+  return request => {
+    try {
+      return answer({ ...request, files: [...zones.values(), ...request.files] })
+    } catch (error) {
+      throw new Error(error.message.replace(/^\/board\/(\d+\/)?/, ""))
+    }
+  }
 }
 
 export async function readCities() {
