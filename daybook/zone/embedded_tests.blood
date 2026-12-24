@@ -84,10 +84,10 @@ test "an offset that skips part of its history follows the last change" {
     assert embedded("${part("STANDARD", flat)}\n${part("DAYLIGHT", flat)}")?.offset(0).seconds == 0
 }
 
-test "missing halves and simultaneous changes are refused" {
+test "empty zones, simultaneous changes and times in UTC are refused" {
     let first = part("STANDARD", "DTSTART:20241001T020000\nTZOFFSETFROM:+0200\nTZOFFSETTO:+0100")
     assert embedded(first)?.offset(0).seconds == 7200
-    assert (try embedded("")) is .Err(_) && (try embedded(first.replace("END:", "RRULE:FREQ=YEARLY\nEND:"))) is .Err(_)
+    assert (try embedded("")) is .Err(_) && embedded(first.replace("END:", "RRULE:FREQ=YEARLY\nEND:"))?.offset(instant("2026-07-01T12:00")?).seconds == 3600
     assert (try embedded("$first\n${first.replace("TO:+0100", "TO:+0300")}")) is .Err(_)
     for tail in ["20261025T033000Z", "20261025", "20261025T033000\nRRULE:FREQ=MONTHLY", "20261025T033000\nRDATE:20271031T033000Z", "20261025T033000\nTZNAME:-00",
         "20261025T033000\nEXDATE:20261025T033000", "20261025T033000\nRRULE:FREQ=YEARLY;UNTIL=20261024T120000Z"] {
