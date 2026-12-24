@@ -38,6 +38,7 @@ pub struct Suggestions {
 }
 
 pub fn Plan.suggest(p: Plan, search: Search, atlas: Atlas) -> Suggestions fails { Error } {
+    search.check_limit(MOST_STARTS)?
     let quorum = search.quorum.count(p)?
     let ranking = p.rank(search, quorum)?
     let zone = atlas.zone(p.zone)

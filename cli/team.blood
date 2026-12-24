@@ -132,14 +132,13 @@ fn TogetherOptions.run(o: TogetherOptions) -> str needs { std.sys.Fs } fails { d
 }
 
 fn SuggestOptions.search(o: SuggestOptions) -> daybook.Search {
-    let limit = std.num.max(1, o.choices.limit)
-    daybook.Search { quorum: quorum(o.quorum), limit, allow_overlap: o.choices.overlap, distinct_days: o.choices.distinct_days, ..o.grid.search() }
+    daybook.Search { quorum: quorum(o.quorum), limit: o.choices.limit, allow_overlap: o.choices.overlap, distinct_days: o.choices.distinct_days, ..o.grid.search() }
 }
 
 fn SuggestOptions.run(o: SuggestOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
     let planning = o.plan.open()?
     let suggestions = planning.plan.suggest(o.search(), planning.atlas)?
-    let request = o.hold.request() ?? return o.format.print(suggestions)
+    let request = o.hold.request(o.format)? ?? return o.format.print(suggestions)
     let choice = suggestions.choices[request.index(suggestions.choices.len())?]
     request.hold.calendar([choice.slot.span()?])?
 }
@@ -147,7 +146,7 @@ fn SuggestOptions.run(o: SuggestOptions) -> str needs { std.sys.Fs } fails { day
 fn WeeklyOptions.run(o: WeeklyOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
     let planning = o.suggest.plan.open()?
     let weekly = planning.plan.weekly(o.suggest.search(), o.max_missed, planning.atlas)?
-    let request = o.suggest.hold.request() ?? return o.suggest.format.print(weekly)
+    let request = o.suggest.hold.request(o.suggest.format)? ?? return o.suggest.format.print(weekly)
     let visits: Vec<daybook.Span> = []
     for date in weekly.choices[request.index(weekly.choices.len())?].dates {
         if date.visit is .Some(visit) { visits.push(visit.slot.span()?) }
@@ -159,7 +158,7 @@ fn RotateOptions.run(o: RotateOptions) -> str needs { std.sys.Fs } fails { daybo
     let planning = o.plan.open()?
     let search = daybook.Search { quorum: quorum(o.quorum), ..o.grid.search() }
     let rotation = planning.plan.rotate(search, o.max_missed, planning.atlas)?
-    let request = o.hold.request() ?? return o.format.print(rotation)
+    let request = o.hold.request(o.format)? ?? return o.format.print(rotation)
     let _ = request.index(1)?
     let visits: Vec<daybook.Span> = []
     for week in rotation.weeks { if week.visit is .Some(visit) { visits.push(visit.slot.span()?) } }
@@ -169,7 +168,7 @@ fn RotateOptions.run(o: RotateOptions) -> str needs { std.sys.Fs } fails { daybo
 fn AppointmentOptions.run(o: AppointmentOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
     let planning = o.plan.open()?
     let schedule = planning.plan.appointments(o.grid.search(), o.turnaround.value.seconds, planning.atlas)?
-    let request = o.hold.request() ?? {
+    let request = o.hold.request(o.format)? ?? {
         if o.guest is .Some(_) { fail .Missing { what: "--hold 1", owner: "--guest" } }
         return o.format.print(schedule)
     }
@@ -183,9 +182,9 @@ fn AppointmentOptions.run(o: AppointmentOptions) -> str needs { std.sys.Fs } fai
 }
 
 fn WhyOptions.run(o: WhyOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
-    if o.at is .Some(_) && o.grid.hours is .Some(_) { fail .Together { one: "--at", other: "--hours" } }
+    if o.at is .Some(_) && (o.grid.hours is .Some(_) || o.grid.step is .Some(_)) { fail .Together { one: "--at", other: "--step or --hours" } }
     let planning = o.plan.open()?
-    let search = daybook.Search { quorum: quorum(o.quorum), limit: std.num.max(1, o.limit), ..o.grid.search() }
+    let search = daybook.Search { quorum: quorum(o.quorum), limit: o.limit, ..o.grid.search() }
     let clock: Option<i64> = if o.at is .Some(at) { .Some(at.value.seconds) } else { .None }
     o.format.print(planning.plan.why(search, clock, planning.atlas)?)
 }

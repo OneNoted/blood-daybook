@@ -6,19 +6,9 @@ priv fn read_file(path: str, most: u64) -> std.bytes.Bytes needs { std.sys.Fs } 
         let file = std.sys.Fs.open(path, .Read)?
         defer std.sys.Fs.close_quiet(move file)
         while bytes.len() <= most && std.sys.Fs.read_some(file, mut bytes)? > 0 {}
-    } catch { std.sys.IoError { kind, .. } => fail Error.Impossible(describe(kind)).in_file(path) }
+    } catch { std.sys.IoError { kind, .. } => fail Error.Impossible(kind.message()).in_file(path) }
     if bytes.len() > most { fail Error.TooMany { what: "bytes", most }.in_file(path) }
     bytes
-}
-
-pub fn describe(kind: std.sys.IoKind) -> str {
-    match kind {
-        .NotFound => "there is no such file",
-        .Denied => "permission denied",
-        .Exists => "the file already exists",
-        .IsDir => "this is a folder",
-        _ => "$kind",
-    }
 }
 
 pub fn Calendar.open(path: str, home: ZoneId, mut atlas: Atlas) -> Calendar needs { std.sys.Fs } fails { Error } {

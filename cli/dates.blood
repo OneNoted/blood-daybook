@@ -36,7 +36,7 @@ struct MonthOptions {
 @derive(cli.Command)
 struct YearOptions {
     @cli.Command(positional: true, help: "Year, such as 2026")
-    year: u64
+    year: Arg<Year>
     options: WorkOptions
 }
 
@@ -77,7 +77,7 @@ struct MonthRow { iso_week: str, days: Vec<Option<MonthCell>> }
 struct MonthCell { date: daybook.Day, day: i64, open: bool, exception: bool, label: str }
 
 @derive(std.Json)
-struct YearTotals { year: u64, months: Vec<MonthTotals>, calendar_days: i64, working_days: i64, days_off: i64 }
+struct YearTotals { year: i64, months: Vec<MonthTotals>, calendar_days: i64, working_days: i64, days_off: i64 }
 
 @derive(Copy, std.Json)
 struct DateSpan { start: daybook.Day, end_exclusive: daybook.Day, calendar_days: i64, working_days: i64, days_off: i64 }
@@ -151,11 +151,10 @@ fn MonthOptions.run(o: MonthOptions) -> str needs { std.sys.Fs } fails { daybook
 }
 
 fn YearOptions.run(o: YearOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
-    if o.year < 1 || o.year > 9999 { fail .OutOfRange { what: "the year", low: 1, high: 9999 } }
     let work = open_work(o.options.work)?
-    let year = YearTotals { year: o.year, months: [], calendar_days: 0, working_days: 0, days_off: 0 }
+    let year = YearTotals { year: o.year.value.number, months: [], calendar_days: 0, working_days: 0, days_off: 0 }
     for month in 1i64..=12 {
-        let totals = month_totals(work, daybook.month_start(o.year.to_i64(), month))
+        let totals = month_totals(work, daybook.month_start(year.year, month))
         year.calendar_days += totals.calendar_days
         year.working_days += totals.working_days
         year.days_off += totals.days_off
@@ -214,7 +213,7 @@ priv fn month_text(view: MonthView) -> str {
 priv fn year_text(year: YearTotals) -> str {
     let text = "Month    Days  Work  Off"
     for month in year.months { text.push("\n${month.month}${totals_text(month.calendar_days, month.working_days, month.days_off)}") }
-    text.push("\n${daybook.year_start(year.year.to_i64()).iso()[..4]}   ${totals_text(year.calendar_days, year.working_days, year.days_off)}")
+    text.push("\n${daybook.year_start(year.year).iso()[..4]}   ${totals_text(year.calendar_days, year.working_days, year.days_off)}")
     text
 }
 

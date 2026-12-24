@@ -116,6 +116,6 @@ test "a missing file, missing coverage or too many days stop the plan" {
     provide { std.sys.SystemFs } {
         assert (try example_plan("press", "2026-04-01", "2026-04-05")) is .Err(_) && (try example_plan("press", "2026-01-01", "2028-01-01")) is .Err(_)
         let .Err(error) = try plan("team UTC Cover\nmember p required UTC Print\nhours MO 07:00-16:00\ncalendar missing.ics", "2026-03-09", 1) else { assert false; return }
-        assert error.message() == "examples/missing.ics: there is no such file"
+        assert error.message() == "examples/missing.ics: No such file or directory"
     }
 }

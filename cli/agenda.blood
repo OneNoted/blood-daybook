@@ -114,15 +114,19 @@ struct ShareOptions {
 struct Reading { atlas: daybook.Atlas, agenda: daybook.Agenda }
 
 fn Dates.read(d: Dates, files: [str], buffers: Option<daybook.Buffers>) -> Reading needs { std.sys.Fs } fails { daybook.Error } {
-    if files.len() > daybook.MOST_CALENDARS { fail .TooMany { what: "calendar files", most: daybook.MOST_CALENDARS } }
-    for i in 0..files.len() {
-        if files[..i].any({ other => other == files[i] }) { fail .Repeated(files[i].clone()) }
-    }
+    check_files(files)?
     let atlas = daybook.Atlas.new()
     let home = atlas.open(d.zone ?? "UTC")?
     let window = daybook.Window.new(atlas.zone(home), d.first.value, d.end.value)?
     let agenda = daybook.Agenda.open(files, home, window, buffers, mut atlas)?
     Reading { atlas, agenda }
+}
+
+priv fn check_files(files: [str]) fails { daybook.Error } {
+    if files.len() > daybook.MOST_CALENDARS { fail .TooMany { what: "calendar files", most: daybook.MOST_CALENDARS } }
+    for i in 0..files.len() {
+        if files[..i].any({ other => other == files[i] }) { fail .Repeated(files[i].clone()) }
+    }
 }
 
 fn Dates.read_some(d: Dates, files: [str], buffers: Option<daybook.Buffers>) -> Reading needs { std.sys.Fs } fails { daybook.Error } {
@@ -156,6 +160,7 @@ fn CheckOptions.run(o: CheckOptions) -> str needs { std.sys.Fs } fails { daybook
 }
 
 fn ChangesOptions.run(o: ChangesOptions) -> str needs { std.sys.Fs } fails { daybook.Error } {
+    check_files(o.against)?
     let buffers = o.buffers.buffers()
     let old = o.dates.read([o.old.clone()], .Some(buffers))?
     let atlas = old.atlas

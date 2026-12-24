@@ -16,7 +16,7 @@ fn save_page(page: str, path: str, replace: bool) -> str needs { std.sys.Fs } fa
         if !replace && std.sys.Fs.exists(path)? { fail .Impossible("$path already exists, use --replace to overwrite it") }
         std.sys.Fs.write_atomic(path, page)?
     } catch {
-        std.sys.IoError { kind, .. } => fail daybook.Error.Impossible(daybook.describe(kind)).in_file(path),
+        std.sys.IoError { kind, .. } => fail daybook.Error.Impossible(kind.message()).in_file(path),
         other => fail other,
     }
     "Saved $path (${page.len()} bytes)"

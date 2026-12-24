@@ -73,7 +73,13 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         std.sys.Stdio.write_out(output)?
         if !output.ends_with("\n") { std.sys.Stdio.write_out("\n")? }
         0
-    } catch { std.sys.IoError { kind, .. } => if kind is .BrokenPipe { 0 } else { 1 } }
+    } catch {
+        std.sys.IoError { kind: .BrokenPipe, .. } => 0,
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("daybook: the output cannot be written: ${kind.message()}")
+            1
+        }
+    }
 }
 
 fn Command.run(c: Command) -> str needs { std.sys.Fs } fails { daybook.Error } {

@@ -23,6 +23,9 @@ struct Clock { seconds: i64 }
 @derive(Copy)
 struct Stamp { instant: i64 }
 
+@derive(Copy)
+struct Year { number: i64 }
+
 struct Durations { seconds: Vec<i64> }
 
 struct Shifts { spans: daybook.Spans }
@@ -42,6 +45,14 @@ impl Readable for Minutes { fn read(text: str) -> Self fails { daybook.Error } {
 impl Readable for Clock { fn read(text: str) -> Self fails { daybook.Error } { Clock { seconds: daybook.parse_clock(text)? } } }
 
 impl Readable for Stamp { fn read(text: str) -> Self fails { daybook.Error } { Stamp { instant: daybook.parse_utc(text)? } } }
+
+impl Readable for Year {
+    fn read(text: str) -> Self fails { daybook.Error } {
+        let number = std.num.parse_i64(text) ?? 0
+        if text.len() != 4 || number < 1 { fail .Expected { what: "a year from 0001 to 9999", found: text.clone() } }
+        Year { number }
+    }
+}
 
 impl Readable for Durations {
     fn read(text: str) -> Self fails { daybook.Error } { Durations { seconds: [daybook.parse_minutes(word)? for word in text.split(",")] } }

@@ -17,7 +17,7 @@ pub enum Quorum { Required, People(u64), Everyone }
 @derive(Copy, Eq, std.Json)
 pub struct Slot { pub span: Span, pub people: u64, pub worst: i64, pub total: i64 }
 
-priv const MOST_STARTS: u64 = 50_000
+const MOST_STARTS: u64 = 50_000
 priv const MOST_CHECKS: u64 = 500_000
 
 pub fn Quorum.count(q: Quorum, plan: Plan) -> u64 fails { Error } {
@@ -27,6 +27,10 @@ pub fn Quorum.count(q: Quorum, plan: Plan) -> u64 fails { Error } {
         .Everyone => people,
         .People(n) => if n >= required && n <= people { n } else { fail .OutOfRange { what: "the quorum of people", low: required.to_i64(), high: people.to_i64() } },
     }
+}
+
+fn Search.check_limit(s: Search, most: u64) fails { Error } {
+    if s.limit < 1 || s.limit > most { fail .OutOfRange { what: "the number of choices to show", low: 1, high: most.to_i64() } }
 }
 
 pub fn Search.organizer_hours(s: Search, sections: [Section]) -> Option<Spans> fails { Error } {

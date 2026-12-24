@@ -47,7 +47,7 @@ test "options that make no sense together or have no value are refused" {
             "busy 2026-03-07 2026-03-08 examples/press.ics --before -1", "busy 2026-03-07 2026-03-08 examples/press.ics --after", "busy 2026-03-07 2026-03-08 examples/press.ics --find review",
             "busy 2026-03-07 2026-03-08 examples/press.ics --min 1", "free 2026-03-01 2026-03-03 --hours 01:00-25:00", "free 2026-03-01 2026-03-03 --work", "free 2026-03-01 2026-03-03 --work examples/missing.work",
             "free 2026-03-01 2026-03-10 --by week", "capacity 2026-03-01 2026-03-10 --by hour", "capacity 2026-03-01 2026-03-10 --by day --week-start TU",
-            "changes 2026-03-01 2026-03-02 a", "changes 2026-03-01 2026-03-02 a b c", "changes 2026-03-12 2026-03-13 examples/bench.ics examples/press.ics",
+            "changes 2026-03-01 2026-03-02 a", "changes 2026-03-01 2026-03-02 a b c", "changes 2026-03-01 2026-04-01 examples/press.ics examples/shift.ics --against examples/press.ics --against examples/press.ics", "changes 2026-03-12 2026-03-13 examples/bench.ics examples/press.ics",
             "freebusy 2026-03-01 2026-03-05 examples/press.ics", "freebusy 2026-03-01 2026-03-05 examples/press.ics --uid board"] {
             assert is_refused(line)
         }
@@ -62,13 +62,15 @@ test "meetings need a length, and holds need all of their words" {
         let suggest = "suggest 2026-03-09 2026-03-10 examples/press.team"
         assert is_refused(suggest) && !is_refused("$suggest --duration 60")
         for tail in ["--duration 20", "--min 5", "--step 0", "--everyone --quorum 2", "--quorum 1", "--quorum 4", "--zone", "--unknown 1", "--max-missed 1", "--at 09:00", "--days MO,MO", "--days X",
-            "--hours 12:00-12:00", "--hold 1", "--uid only", "--title no", "--hold 0 --uid a --stamp 2026-02-23T16:00Z --title b", "--hold 99 --uid a --stamp 2026-02-23T16:00Z --title b"] {
+            "--hours 12:00-12:00", "--limit 0", "--hold 1", "--uid only", "--title no", "--hold 0 --uid a --stamp 2026-02-23T16:00Z --title b", "--hold 99 --uid a --stamp 2026-02-23T16:00Z --title b",
+            "--hold 1 --uid a --stamp 2026-02-23T16:00Z --title b --json"] {
             assert is_refused("$suggest --duration 60 $tail")
         }
         for line in ["together 2026-03-01 2026-03-02 examples/press.team --overlap", "weekly 2026-03-02 2026-04-06 examples/edition.team --duration 30 --max-missed -1",
             "rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60 --limit 1", "rotate 2026-02-23 2026-04-06 examples/rotation.team --duration 60 --hold 2 --uid a --stamp 2026-02-23T16:00Z --title b",
             "appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --quorum 1", "appointments 2026-03-02 2026-03-04 examples/consult.team --duration 25 --guest box",
-            "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --at 15:00 --hours 09:00-10:00", "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --hold 1",
+            "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --at 15:00 --hours 09:00-10:00", "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --at 15:00 --step 5",
+            "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --limit 21", "why 2026-03-02 2026-03-03 examples/workshop.team --duration 45 --hold 1",
             "planner 2026-03-02 2026-03-04 examples/workshop.team", "planner 2026-03-02 2026-03-04 examples/workshop.team --json --html x.html", "planner 2026-03-02 2026-03-04 examples/workshop.team --json --replace"] {
             assert is_refused(line)
         }
@@ -89,9 +91,9 @@ test "one guest can get an appointment file of their own" {
 test "dates, weeks and clocks outside the calendar are refused" {
     provide { std.sys.SystemFs } {
         for line in ["date", "date 9999-12-31 --add 1", "date 2024-01-01 --add", "date 2024-01-01 --add --1", "date 2000-01-01 --add 1 --add 2",
-            "week 2021-W53", "week 2020-W53 --sum", "month", "month 2024-2", "month 2024", "month 0000-01", "month 2014-13", "year 0", "year 2001-02", "year 10000", "move 2020-03-02", "move 2020-03-02 1 --work",
+            "week 2021-W53", "week 2020-W53 --sum", "month", "month 2024-2", "month 2024", "month 0000-01", "month 2014-13", "year 0", "year 26", "year 2001-02", "year 10000", "move 2020-03-02", "move 2020-03-02 1 --work",
             "move 2010-01-01 1.5", "span 2020-03-03 2020-03-02", "convert", "convert 2026-03-05T00:00", "convert 2026-03-05T00:00 UTC --fold", "convert 2026-03-05T00:00 UTC UTC", "at 0", "at 0 UTC --gap forward",
-            "at 253402300800 UTC", "at 253402300799 Asia/Tokyo", "at 0 --wrong", "at 0 Bay/Hill", "at 0 Bay/Hill --calendar examples/press.ics", "transitions UTC 2000 --txt", "transitions UTC 0"] {
+            "at 253402300800 UTC", "at 253402300799 Asia/Tokyo", "at 0 --wrong", "at 0 Bay/Hill", "at 0 Bay/Hill --calendar examples/press.ics", "transitions UTC 2000 --txt", "transitions UTC 0", "transitions UTC 26", "at 0 posixrules"] {
             assert is_refused(line)
         }
     }

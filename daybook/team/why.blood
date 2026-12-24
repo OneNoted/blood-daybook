@@ -140,7 +140,7 @@ fn Plan.probes(p: Plan, search: Search, at: Option<i64>, zone: Zone) -> Probes f
 }
 
 pub fn Plan.why(p: Plan, search: Search, at: Option<i64>, atlas: Atlas) -> Diagnosis fails { Error } {
-    if search.limit > MOST_TRIALS { fail .TooMany { what: "examined times to show", most: MOST_TRIALS } }
+    search.check_limit(MOST_TRIALS)?
     let quorum = search.quorum.count(p)?
     let zone = atlas.zone(p.zone)
     let probes = p.probes(search, at, zone)?

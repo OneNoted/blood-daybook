@@ -78,7 +78,7 @@ fn Plan.weekly_times(p: Plan, search: Search, quorum: u64, zone: Zone) -> Vec<We
 
 pub fn Plan.weekly(p: Plan, search: Search, misses: u64, atlas: Atlas) -> WeeklyView fails { Error } {
     let weeks = p.window.weeks(misses)?
-    if search.limit > MOST_CHOICES { fail .TooMany { what: "weekly choices", most: MOST_CHOICES } }
+    search.check_limit(MOST_CHOICES)?
     let quorum = search.quorum.count(p)?
     let zone = atlas.zone(p.zone)
     let times = p.weekly_times(search, quorum, zone)?

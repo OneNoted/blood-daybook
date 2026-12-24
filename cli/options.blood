@@ -58,8 +58,8 @@ fn open_work(path: Option<str>) -> daybook.WorkCalendar needs { std.sys.Fs } fai
 struct GridOptions {
     @cli.Command(value_name: "MINUTES", help: "Length of the meeting")
     duration: Arg<Minutes>
-    @cli.Command(value_name: "MINUTES", help: "Distance between possible starts", default: "15")
-    step: Arg<Minutes>
+    @cli.Command(value_name: "MINUTES", help: "Distance between possible starts (default: 15)")
+    step: Option<Arg<Minutes>>
     @cli.Command(value_name: "DAYS", help: "Weekdays to use, such as MO,TU")
     days: Option<Arg<daybook.Weekdays>>
     @cli.Command(value_name: "HOURS", help: "Hours to use on the organizer's clock, such as 10:00-16:00")
@@ -68,7 +68,7 @@ struct GridOptions {
 
 fn GridOptions.search(o: GridOptions) -> daybook.Search {
     daybook.Search {
-        duration: o.duration.value.seconds, step: o.step.value.seconds,
+        duration: o.duration.value.seconds, step: if o.step is .Some(step) { step.value.seconds } else { 900 },
         days: if o.days is .Some(days) { days.value } else { daybook.EVERY_DAY },
         shifts: if o.hours is .Some(hours) { .Some(hours.value.spans.clone()) } else { .None },
     }
@@ -106,8 +106,9 @@ struct HoldOptions {
 
 struct HoldRequest { rank: u64, hold: daybook.Hold }
 
-fn HoldOptions.request(o: HoldOptions) -> Option<HoldRequest> {
+fn HoldOptions.request(o: HoldOptions, format: Format) -> Option<HoldRequest> fails { daybook.Error } {
     let rank = o.hold ?? return .None
+    if format != .Text { fail .Together { one: "--hold", other: "--json or --csv" } }
     let uid = o.uid.clone() ?? return .None
     let title = o.title.clone() ?? return .None
     let stamp = o.stamp ?? return .None
