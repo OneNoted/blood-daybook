@@ -1,0 +1,5 @@
+Package {
+    name: "daybook.site"
+    deps: [Dep { name: "daybook" }]
+    ffi: Ffi { symbols: ["daybook_*"] }
+}

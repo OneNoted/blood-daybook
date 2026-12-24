@@ -1,0 +1,48 @@
+namespace daybook.site
+
+priv const FOLDER: str = "/usr/share/zoneinfo"
+
+priv fn request(team: str, first: str, minutes: i64, calendar: str) -> Request needs { std.sys.Fs } fails { std.sys.IoError, daybook.Error } {
+    let files: Vec<File> = [File { path: "/board/0/visits.ics", base64: std.enc.base64_str(std.bytes.of_str(calendar), .Standard) }]
+    for zone in ["Europe/Stockholm", "Asia/Kolkata", "America/New_York"] {
+        files.push(File { path: "$FOLDER/$zone", base64: std.enc.base64_str(std.sys.Fs.read("$FOLDER/$zone")?, .Standard) })
+    }
+    Request { team: team.clone(), files, first: daybook.Day.parse(first)?, days: 7, minutes, fragment: "#full=1", gesture: .None, uid: "board", now: 0 }
+}
+
+priv fn five() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { std.sys.Fs.read_text("examples/five.team")? }
+
+priv fn shown(request: Request) -> Board fails { std.json.Bad } { std.json.decode<Board>(answer(std.bytes.of_str(std.json.encode(request))))? }
+
+priv fn starts(board: Board) -> Vec<u64> { [day.starts for day in board.screen.week] }
+
+test "the five people of the example can meet on three days" {
+    provide { std.sys.SystemFs } {
+        let board = shown(request(five()?, "2027-01-11", 45, "")?)?
+        assert starts(board) == [0, 2, 4, 6, 0, 0, 0]
+        assert board.screen.date == "Tuesday, 12 January" && board.offsets == [3600, 3600, 19_800, -18_000, -18_000] && board.miss is .None
+        assert [guest.hours.clone() for guest in board.screen.people] == ["15:30–16:15", "15:30–16:15", "20:00–20:45", "09:30–10:15", "09:30–10:15"]
+    }
+}
+
+test "a day without a time names the nearest miss" {
+    provide { std.sys.SystemFs } {
+        let monday = request(five()?, "2027-01-11", 45, "")?
+        monday.gesture = .Some("date=0")
+        let board = shown(monday)?
+        let .Some(miss) = board.miss else { assert false; return }
+        assert board.screen.meeting is .None && board.screen.advice is .Some(_)
+        assert miss.barriers.len() == 1 && miss.barriers[0].member.id == "emil" && miss.slot.start == "2027-01-11T14:30:00+01:00"
+    }
+}
+
+test "calendar files count as busy time, and a mistake names its file" {
+    provide { std.sys.SystemFs } {
+        let team = "${five()?}calendar 0/visits.ics\n"
+        let visits = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTAMP:20270101T000000Z\r\nDTSTART:20270112T140000Z\r\nDTEND:20270112T160000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        assert starts(shown(request(team, "2027-01-11", 45, visits)?)?) == [0, 0, 4, 6, 0, 0, 0]
+        let broken = answer(std.bytes.of_str(std.json.encode(request(team, "2027-01-11", 45, "BEGIN:VCALENDAR\nnonsense\n")?)))
+        assert broken == "{\"error\":\"/board/0/visits.ics:2: expected NAME:VALUE, found 'nonsense'\"}"
+        assert answer(std.bytes.of_str("{")).starts_with("{\"error\":\"the request cannot be read at byte ")
+    }
+}

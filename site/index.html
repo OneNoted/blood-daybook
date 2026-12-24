@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook: find a meeting time across time zones</title>
+<meta name="description" content="Set everyone's hours, mark when they are busy or drop in an .ics calendar, and see when all can meet. Free, no account, nothing is uploaded.">
+<link rel="canonical" href="https://onenoted.github.io/blood-daybook/">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ff8f57">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Daybook">
+<meta property="og:title" content="Daybook: find a meeting time across time zones">
+<meta property="og:description" content="Set everyone's hours, mark when they are busy or drop in an .ics calendar, and see when all can meet.">
+<meta property="og:url" content="https://onenoted.github.io/blood-daybook/">
+<meta property="og:image" content="https://onenoted.github.io/blood-daybook/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The working days of five people in Stockholm, Kolkata and New York, and a ribbon through the one hour that suits them all">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="preload" href="besley.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="board.wasm" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="team.js">
+<link rel="modulepreload" href="engine.js">
+<link rel="modulepreload" href="screen.js">
+<script type="module" src="app.js"></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://onenoted.github.io/blood-daybook/#program",
+      "name": "Daybook",
+      "url": "https://onenoted.github.io/blood-daybook/",
+      "image": "https://onenoted.github.io/blood-daybook/card.png",
+      "description": "Finds meeting times for people in different time zones from working hours and iCalendar files, in the browser or in a terminal.",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Linux, macOS, any browser with WebAssembly",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "Daybook source code",
+      "codeRepository": "https://github.com/OneNoted/blood-daybook",
+      "programmingLanguage": "Blood",
+      "targetProduct": { "@id": "https://onenoted.github.io/blood-daybook/#program" }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<header class="cover">
+  <div class="wide top">
+    <p class="brand"><img src="mark.svg" alt="" width="34" height="34">Daybook</p>
+    <nav aria-label="Main">
+      <a href="planner/">Full planner</a>
+      <a href="#terminal">Command line</a>
+      <a href="https://github.com/OneNoted/blood-daybook/tree/main/docs">Docs</a>
+      <a href="https://github.com/OneNoted/blood-daybook">Source</a>
+    </nav>
+  </div>
+  <div class="wide pitch">
+    <h1>Find a time that works for everyone</h1>
+    <p><span class="extra">Five people in three time zones. </span>Pull at either end of a green day to change when somebody works, or draw across it to mark them busy. The ribbon goes to the first time that suits them all.</p>
+  </div>
+  <section class="wide" id="board" aria-label="Meeting board">
+    <div class="page">
+      <div class="bar">
+        <div class="turn">
+          <button id="back" data-wait disabled aria-label="Previous week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+          <button id="on" data-wait disabled aria-label="Next week"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+          <span id="week">Next week</span>
+        </div>
+        <label><span>Length</span>
+          <select id="length" data-wait disabled>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+            <option value="45" selected>45 minutes</option>
+            <option value="60">1 hour</option>
+            <option value="90">1.5 hours</option>
+            <option value="120">2 hours</option>
+            <option value="180">3 hours</option>
+          </select>
+        </label>
+        <label><span>Shown in</span>
+          <select id="clock" data-wait disabled><option>Stockholm</option></select>
+        </label>
+      </div>
+      <div id="days" role="group" aria-label="Day"></div>
+      <div class="chart">
+        <div id="scale" aria-hidden="true"></div>
+        <ol id="lanes">
+          <li><span class="who"><b>Astrid</b><span class="city">Stockholm</span></span><span class="local"></span><span class="track">08:00 to 17:00</span></li>
+          <li><span class="who"><b>Emil</b><span class="city">Stockholm</span></span><span class="local"></span><span class="track">08:30 to 17:00</span></li>
+          <li><span class="who"><b>Priya</b><span class="city">Kolkata</span></span><span class="local"></span><span class="track">12:00 to 21:00</span></li>
+          <li><span class="who"><b>Marcus</b><span class="city">New York</span></span><span class="local"></span><span class="track">08:30 to 17:30</span></li>
+          <li><span class="who"><b>Dana</b><span class="city">New York</span></span><span class="local"></span><span class="track">08:00 to 16:30</span></li>
+        </ol>
+        <div class="over" aria-hidden="true">
+          <div id="shared"></div>
+          <div id="ribbon" hidden></div>
+        </div>
+      </div>
+      <div class="foot">
+        <button id="add" data-wait disabled>Add a person</button>
+        <button id="undo" disabled>Undo</button>
+        <button id="share" data-wait disabled>Copy link to this board</button>
+      </div>
+    </div>
+    <div class="answer">
+      <div>
+        <h2 id="when">Five people, one board</h2>
+        <p id="how">Priya’s evening in Kolkata is Marcus’s morning in New York. The board looks for the hour in between.</p>
+        <noscript><p>The board needs JavaScript. The <a href="#terminal">program for the command line</a> does the same work without it.</p></noscript>
+      </div>
+      <div class="deeds">
+        <button id="save" hidden>Save as .ics</button>
+        <button id="copy" hidden>Copy everyone’s times</button>
+      </div>
+      <p class="others"><span id="also"></span><span id="choices"></span></p>
+    </div>
+    <p id="spoken" class="unseen" aria-live="polite"></p>
+  </section>
+</header>
+
+<div id="editor" popover aria-label="Change a person">
+  <label>Name <input id="name" autocomplete="off" maxlength="60"></label>
+  <label>City <select id="city"></select></label>
+  <fieldset>
+    <legend>Works</legend>
+    <input id="from" type="time" step="900" aria-label="From"> to <input id="to" type="time" step="900" aria-label="To">
+    <div id="workdays">
+      <label><input type="checkbox" value="MO">Mon</label>
+      <label><input type="checkbox" value="TU">Tue</label>
+      <label><input type="checkbox" value="WE">Wed</label>
+      <label><input type="checkbox" value="TH">Thu</label>
+      <label><input type="checkbox" value="FR">Fri</label>
+      <label><input type="checkbox" value="SA">Sat</label>
+      <label><input type="checkbox" value="SU">Sun</label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Busy every week</legend>
+    <ul id="busy"></ul>
+    <div class="mark">
+      <select id="busy-day" aria-label="Day">
+        <option value="MO">Mon</option>
+        <option value="TU">Tue</option>
+        <option value="WE">Wed</option>
+        <option value="TH">Thu</option>
+        <option value="FR">Fri</option>
+        <option value="SA">Sat</option>
+        <option value="SU">Sun</option>
+      </select>
+      <input id="busy-from" type="time" step="900" value="12:00" aria-label="Busy from">
+      <input id="busy-to" type="time" step="900" value="13:00" aria-label="Busy to">
+      <button id="mark">Add</button>
+    </div>
+  </fieldset>
+  <label class="file">Calendar file (.ics) <input id="calendar" type="file" accept=".ics,.ical,.ifb,text/calendar" multiple></label>
+  <label class="check"><input id="optional" type="checkbox"> The meeting can happen without them</label>
+  <div class="end">
+    <button id="remove">Remove from the board</button>
+    <button popovertarget="editor" popovertargetaction="hide">Done</button>
+  </div>
+</div>
+<div id="notice" role="status" hidden></div>
+
+<main>
+  <section class="wide files">
+    <h2>Real calendars go in as files</h2>
+    <div>
+      <p>Drop an <code>.ics</code> file on somebody’s row and their appointments turn into busy time. Google Calendar, Outlook and Apple Calendar can all export one. Repeating events, exceptions, moved appointments and all-day events are read, each in its own time zone.</p>
+      <p>The file stays in this tab. The page has no server behind it. All it loads later is the list of cities and the clocks of those you pick.</p>
+    </div>
+  </section>
+
+  <section class="send">
+    <div class="wide">
+      <h2>Send everyone the choice</h2>
+      <p>The command line program writes web pages too. Each is one HTML file that opens without a connection, so you can send it like any other file.</p>
+      <figure>
+        <a href="planner/"><img src="planner.webp" alt="The planner of a print shop: a week of days with the number of possible starts, five rows of hours, and the best time in a blue panel" width="1280" height="860" loading="lazy"></a>
+        <figcaption><a href="planner/">Open the planner of a print shop</a>. Four weeks, four people and a room. Whoever gets it can switch between the clocks, ask for a longer meeting or for more people, and save the time as a calendar event. {{planner-size}} KB.</figcaption>
+      </figure>
+      <figure>
+        <a href="agenda/"><img src="agenda.webp" alt="The calendar of a spring fair: a month of colored events, and next to it the program of 28 March with its overlaps" width="1280" height="860" loading="lazy"></a>
+        <figcaption><a href="agenda/">Open the calendar of a spring fair</a>. Four <code>.ics</code> files on one page, with overlaps marked, a search field, and a program for each day to print. {{agenda-size}} KB.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wide" id="terminal">
+    <h2>The same five people in a terminal</h2>
+    <p>The board is a plain text file underneath, and the command line program reads it. Change something above and this file changes with it.</p>
+    <div class="pair">
+      <div>
+        <pre id="team-file" tabindex="0" aria-label="Team file">
+{{team}}
+</pre>
+        <button id="save-team" data-wait disabled>Save five.team</button>
+      </div>
+      <pre tabindex="0" aria-label="Terminal session">
+{{session}}
+</pre>
+    </div>
+    <p>Preferred hours, rooms, days off and breathing space around appointments go into the same file. The <a href="https://github.com/OneNoted/blood-daybook/blob/main/docs/teams.md">guide to team files</a> has them all.</p>
+  </section>
+
+  <section class="wide more">
+    <h2>When one good time is not enough</h2>
+    <dl>
+      <div><dt>We meet every week.</dt><dd><a href="https://github.com/OneNoted/blood-daybook/blob/main/docs/weekly.md"><code>daybook weekly</code></a> looks for one time that holds in each week, also in March, when New York has changed its clocks and Stockholm has not.</dd></div>
+      <div><dt>It is always me who gets up early.</dt><dd><a href="https://github.com/OneNoted/blood-daybook/blob/main/docs/rotation.md"><code>daybook rotate</code></a> moves the meeting from week to week, so that nobody misses more of them, or spends more time outside their preferred hours, than needed.</dd></div>
+      <div><dt>Nothing fits.</dt><dd><a href="https://github.com/OneNoted/blood-daybook/blob/main/docs/diagnostics.md"><code>daybook why</code></a> names who is in the way at the times that come closest, and for how many minutes.</dd></div>
+      <div><dt>I see eight people, one after the other.</dt><dd><a href="https://github.com/OneNoted/blood-daybook/blob/main/docs/appointments.md"><code>daybook appointments</code></a> gives every guest a slot of their own, with a pause in between.</dd></div>
+      <div><dt>They only have to know when I am busy.</dt><dd><a href="https://github.com/OneNoted/blood-daybook/blob/main/docs/freebusy.md"><code>daybook freebusy</code></a> writes a calendar file with busy times and no titles, places or names.</dd></div>
+      <div><dt>How much of the month is left?</dt><dd><a href="https://github.com/OneNoted/blood-daybook/blob/main/docs/capacity.md"><code>daybook capacity</code></a> adds up free and booked hours by day, week or month.</dd></div>
+    </dl>
+  </section>
+
+  <section class="wide" id="install">
+    <h2>Install</h2>
+    <p>The board needs nothing but this page. For the command line, take the program for Linux or an Apple silicon Mac from the <a href="https://github.com/OneNoted/blood-daybook/releases/latest">latest release</a>:</p>
+<pre tabindex="0">
+curl -fLO https://github.com/OneNoted/blood-daybook/releases/latest/download/daybook-linux-x86_64.tar.gz
+tar -xzf daybook-linux-x86_64.tar.gz
+daybook/daybook --help
+</pre>
+    <p>The other two files are <code>daybook-linux-arm64.tar.gz</code> and <code>daybook-macos-arm64.tar.gz</code>. Or build it with <a href="https://blood-lang.org">Blood</a> and Clang:</p>
+<pre tabindex="0">
+git clone https://github.com/OneNoted/blood-daybook
+cd blood-daybook
+blood pkg update
+mkdir -p build
+blood build -o build/daybook
+</pre>
+  </section>
+
+  <section class="wide" id="how-it-works">
+    <h2>How it works</h2>
+    <div class="columns">
+      <p>Working hours, busy times and preferences become spans of seconds on one line. Daybook cuts the spans of all required people against each other, tries a start every 15 minutes in what is left, and ranks the starts: most people first, then the least time outside anybody’s preferred hours, then the earliest.</p>
+      <p>A local time can happen twice or not at all when clocks change. Daybook has a type for that: <code>convert</code> asks which one you mean, and a weekly meeting that falls into the missing hour counts as missed. The time zones agree with Python’s <code>zoneinfo</code> for 598 zones at 38,272 moments, and 600 random recurrence rules give the same 81,718 dates as <code>dateutil</code>.</p>
+      <p>The program, the planner pages and this board share one library in <a href="https://blood-lang.org">Blood</a>. For the board it is compiled to {{size}} KB of WebAssembly. In Blood, a function that opens a file has to say so in its signature, and the compiler checks it. The functions that do the planning have no such line.</p>
+    </div>
+  </section>
+
+  <section class="wide" id="limits">
+    <h2>Limits</h2>
+    <ul>
+      <li>Daybook does not log in to calendars and does not send invitations. It reads files and writes files.</li>
+      <li>The board looks at one week and at busy times that repeat every week. The command line searches up to 366 days.</li>
+      <li>A team can have 32 people and rooms, the board twelve people.</li>
+      <li>It knows no public holidays. You can list closed days in a file.</li>
+      <li>Blood is pre-alpha, and a new compiler can break the build.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <div class="wide">
+    <p>Daybook is one of <a href="https://github.com/OneNoted/blood-transfusions-boogaloo">24 programs written in Blood</a>. <a href="https://onenoted.github.io/blood-quarry/">Quarry</a> runs SQL on the CSV files that Daybook prints. <a href="https://onenoted.github.io/blood-nightjar/">Nightjar</a> plans the journey to the meeting on a public transport timetable. <a href="https://onenoted.github.io/blood-galley/">Galley</a> typesets the minutes.</p>
+    <p><a href="https://github.com/OneNoted/blood-daybook">Source on GitHub</a> <a href="https://github.com/OneNoted/blood-daybook/issues">Report a problem</a></p>
+  </div>
+</footer>
+</body>
+</html>

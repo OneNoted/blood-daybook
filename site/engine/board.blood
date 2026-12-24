@@ -1,0 +1,73 @@
+namespace daybook.site
+
+@derive(std.Json)
+priv struct File { path: str, base64: str }
+
+@derive(std.Json)
+priv struct Request {
+    team: str
+    files: Vec<File>
+    first: daybook.Day
+    days: i64
+    minutes: i64
+    fragment: str
+    gesture: Option<str>
+    uid: str
+    now: i64
+}
+
+@derive(std.Json)
+priv struct Board { screen: daybook.Screen, offsets: Vec<i64>, miss: Option<daybook.ProposedTime> }
+
+@derive(std.Json)
+priv struct Refusal { error: str }
+
+priv const TEAM: str = "/board/team"
+
+priv fn Request.open_files(r: Request) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    for file in r.files {
+        std.sys.Fs.make_dir_all(std.path.parent(file.path) ?? "/")?
+        std.sys.Fs.write(file.path, std.enc.base64_decode_vec(file.base64, .Standard)?)?
+    }
+    std.sys.Fs.make_dir_all("/board")?
+    std.sys.Fs.write(TEAM, std.bytes.of_str(r.team))?
+}
+
+priv fn Request.board(r: Request) -> Board needs { std.sys.Fs } fails { daybook.Error } {
+    let atlas = daybook.Atlas.new()
+    let team = daybook.Team.open(TEAM, mut atlas)?
+    let plan = daybook.Plan.open(team, team.zone, r.first, r.first.plus(r.days), mut atlas)?
+    let search = daybook.Search { duration: 60 * r.minutes, limit: 1 }
+    let planner = plan.planner([search.duration], search.step, atlas)?
+    let request = daybook.ScreenRequest { planner, fragment: r.fragment.clone(), gesture: r.gesture.clone(), uid: r.uid.clone(), now: r.now }
+    let screen = request.answer()?
+    let shown = screen.week.find_index({ day => day.name == screen.date }) ?? 0
+    let day = screen.week[shown].date
+    let noon = atlas.zone(team.zone).instant(day.at(43_200))?
+    let offsets = [atlas.zone(member.zone).offset(noon).seconds for member in team.members]
+    if screen.meeting is .Some(_) { return Board { screen, offsets, miss: .None } }
+    let nearest = daybook.Plan.open(team, team.zone, day, day.plus(1), mut atlas)?.why(search, .None, atlas)?.choices
+    Board { screen, offsets, miss: nearest.get_cloned(0) }
+}
+
+fn answer(text: [u8]) -> str {
+    provide { std.sys.MemFs } {
+        try {
+            let request = std.json.decode_bytes<Request>(text)?
+            request.open_files()?
+            std.json.encode(request.board()?)
+        } catch {
+            std.json.Bad { at, .. } => std.json.encode(Refusal { error: "the request cannot be read at byte $at" }),
+            std.sys.IoError { path, .. } => std.json.encode(Refusal { error: "$path cannot be kept" }),
+            std.Malformed { .. } => std.json.encode(Refusal { error: "a file is not in base64" }),
+            error => std.json.encode(Refusal { error: error.message() }),
+        }
+    }
+}
+
+@export("daybook_board")
+pub fn board(request: [u8], mut reply: [u8]) -> u32 {
+    let text = answer(request)
+    if text.len() <= reply.len() { let _ = reply.copy_bytes(text) }
+    text.len().to_u32()
+}

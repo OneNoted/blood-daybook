@@ -4,7 +4,7 @@ run = "blood check"
 
 [tasks.lint]
 description = "Lint our own packages"
-run = "blood lint cli daybook web"
+run = "blood lint cli daybook web site/engine"
 
 [tasks.test]
 description = "Run every test"
@@ -36,6 +36,10 @@ run = [
     "build/daybook agenda 2026-03-01 2026-04-13 examples/spring-fair.ics examples/workshops.ics examples/reading-final.ics examples/reading-desk.ics --zone Europe/Stockholm --title 'Spring print fair' --html build/reading-room.html --replace",
 ]
 
+[tasks.site]
+description = "Build the web page into build/site"
+run = "site/build.sh"
+
 [tasks.verify]
 description = "Compare zones and recurrences with Python's zoneinfo and dateutil, needs uv"
 depends = ["build"]
@@ -44,7 +48,12 @@ run = [
     "uv run --no-project --with python-dateutil tests/oracle/recurrence.py build/daybook",
 ]
 
+[tasks.test-site]
+description = "Use the web page in a headless Chromium, needs Bun"
+depends = ["site"]
+run = "bun tests/browser/board.mjs"
+
 [tasks.test-demo]
-description = "Click through the pages in a headless Chromium"
+description = "Click through the planner and the calendar page in a headless Chromium"
 depends = ["build"]
 run = "tests/browser/run.sh build/daybook"
