@@ -89,9 +89,9 @@ test "the search finds the fairest of all schedules" {
 
 test "the search stops at its limits" {
     provide { std.sys.SystemFs } {
-        let (plan, atlas) = plan("team UTC Review\nmember a required UTC A\nhours MO 08:00-12:00\nprefer MO 08:00-09:45", "2026-03-02", 28)?
-        let found = weeks(plan, search(60, 30), 1, atlas)?
-        assert (try fairest_path(found, 1, RotationLimits { states: 1 })) is .Err(_) && (try fairest_path(found, 1, RotationLimits { steps: 2 })) is .Err(_)
+        let (plan, atlas) = plan("team UTC Review\nmember a required UTC A\nhours MO 08:00-12:00\nprefer MO 08:00-09:45\nmember b required UTC B\nhours MO 08:00-12:00\nprefer MO 10:00-11:30", "2026-03-02", 28)?
+        let found = weeks(plan, search(60, 30), 2, atlas)?
+        assert (try fairest_path(found, 2, RotationLimits { states: 1 })) is .Err(_) && (try fairest_path(found, 2, RotationLimits { steps: 2 })) is .Err(_)
     }
 }
 
