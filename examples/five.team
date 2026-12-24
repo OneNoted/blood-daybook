@@ -1,0 +1,33 @@
+team Europe/Stockholm Tide table
+
+member astrid required Europe/Stockholm Astrid
+hours MO,TU,WE,TH,FR 08:00-17:00
+busy MO 09:00-10:30
+busy TU 10:00-11:30
+busy TH 13:00-14:00
+
+member emil required Europe/Stockholm Emil
+hours MO,TU,WE,TH,FR 08:30-17:00
+busy MO 14:30-16:30
+busy TU 14:00-15:30
+busy WE 09:00-11:00
+busy FR 13:00-17:00
+
+member priya required Asia/Kolkata Priya
+hours MO,TU,WE,TH,FR 12:00-21:00
+busy MO 13:00-14:30
+busy TU 16:00-17:00
+busy TH 13:00-15:00
+
+member marcus required America/New_York Marcus
+hours MO,TU,WE,TH,FR 08:30-17:30
+busy MO 11:00-12:00
+busy TU 12:30-14:00
+busy WE 10:00-11:00
+busy TH 15:00-16:00
+
+member dana required America/New_York Dana
+hours MO,TU,WE,TH,FR 08:00-16:30
+busy TU 11:00-12:00
+busy WE 13:00-14:30
+busy TH 11:30-12:30

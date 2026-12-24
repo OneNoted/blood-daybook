@@ -37,6 +37,7 @@ work 09:00-18:00 press.work
 ```
 
 - A member needs weekly `hours` or `work HOURS FILE`. Each weekday may be assigned once. `work` uses a [working calendar](calendar.md) with the given hours on every open day. Place it before date overrides.
+- `busy WEEKDAYS HOURS` takes the same hours out of every week, such as `busy TU,TH 12:00-13:00` for lunch. It works like a repeating event in a calendar file, so the buffers apply to it. Each weekday may appear once, with several ranges separated by commas.
 - `date DATE closed` replaces that day’s shifts with none. `date DATE HOURS` supplies replacements. Each override is unique, including decisions in a work file. Split and overnight shifts use the [opening-hour rules](availability.md).
 - `prefer WEEKDAYS HOURS` is optional. Without it, every available moment counts as preferred. With it, only the specified weekly periods qualify, even on dates with changed shifts. A preference never opens a closed shift.
 - A member can have zero or more `calendar FILE` lines. Relative paths resolve beside the team file. The rest of the line is the path, including any spaces. Floating and all-day events follow the member’s clock. [Free/busy coverage](freebusy.md) must include the search and any extra time needed for buffers.

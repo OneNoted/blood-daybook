@@ -11,6 +11,7 @@ pub struct Member {
     pub zone: ZoneId
     pub calendars: Vec<str>
     pub hours: Hours
+    pub busy: Hours
     pub preferred: Option<Hours>
     pub buffers: Buffers
 }
@@ -65,7 +66,7 @@ priv fn Team.read_line(mut t: Team, line: str, folder: str, mut said: Said, mut 
         let role = cut_word(mut rest)
         let role = std.FromName.from_name<Role>(role) ?? fail .Expected { what: "required, optional or resource", found: role.clone() }
         let zone = atlas.open(cut_word(mut rest))?
-        t.members.push(Member { id, label: named(rest)?, role, zone, calendars: [], hours: Hours.none(), preferred: .None, buffers: Buffers {} })
+        t.members.push(Member { id, label: named(rest)?, role, zone, calendars: [], hours: Hours.none(), busy: Hours.none(), preferred: .None, buffers: Buffers {} })
         said = Said {}
         return
     }
@@ -89,6 +90,7 @@ priv fn Member.read_line(mut m: Member, word: str, move rest: str, folder: str, 
             if said.work { fail .Together { one: "hours", other: "work" } }
             m.hours.add_days(Weekdays.parse(cut_word(mut rest))?, parse_shifts(rest)?)?
         }
+        "busy" => m.busy.add_days(Weekdays.parse(cut_word(mut rest))?, parse_shifts(rest)?)?,
         "work" => {
             if said.work || m.hours.has_week() || m.hours.exceptions() > 0 { fail .Impossible("'work HOURS FILE' stands once, instead of hours and before any date") }
             let shifts = parse_shifts(cut_word(mut rest))?
@@ -114,7 +116,7 @@ priv fn Member.read_line(mut m: Member, word: str, move rest: str, folder: str, 
             m.buffers.ignore_tentative = rest == "ignore"
             said.tentative = true
         }
-        _ => fail .Expected { what: "member, calendar, hours, work, prefer, date, buffer or tentative", found: word.clone() },
+        _ => fail .Expected { what: "member, calendar, hours, work, prefer, busy, date, buffer or tentative", found: word.clone() },
     }
 }
 

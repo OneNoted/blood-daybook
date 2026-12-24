@@ -3,9 +3,9 @@ async function unpack(base64) {
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
 }
 
-async function loadScreen(module) {
+async function loadScreen(module, name = "daybook_screen") {
   const { instance } = await WebAssembly.instantiate(module)
-  const { memory, blood_alloc, blood_free, daybook_screen } = instance.exports
+  const { memory, blood_alloc, blood_free, [name]: answer } = instance.exports
   const reserve = (size, use) => {
     const at = blood_alloc(size, 16) >>> 0
     if (at === 0) throw new RangeError("The planner is out of memory")
@@ -20,7 +20,7 @@ async function loadScreen(module) {
     return reserve(bytes.length, from => {
       new Uint8Array(memory.buffer, from, bytes.length).set(bytes)
       const attempt = room => reserve(room, to => {
-        const size = daybook_screen(from, bytes.length, to, room) >>> 0
+        const size = answer(from, bytes.length, to, room) >>> 0
         if (size > room) return attempt(size)
         const reply = JSON.parse(new TextDecoder().decode(new Uint8Array(memory.buffer, to, size)))
         if (reply.error) throw new Error(reply.error)

@@ -37,7 +37,8 @@ priv fn Member.seat(m: Member, window: Window, mut atlas: Atlas) -> Seat needs {
     let agenda = Agenda.open(m.calendars, m.zone, window.clone(), .Some(m.buffers), mut atlas)?
     let sections = atlas.zone(m.zone).sections(window.outer())
     let open = m.hours.open(sections)?.overlap(window.spans)
-    let free = open.minus(agenda.load().busy())
+    let around = atlas.zone(m.zone).sections(window.outer().widen(m.buffers.after, m.buffers.before))
+    let free = open.minus(agenda.load().busy()).minus(m.busy.open(around)?.widen(m.buffers))
     let preferred = if m.preferred is .Some(hours) { free.overlap(hours.open(sections)?) } else { free.clone() }
     Seat { member: m.person(atlas), open, free, preferred }
 }

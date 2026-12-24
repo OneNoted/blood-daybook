@@ -52,7 +52,7 @@ test "incomplete and ambiguous team files are refused" {
         let person = "team UTC Press\nmember a required UTC A\nhours MO 09:00-17:00\n"
         for extra in ["member a required UTC A\nhours MO 12:00-21:00", "member B required UTC B", "member b optional UTC B", "member b wrong UTC B",
             "member b resource UTC Bench\nhours MO 10:00-12:00\nprefer MO 10:00-11:00", "date 2026-04-04 closed\ndate 2026-04-04 10:00-12:00", "hours MO 09:00-17:00",
-            "calendar no.ics\ncalendar no.ics", "calendar", "buffer 5 10\nbuffer 0 0", "buffer 0 -7", "buffer 5", "tentative unknown", "work 12:00-19:00 press.work",
+            "calendar no.ics\ncalendar no.ics", "calendar", "busy", "busy MO", "busy MO 10:00-11:00\nbusy MO 12:00-13:00", "buffer 5 10\nbuffer 0 0", "buffer 0 -7", "buffer 5", "tentative unknown", "work 12:00-19:00 press.work",
             "team UTC Second title", "hours SA,SA 05:00-08:00", "member b required UTC"] {
             assert (try team("$person$extra")) is .Err(_)
         }
@@ -82,6 +82,22 @@ test "resources limit the shared time, optional members only the time for everyo
         assert shared.common_seconds == 14_400 && shared.all_seconds == 3600 && shared.usable_seconds == 14_400
         assert shared.members[0].preferred_free_seconds == 7200 && shared.members[0].free_seconds == 28_800
         assert shared.ranges.len() == 1 && shared.ranges[0].start_utc == "2026-03-09T11:00:00Z" && plan.together(true, 3601, atlas).ranges.is_empty()
+    }
+}
+
+test "busy lines take the same hours out of every week, with the buffers of the member" {
+    provide { std.sys.SystemFs } {
+        let text = "team UTC Desk\nmember a required Europe/Stockholm A\nhours MO,TU 09:00-17:00\nbusy MO 10:00-11:00,16:00-18:00\nbusy SU 23:00-09:30"
+        for (day, hour) in [("2026-03-23", 8i64), ("2026-03-30", 7)] {
+            let (days, _) = plan(text, day, 2)?
+            let start = Day.parse(day)?.at(0).seconds
+            assert days.shared(false).view().eq([Span { start: start + hour * 3600 + 1800, end: start + (hour + 1) * 3600 },
+                Span { start: start + (hour + 2) * 3600, end: start + (hour + 7) * 3600 }, Span { start: start + (hour + 24) * 3600, end: start + (hour + 32) * 3600 }])
+        }
+        let (roomy, _) = plan("$text\nbuffer 60 15", "2026-03-30", 1)?
+        assert roomy.shared(false).seconds() == 13_500 && roomy.shared(false).view()[0].start == instant("2026-03-30T09:15")?
+        let (monday, _) = plan("team UTC Desk\nmember a required UTC A\nhours MO 00:00-08:00\nbusy SU 22:00-24:00\nbuffer 0 30", "2026-03-30", 1)?
+        assert monday.shared(false).view()[0].start == instant("2026-03-30T00:30")?
     }
 }
 
