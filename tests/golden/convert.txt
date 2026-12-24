@@ -44,11 +44,11 @@ $ daybook convert 2011-12-30T12:00 Pacific/Apia --gap forward
 2011-12-30T22:00:00Z  Unix 1325282400  shifted 86400 s from 2011-12-30T12:00:00
   2011-12-31T12:00:00+14:00  Saturday  Pacific/Apia  +14
 
-$ daybook convert 1900-01-01T00:00 Europe/Amsterdam UTC Asia/Kathmandu
-1900-01-01T00:00:00Z  Unix -2208988800
-  1900-01-01T00:00:00+00:00  Monday  Europe/Amsterdam  WET
-  1900-01-01T00:00:00+00:00  Monday  UTC  UTC
-  1900-01-01T05:41:16+05:41:16  Monday  Asia/Kathmandu  LMT
+$ daybook convert 1900-01-01T00:00 Europe/Paris UTC Asia/Kathmandu
+1899-12-31T23:50:39Z  Unix -2208989361
+  1900-01-01T00:00:00+00:09:21  Monday  Europe/Paris  PMT
+  1899-12-31T23:50:39+00:00  Sunday  UTC  UTC
+  1900-01-01T05:31:55+05:41:16  Monday  Asia/Kathmandu  LMT
 
 $ daybook convert 2300-07-01T12:00 Europe/Stockholm America/Santiago Africa/Casablanca Asia/Gaza
 2300-07-01T10:00:00Z  Unix 10429466400
