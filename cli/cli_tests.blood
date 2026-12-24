@@ -37,11 +37,12 @@ test "the sessions in the README print what it shows" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let folder = std.r#test.TempDir.with_prefix("daybook")?
         defer std.r#test.TempDir.close_quiet(move folder)
-        let place = folder.join("")?
+        let page = folder.join("planner.html")?
         let count: u64 = 0
         for session in std.sys.Fs.read_text("README.md")?.split("```console\n$$ build/daybook ")[1..] {
             let pair = session.split_once("\n```")?.before.split_once("\n")?
-            assert run(pair.before.replace("build/", place))?.replace(place, "build/").trim_end() == pair.after.trim_end()
+            let output = run(pair.before.replace("build/planner.html", page))?
+            assert output.replace(page, "build/planner.html").trim_end() == pair.after.trim_end()
             count += 1
         }
         assert count == 3
