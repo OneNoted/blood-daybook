@@ -13,10 +13,11 @@ async function exercisePlanner() {
     id(name).dispatchEvent(new Event("change"))
   }
   const key = name => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }))
-  const count = { checks: 0, width: innerWidth, height: innerHeight }
+  const until = async ready => { while (!ready()) await new Promise(resume => setTimeout(resume, 20)) }
+  let checks = 0, start
   const check = (ok, reason) => {
     if (!ok) throw new Error(reason + " at " + location.hash)
-    count.checks++
+    checks++
   }
   const layout = () => {
     check(document.documentElement.scrollWidth <= innerWidth, "page overflows")
@@ -47,15 +48,14 @@ async function exercisePlanner() {
     const hold = await exported.text()
     check(hold.includes("STATUS:TENTATIVE\r\n"), "tentative status")
     check(!hold.includes("ATTENDEE") && !hold.includes(data.team), "hold metadata")
-    count.hold = hold
-    count.start = Number(readHash().get("at"))
-    count.duration = Number(readHash().get("minutes")) * 60
+    start = Number(readHash().get("at"))
     Object.defineProperty(navigator, "clipboard", { value: null })
     clicks("copy-slot")
     check(id("copy-dialog").open && id("copy-dialog").querySelector("textarea").value === sent, "copy fallback")
     id("copy-dialog").querySelector("button").click()
     check(!id("copy-dialog").open, "copy dialog closes")
   }
+  await until(() => text("month") || window.errors.length)
   layout()
   check(new Set(list("[id]").map(item => item.id)).size === list("[id]").length, "duplicate document id")
   check(text("team") === data.team, "team label")
@@ -107,12 +107,11 @@ async function exercisePlanner() {
     layout()
     clicks("best")
     await download()
-    for (const pack of data.slots) {
-      change("duration", pack.duration)
+    for (const duration of data.durations) {
+      change("duration", duration)
       for (const clock of data.clocks) {
         change("zone", clock.name)
-        const chosen = Number(readHash().get("at"))
-        check(pack.choices.some(c => c.span.start === chosen && c.people === 4), "pack membership")
+        check(selected() && text("attendance").includes("4 of 4 people"), "best start of each length")
         check(id("zone").value === clock.name, "clock choice")
       }
     }
@@ -135,7 +134,7 @@ async function exercisePlanner() {
     layout()
     await download()
     clicks(repeats[1].id)
-    check(readHash().get("at") === String(count.start + 3600), "second reading")
+    check(readHash().get("at") === String(start + 3600), "second reading")
     clicks("hours")
     check(list(".grid span").length === 25, "long day length")
     layout()
@@ -146,12 +145,14 @@ async function exercisePlanner() {
     layout()
   }
   check(!window.errors.length, "page errors " + window.errors.join(" "))
-  return count
+  return checks
 }
-function report(result) {
-  const marker = document.createElement("pre")
-  marker.id = "check-result"
-  marker.textContent = JSON.stringify(result)
-  window.parent.document.body.append(marker)
+
+async function reportPlanner() {
+  const node = document.createElement("pre")
+  node.id = "check-result"
+  try { node.textContent = `${innerWidth} wide, ${await exercisePlanner()} checks` }
+  catch (error) { node.textContent = String(error) }
+  window.parent.document.body.append(node)
 }
-exercisePlanner().then(report, error => report({ error: String(error), stack: error.stack, errors: window.errors }))
+reportPlanner()

@@ -9,10 +9,10 @@ function exerciseCalendar() {
     id(name).dispatchEvent(new Event(name === "find" ? "input" : "change"))
   }
   const data = JSON.parse(text("data"))
-  const result = { width: innerWidth, checks: 0 }
+  let checks = 0
   const check = (ok, message) => {
     if (!ok) throw new Error(data.title + " " + innerWidth + " " + message)
-    result.checks++
+    checks++
   }
   const chosen = () => document.querySelector(".tile[aria-pressed=true], .entry[aria-pressed=true]")?.id
   const layout = () => {
@@ -129,13 +129,14 @@ function exerciseCalendar() {
     layout()
   }
   check(!window.errors.length, "page errors " + window.errors.join(" "))
-  return result
+  return checks
 }
-function reportCalendar(result) {
+
+function reportCalendar() {
   const node = document.createElement("pre")
   node.id = "check-result"
-  node.textContent = JSON.stringify(result)
+  try { node.textContent = `${innerWidth} wide, ${exerciseCalendar()} checks` }
+  catch (error) { node.textContent = String(error) }
   window.parent.document.body.append(node)
 }
-try { reportCalendar(exerciseCalendar()) }
-catch (error) { reportCalendar({ error: String(error), stack: error.stack, errors: window.errors }) }
+reportCalendar()

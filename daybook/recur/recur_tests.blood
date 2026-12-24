@@ -185,3 +185,30 @@ test "a rule that is too dense stops instead of filling memory" {
         assert (try series("DTSTART;TZID=Europe/Paris:20000101T000000\nRRULE:FREQ=SECONDLY;COUNT=2000000000", "2026-01-01", "2026-01-02")) is .Err(_)
     }
 }
+
+test "a range in the middle of a series holds the same starts as a walk from the beginning" {
+    let parts = ["", ";BYDAY=MO,TH", ";BYDAY=2TU,-1FR", ";BYMONTHDAY=31,-1", ";BYMONTH=2,3,10", ";BYHOUR=2,14;BYMINUTE=15", ";BYYEARDAY=60,-1", ";BYWEEKNO=1,53"]
+    provide { std.sys.SystemFs } {
+        let atlas = Atlas.new()
+        let home = atlas.open("Europe/Stockholm")?
+        let zone = atlas.zone(home)
+        verify.property(seed: 29, trials: 600) { mut t =>
+            let frequency = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY", "HOURLY"][t.pick(5)]
+            let limit = if t.bool() { ";COUNT=${t.int_span(1, 400)}" } else { "" }
+            let text = "FREQ=$frequency;INTERVAL=${t.int_span(1, 40)}$limit${parts[t.pick(parts.len())]}${parts[t.pick(parts.len())]}"
+            let wall = Day { number: t.int_span(18_000, 18_800) }.at(60 * t.int_span(0, 1439))
+            let .Ok(rule) = (try Rule.parse(text, .Zoned)) else { t.reject(); return true }
+            let same: Result<bool, Error> = try {
+                let start = Moment { wall, instant: zone.instant(wall)?, zone: home, kind: .Zoned }
+                let from = start.instant + DAY_SECONDS * t.int_span(0, 2000)
+                let end = from + DAY_SECONDS * t.int_span(1, 700)
+                let budget = Budget {}
+                let all = rule.starts(start, zone, Span { start: start.instant, end }, mut budget)?
+                let some = rule.starts(start, zone, Span { start: from, end }, mut budget)?
+                let late = [moment.instant for moment in all if moment.instant >= from]
+                late == [moment.instant for moment in some]
+            }
+            same is .Ok(true)
+        }
+    }
+}

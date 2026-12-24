@@ -25,14 +25,14 @@ fn price(choices: [Vec<Choice>], slots: u64) -> Cost {
     sum
 }
 
-test "the assignment is the cheapest for every pattern of three guests and three slots" {
-    for pattern in 0u64..512 {
+test "an assignment is the cheapest of all" {
+    verify.property(seed: 5, trials: 400) { mut t =>
+        let slots = t.uint_span(1, 6)
         let choices: Vec<Vec<Choice>> = []
-        for guest in 0u64..3 {
-            choices.push([Choice { slot, cost: Cost { outside: ((pattern + 3 * guest + 2 * slot) % 7).to_i64(), positions: slot.to_i64() + 1 } }
-                for slot in 0u64..3 if (pattern >> (3 * guest + slot)) & 1 == 1])
+        for _ in 0..t.pick(6) {
+            choices.push([Choice { slot, cost: Cost { outside: t.int_span(0, 5), positions: slot.to_i64() + 1 } } for slot in 0..slots if t.bool()])
         }
-        assert price(choices, 3) == cheapest(choices, [false, false, false])
+        price(choices, slots) == cheapest(choices, Vec.filled(slots, false))
     }
 }
 

@@ -12,7 +12,13 @@ run = "blood test"
 
 [tasks.build]
 description = "Build the program as build/daybook"
-run = ["mkdir -p build", "blood build -o build/daybook"]
+run = ["mkdir -p build", "blood build -o build/daybook >&2"]
+
+[tasks.run]
+description = "Build the program and run it with the given arguments"
+depends = ["build"]
+quiet = true
+run = "build/daybook"
 
 [tasks.pack]
 description = "Put the pages from web/ and the planner's WebAssembly module into the program"
@@ -29,3 +35,16 @@ run = [
     "build/daybook planner 2026-03-02 2026-03-30 examples/workshop.team --html build/daybook.html --replace",
     "build/daybook agenda 2026-03-01 2026-04-13 examples/spring-fair.ics examples/workshops.ics examples/reading-final.ics examples/reading-desk.ics --zone Europe/Stockholm --title 'Spring print fair' --html build/reading-room.html --replace",
 ]
+
+[tasks.verify]
+description = "Compare zones and recurrences with Python's zoneinfo and dateutil, needs uv"
+depends = ["build"]
+run = [
+    "uv run --no-project tests/oracle/zones.py build/daybook",
+    "uv run --no-project --with python-dateutil tests/oracle/recurrence.py build/daybook",
+]
+
+[tasks.test-demo]
+description = "Click through the pages in a headless Chromium"
+depends = ["build"]
+run = "tests/browser/run.sh build/daybook"

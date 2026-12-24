@@ -69,14 +69,29 @@ test "the search looks ahead to weeks with less choice" {
     }
 }
 
-test "the search is exact and stops at its limits" {
+test "the search finds the fairest of all schedules" {
+    verify.property(seed: 17, trials: 300) { mut t =>
+        let weeks: Vec<RotationWeek> = []
+        for i in 0..t.int_span(1, 5) {
+            let options: Vec<WeekOption> = []
+            for j in 0..t.int_span(0, 4) {
+                let costs = Costs { missed: [t.pick(2) for _ in 0..3], outside: [900 * t.int_span(0, 3) for _ in 0..3] }
+                let slot = Slot { span: Span { start: j, end: j + 1 }, people: 3, worst: 0, total: costs.outside.fold(0) { sum, n => sum + n } }
+                if !options.any({ option => option.costs == costs }) { options.push(WeekOption { slot, costs }) }
+            }
+            weeks.push(RotationWeek { first: Day { number: 7 * i }, eligible: options.len(), best_people: 3, options })
+        }
+        let found = fairest_path(weeks, 3, RotationLimits {}) ?? Path.start(3)
+        let best = try_all(weeks, Path.start(3))
+        found.score == best.score && found.picks == best.picks
+    }
+}
+
+test "the search stops at its limits" {
     provide { std.sys.SystemFs } {
-        let text = "team UTC Review\nmember a required UTC A\nhours MO 08:00-12:00\nprefer MO 08:00-09:45\nmember b required UTC B\nhours MO 08:00-12:00\nprefer MO 10:00-11:30"
-        let (plan, atlas) = plan(text, "2026-03-02", 28)?
-        let found = weeks(plan, search(60, 30), 2, atlas)?
-        let path = fairest_path(found, 2, RotationLimits {})?
-        assert try_all(found, Path.start(2)).picks == path.picks
-        assert (try fairest_path(found, 2, RotationLimits { states: 1 })) is .Err(_) && (try fairest_path(found, 2, RotationLimits { steps: 2 })) is .Err(_)
+        let (plan, atlas) = plan("team UTC Review\nmember a required UTC A\nhours MO 08:00-12:00\nprefer MO 08:00-09:45", "2026-03-02", 28)?
+        let found = weeks(plan, search(60, 30), 1, atlas)?
+        assert (try fairest_path(found, 1, RotationLimits { states: 1 })) is .Err(_) && (try fairest_path(found, 1, RotationLimits { steps: 2 })) is .Err(_)
     }
 }
 

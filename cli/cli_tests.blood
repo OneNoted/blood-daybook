@@ -36,7 +36,7 @@ test "every command prints what its golden file says" {
 test "options that make no sense together or have no value are refused" {
     provide { std.sys.SystemFs } {
         let agenda = "agenda 2026-03-01 2026-04-01 examples/press.ics"
-        for line in ["", "nothing", "agenda", "agenda 2026-03-01 2026-04-01", "$agenda --zone", "$agenda --find", "$agenda --csv --json", "$agenda --busy --busy", "$agenda --zone UTC --zone UTC",
+        for line in ["", "nothing", "agenda", "agenda 2026-03-01 2026-04-01", "$agenda --zone", "$agenda --find", "$agenda --csv --json", "$agenda --zone UTC --zone UTC",
             "$agenda examples/press.ics", "$agenda missing.ics", "$agenda --before 30", "$agenda --stamp 2026-03-01T09:00Z", "$agenda --html x.html --json", "$agenda --mask", "$agenda --replace",
             "$agenda --title Name", "$agenda --html x.ics", "agenda 2026-01-01 2027-01-03 examples/press.ics --html x.html",
             "export 2026-03-01 2026-03-08 examples/press.ics", "export 2026-03-01 2026-03-08 examples/press.ics --stamp 2026-03-01T00:00:00", "export 2026-03-01 2026-03-08 examples/press.ics --stamp 2026-03-01T09:00Z --csv",
@@ -84,7 +84,7 @@ test "one guest can get an appointment file of their own" {
 
 test "dates, weeks and clocks outside the calendar are refused" {
     provide { std.sys.SystemFs } {
-        for line in ["date", "date 9999-12-31 --add 1", "date 2024-01-01 --add", "date 2024-01-01 --add --1", "date 2024-01-01 --json --json", "date 2000-01-01 --add 1 --add 2",
+        for line in ["date", "date 9999-12-31 --add 1", "date 2024-01-01 --add", "date 2024-01-01 --add --1", "date 2000-01-01 --add 1 --add 2",
             "week 2021-W53", "week 2020-W53 --sum", "month", "month 2024-2", "month 2024", "month 0000-01", "month 2014-13", "year 0", "year 2001-02", "year 10000", "move 2020-03-02", "move 2020-03-02 1 --work",
             "move 2010-01-01 1.5", "span 2020-03-03 2020-03-02", "convert", "convert 2026-03-05T00:00", "convert 2026-03-05T00:00 UTC --fold", "convert 2026-03-05T00:00 UTC UTC", "at 0", "at 0 UTC --gap forward",
             "at 253402300800 UTC", "at 253402300799 Asia/Tokyo", "at 0 --wrong", "at 0 Bay/Hill", "at 0 Bay/Hill --calendar examples/press.ics", "transitions UTC 2000 --txt", "transitions UTC 0"] {

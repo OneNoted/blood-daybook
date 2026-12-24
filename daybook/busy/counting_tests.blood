@@ -1,0 +1,100 @@
+namespace daybook
+
+@derive(Copy)
+struct Drawn { start: i64, length: i64, tentative: bool }
+
+@derive(Copy)
+struct Minute { day: Day, open: bool, count: i64, firm: bool, usable: bool }
+
+fn draw_visits(mut t: std.Tape, minutes: i64) -> Vec<Drawn> {
+    t.vec(24, { mut t => Drawn { start: t.int_span(-90, minutes + 30), length: t.int_span(1, 220), tentative: t.pick(3) == 0 } })
+}
+
+fn written(visits: [Drawn], origin: i64) -> str {
+    let events = ["BEGIN:VEVENT\nUID:$i\nDTSTART:${basic_utc(origin + 60 * visits[i].start)}\nDURATION:PT${visits[i].length}M\nSTATUS:${if visits[i].tentative { "TENTATIVE" } else { "CONFIRMED" }}\nEND:VEVENT" for i in 0..visits.len()]
+    std.text.join(events, "\n")
+}
+
+fn every_minute(zone: Zone, window: Window, closed: Day, visits: [Drawn], buffers: Buffers, minimum: i64) -> Vec<Minute> {
+    let whole = window.outer()
+    let blocks = [Span { start: v.start * 60 + whole.start, end: (v.start + v.length) * 60 + whole.start }.widen(buffers.before, buffers.after) for v in visits if !(v.tentative && buffers.ignore_tentative)]
+    let firm = [!v.tentative for v in visits if !(v.tentative && buffers.ignore_tentative)]
+    let minutes: Vec<Minute> = []
+    for i in 0..whole.seconds() / 60 {
+        let at = whole.start + i * 60
+        let wall = zone.wall(at)
+        let (day, clock) = (wall.day(), wall.clock() / 60)
+        let tail = clock < 195 && day.plus(-1) != closed
+        let shift = day != closed && (clock >= 480 && clock < 600 || clock >= 735 && clock < 960 || clock >= 1320)
+        let minute = Minute { day, open: tail || shift, count: 0, firm: false, usable: false }
+        for j in 0..blocks.len() {
+            if blocks[j].start > at || blocks[j].end <= at { continue }
+            minute.count += 1
+            minute.firm = minute.firm || firm[j]
+        }
+        minutes.push(minute)
+    }
+    let start: u64 = 0
+    for i in 0..=minutes.len() {
+        if i < minutes.len() && minutes[i].open && minutes[i].count == 0 { continue }
+        if (i - start).to_i64() * 60 >= minimum { for j in start..i { minutes[j].usable = true } }
+        start = i + 1
+    }
+    minutes
+}
+
+fn tally(minutes: [Minute], first: Day, end: Day) -> [i64; 11] {
+    let sums: [i64; 11] = [0; 11]
+    let run: i64 = 0
+    for minute in minutes {
+        let busy = minute.count > 0
+        let inside = minute.day >= first && minute.day < end
+        run = if inside && minute.open && !busy { run + 60 } else { 0 }
+        if !inside { continue }
+        let facts = [
+            true, minute.open, minute.open && busy, minute.open && !busy, minute.usable, busy, busy && !minute.open, minute.count > 1, busy && !minute.firm,
+        ]
+        for i in 0..facts.len() { if facts[i] { sums[i] += 60 } }
+        sums[9] = std.num.max(sums[9], run)
+        sums[10] = std.num.max(sums[10], minute.count)
+    }
+    sums
+}
+
+fn figures(row: CapacityRow) -> [i64; 11] {
+    [
+        row.elapsed_seconds, row.open_seconds, row.blocked_seconds, row.free_seconds, row.usable_seconds, row.busy_seconds, row.outside_seconds,
+        row.simultaneous_seconds, row.tentative_only_seconds, row.longest_free_seconds, row.peak_events,
+    ]
+}
+
+test "capacity is what counting every minute gives, on days when the clocks change" {
+    provide { std.sys.SystemFs } {
+        for (name, first) in [
+            ("Europe/Stockholm", "2026-03-27"), ("America/New_York", "2026-10-30"), ("Australia/Lord_Howe", "2026-04-03"),
+            ("Australia/Lord_Howe", "2026-10-02"), ("Pacific/Apia", "2011-12-28"), ("UTC", "1969-12-29"),
+        ] {
+            let atlas = Atlas.new()
+            let home = atlas.open(name)?
+            let zone = atlas.zone(home)
+            let first = Day.parse(first)?
+            let window = Window.new(zone, first, first.plus(5))?
+            let calendar = WorkCalendar { days: EVERY_DAY, exceptions: Map.new() }
+            calendar.exceptions.insert(first.plus(3), Exception { open: false, label: "Inspection" })
+            let hours = Hours.working(calendar, parse_shifts("08:00-10:00,12:15-16:00,22:00-03:15")?)
+            verify.property(seed: 41, trials: 10) { mut t =>
+                let visits = draw_visits(mut t, window.outer().seconds() / 60)
+                let buffers = Buffers { before: 60 * t.int_span(0, 26), after: 60 * t.int_span(0, 32), ignore_tentative: t.bool() }
+                let minimum = 60 * t.int_span(1, 240)
+                let minutes = every_minute(zone, window, first.plus(3), visits, buffers, minimum)
+                let agenda = Agenda.new(home, window.clone(), .Some(buffers))
+                let measured: Result<CapacityView, Error> = try {
+                    agenda.add(events(written(visits, window.outer().start))?, atlas)?
+                    agenda.capacity(hours, minimum, .Day, atlas)?
+                }
+                let .Ok(view) = measured else { return false }
+                figures(view.total) == tally(minutes, first, first.plus(5)) && view.periods.all({ row => figures(row) == tally(minutes, row.first, row.end_exclusive) })
+            }
+        }
+    }
+}
