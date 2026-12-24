@@ -9,7 +9,6 @@ pub enum Error {
     Together { one: str, other: str }
     Unsupported(str)
     Impossible(str)
-    Unreadable(str)
     Twice { wall: Wall, zone: str }
     Skipped { from: Wall, to: Wall, zone: str }
     OnLine { line: u64, cause: Box<Error> }
@@ -26,7 +25,6 @@ pub fn Error.message(e: Error) -> str {
         .Together { one, other } => "$one cannot be combined with $other",
         .Unsupported(what) => "$what is not supported",
         .Impossible(why) => why.clone(),
-        .Unreadable(path) => "cannot read $path",
         .Twice { wall, zone } => "${wall.iso()} occurs twice in $zone, choose --fold earlier, later or both",
         .Skipped { from, to, zone } => "the clocks in $zone skip from ${from.iso()} to ${to.iso()}, choose --gap forward or backward",
         .OnLine { line, cause } => "line $line: ${cause.view().message()}",
