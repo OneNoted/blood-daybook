@@ -1,6 +1,6 @@
 namespace daybook.cli
 
-priv const VERSION: str = "daybook 0.17.0"
+priv const VERSION: str = "daybook 0.18.0"
 
 @derive(cli.Command)
 @cli.Command(about: "Plan meetings and read calendars from iCalendar files, across time zones")

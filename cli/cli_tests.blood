@@ -33,6 +33,10 @@ test "every command prints what its golden file says" {
     }
 }
 
+test "the program and its package have the same version" {
+    provide { std.sys.SystemFs } { assert std.sys.Fs.read_text("package.blood")?.contains("version: \"${VERSION.replace("daybook ", "")}\"") }
+}
+
 test "options that make no sense together or have no value are refused" {
     provide { std.sys.SystemFs } {
         let agenda = "agenda 2026-03-01 2026-04-01 examples/press.ics"
