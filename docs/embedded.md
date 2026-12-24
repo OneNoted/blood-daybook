@@ -18,10 +18,10 @@ daybook agenda 2026-03-26 2026-04-02 examples/bay.ics
 Daybook reads the clock subset of [RFC 5545 section 3.6.5](https://www.rfc-editor.org/rfc/rfc5545.html#section-3.6.5). A definition needs a distinct nonblank `TZID` and one through 128 `STANDARD` or `DAYLIGHT` observances. Each must include these fields.
 
 - `DTSTART` gives a local date-time, without a zone name or UTC suffix.
-- `TZOFFSETFROM` identifies the offset immediately before the transition.
+- `TZOFFSETFROM` gives the offset in which `DTSTART` and the rule are written.
 - `TZOFFSETTO` gives the resulting offset. Both offsets use signed hours and minutes, with optional seconds. Negative zero is invalid.
 
-The first `TZNAME` supplies the label. An omitted name gets a numeric label. Explicit `RDATE` lists also use the prior local clock. A yearly rule may be bounded by `COUNT` or by an inclusive UTC `UNTIL`. The first date does not have to match the rule, since Outlook writes clocks that start in 1601 on a date of their own. Transition instants use the prior offset. Duplicated identical onsets collapse. Conflicting simultaneous changes or a disagreement between the preceding offset and `TZOFFSETFROM` fail import.
+The first `TZNAME` supplies the label. An omitted name gets a numeric label. Explicit `RDATE` lists also use the prior local clock. A yearly rule may be bounded by `COUNT` or by an inclusive `UNTIL`. The first date does not have to match the rule, since Outlook writes clocks that start in 1601 on a date of their own. Transition instants use the prior offset. Duplicated identical onsets collapse. Two different offsets that start at the same instant fail import. Apple Calendar writes only the rules in use today, so the offset before a change can differ from its `TZOFFSETFROM`. The last change before an instant decides its offset.
 
 Before the first onset the reader uses the first declared prior offset. After a finite history the last resulting clock stays in effect. A rule without an end has to repeat every year. Beyond that it can use the parts that a [yearly rule for events](recurrence.md) can.
 

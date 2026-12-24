@@ -26,11 +26,11 @@ A supported master has a single `DTSTART`, at most one `RRULE`, and any number o
 | `BYMINUTE`, `BYSECOND` | Minutes and seconds 0 through 59 |
 | `BYSETPOS` | One-based positions in each period’s selected starts, with negative values counted from the end. Requires another BY part |
 | `COUNT` | Number of generated starts including the anchor |
-| `UNTIL` | Inclusive last permitted start. Use date for date, floating time for floating time, UTC time for UTC and named clocks |
+| `UNTIL` | Inclusive last permitted start: a UTC time, a local time on the clock of the series, or a date, which includes that whole day |
 
 Omit both limits for an open series. Do not combine them. An ordinal weekday on a yearly rule refers to the whole year unless `BYMONTH` specifies months. Then each selected month has its own ordinal weekdays. `BYSETPOS` applies across the entire frequency period. For example, `FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1` chooses one final weekday each month, without accounting for holidays.
 
-The first period is considered in full before dropping earlier dates. The anchor must be one of the selected starts. The [iCalendar recurrence specification](https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.5.3) leaves inconsistent anchors undefined, so Daybook rejects them. Invalid calendar dates and generated wall times in clock gaps are skipped before counting. A positive duration in days and an exact elapsed duration can differ across a clock transition. See [calendar file semantics](ical.md).
+The first period is considered in full before dropping earlier dates. The [iCalendar recurrence specification](https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.5.3) does not say what happens when the rule does not select its own `DTSTART`. Daybook then takes `DTSTART` as the first start, counts it toward `COUNT`, and goes on with the rule, as the common calendar programs do. `check` lists such a start among the explicit dates. Invalid calendar dates and generated wall times in clock gaps are skipped before counting. A positive duration in days and an exact elapsed duration can differ across a clock transition. See [calendar file semantics](ical.md).
 
 ## Numbered weeks
 
@@ -59,7 +59,7 @@ A rule anchored at minute 45 may also select minute 15. The first minute 15 is e
 
 - `RDATE` contributes starts independently of the rule limit. A `VALUE=PERIOD` can supply an end or a positive duration for a timed start. It takes precedence over the master length. Conflicting explicit lengths are rejected.
 - Duplicate starts collapse. `EXDATE` removes generated or added starts without changing what counts toward `COUNT`.
-- Another `VEVENT` with the same UID and a `RECURRENCE-ID` replaces that original start. Its position in the file is immaterial. A cancellation may omit `DTSTART` when it also omits end and duration. The original key must name a real member before exclusions. An exclusion and a detached change for the same key suppress the original once and keep the replacement.
+- Another `VEVENT` with the same UID and a `RECURRENCE-ID` replaces that original start. Its position in the file is immaterial. A cancellation may omit `DTSTART` when it also omits end and duration. A key that names no occurrence, or no series in the file, adds an appointment. An exclusion and a detached change for the same key suppress the original once and keep the replacement.
 - Missing summary, location, description, transparency, status, sequence or length inherit from the master. An explicit period can supply the inherited length. An empty text field clears it. A cancelled master suppresses its entire series.
 - All-day and floating values must stay within their respective domains. UTC and named clocks match by instant. An unzoned floating value cannot silently replace a zoned event.
 

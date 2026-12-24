@@ -9,7 +9,7 @@ New:
 - On the page, pull at somebody's working hours, mark them busy or drop in their `.ics` file, and see at once when all can meet. A link holds the whole board.
 - `busy TU,TH 12:00-13:00` in a team file takes the same hours out of every week.
 - Calendars with ten years of appointments: up to 64 MiB and 200,000 events in a file, and 250,000 occurrences in a report.
-- Clock rules as Outlook writes them, from 1601 and with a first date that does not match the rule.
+- Calendars as Google Calendar, Apple Calendar, Outlook and Microsoft 365 export them: single dates of a series that is not in the file, first dates outside their rule, events that end when they start, `UNTIL` as a date, and clock rules from 1601 or with gaps in their history.
 - `--help` for every command and option, and `--text` next to `--json` and `--csv`.
 - Programs for Linux (x86-64 and arm64) and macOS (Apple silicon).
 
@@ -21,7 +21,6 @@ Changed:
 - CSV cells are quoted only where they have to be.
 - A time zone file without a rule for the years after its last change keeps the last offset. It was refused before.
 - A date on which midnight comes twice is counted by date in all planning commands, as `agenda` and `capacity` did already.
-- An option given twice is accepted.
 
 Gone:
 

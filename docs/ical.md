@@ -16,10 +16,18 @@ To search, browse and print a day in a browser, build an [offline agenda](visual
 ## Reading times
 
 - A `DATE` blocks whole days in the selected zone, by default UTC. The end date is exclusive. With no end it lasts one day.
-- A floating `DATE-TIME` uses that same selected zone. A `TZID` chooses a named clock. A trailing `Z` specifies UTC. A timed event without an end or duration is a point.
+- A floating `DATE-TIME` uses that same selected zone. A `TZID` chooses a named clock. A trailing `Z` specifies UTC. A timed event without an end or duration, or with an end equal to its start, is a point.
 - For an explicitly supplied ambiguous clock, take the first occurrence. Read a nonexistent time with the pre-change offset. A date starts at the first midnight, or at the transition when midnight is skipped.
 - A timed `DTEND` gives exact elapsed seconds. With `DURATION`, weeks and days advance the calendar before hours, minutes and seconds advance elapsed time. Across a one-hour spring transition, `P1D` can mean 23 hours and `PT24H` still means 24.
 - JSON `source` is a zero-based index into `sources` in file order. `start` and `end_exclusive` carry the display offset for timed events. `start_utc` and `end_utc` always carry the absolute endpoints. `seconds` is elapsed time. A repeated local clock can have two different UTC offsets.
+
+## Exports from other calendars
+
+Google Calendar, Apple Calendar and Microsoft 365 bend the standard in ways that Daybook follows. An export may hold one changed occurrence of a series that is not in the file, for example when somebody was invited to that date only. It is read as an appointment of its own and keeps its `recurrence_id`. A change of an occurrence that the series no longer has stays as an extra appointment. A cancelled change without its series is left out. See [repeating appointments](recurrence.md) for a first date that does not match its rule, and [embedded clocks](embedded.md) for time zones with gaps in their history.
+
+```sh
+daybook agenda 2026-06-01 2026-07-15 tests/exports/google.ics tests/exports/apple.ics tests/exports/microsoft.ics --zone Europe/Stockholm
+```
 
 ## Saving a snapshot
 
@@ -32,8 +40,8 @@ Choose a separate output file. Shell redirection truncates its destination befor
 
 ## Reader boundaries
 
-The interchange subset follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html). A file must have one `VCALENDAR`, `VERSION:2.0` and Gregorian dates. The reader accepts CRLF or LF, a starting UTF-8 BOM and missing `PRODID` or `DTSTAMP`. An explicit stamp must be UTC. Give each master event a unique nonblank UID and a DTSTART. No leap seconds. A matching [embedded zone](embedded.md) takes precedence within its calendar. Other `TZID` values refer to system clocks. Only snapshots and `METHOD:PUBLISH` are accepted. See [recurrence and exceptions](recurrence.md) for rule support, detached changes and flattened UIDs.
+The interchange subset follows [RFC 5545](https://www.rfc-editor.org/rfc/rfc5545.html). A file must have one `VCALENDAR`, `VERSION:2.0` and Gregorian dates. The reader accepts CRLF or LF, a starting UTF-8 BOM and missing `PRODID` or `DTSTAMP`. An explicit stamp must be UTC. Give each master event a unique nonblank UID and a DTSTART. No leap seconds. A matching [embedded zone](embedded.md) takes precedence within its calendar. Other `TZID` values refer to system clocks. Only snapshots and `METHOD:PUBLISH` are accepted, so an invitation from a mail does not count as a calendar. A backslash before a character that needs none is dropped. See [recurrence and exceptions](recurrence.md) for rule support, detached changes and flattened UIDs.
 
 This is a lossy normalized export. Alarms, tasks, journals, embedded rules, URLs, attachments, access classifications, attendees, organizers and unrecognized fields are omitted. Use a separate copy for interchange. Summaries, locations and descriptions may contain sensitive text. Exporting with `--busy` still includes those fields.
 
-A file can have up to 64 MiB, 2,000,000 properties, 32 KiB in one property and 200,000 events. The agenda takes up to 32 files and 250,000 occurrences within the dates. An export holds up to 100,000 events. Errors exit with status 2 and a diagnostic on standard error.
+A file can have up to 64 MiB, 2,000,000 properties, 4 MiB in one property and 200,000 events. The agenda takes up to 32 files and 250,000 occurrences within the dates. An export holds up to 100,000 events. Errors exit with status 2 and a diagnostic on standard error.
