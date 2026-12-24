@@ -8,6 +8,7 @@ Install [Blood](https://github.com/anomalyco/blood) and [mise](https://mise.jdx.
 
 ```sh
 mise trust
+blood pkg update
 mise run test
 mise run run -- --help
 ```

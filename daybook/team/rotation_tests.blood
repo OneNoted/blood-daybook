@@ -72,17 +72,17 @@ test "the search looks ahead to weeks with less choice" {
 test "the search finds the fairest of all schedules" {
     verify.property(seed: 17, trials: 300) { mut t =>
         let weeks: Vec<RotationWeek> = []
-        for i in 0..t.int_span(1, 5) {
+        for i in 0..t.int_span(1, 6) {
             let options: Vec<WeekOption> = []
             for j in 0..t.int_span(0, 4) {
-                let costs = Costs { missed: [t.pick(2) for _ in 0..3], outside: [900 * t.int_span(0, 3) for _ in 0..3] }
-                let slot = Slot { span: Span { start: j, end: j + 1 }, people: 3, worst: 0, total: costs.outside.fold(0) { sum, n => sum + n } }
+                let costs = Costs { missed: [t.pick(2) for _ in 0..2], outside: [900 * t.int_span(0, 2) for _ in 0..2] }
+                let slot = Slot { span: Span { start: j, end: j + 1 }, people: 2, worst: 0, total: costs.outside.fold(0) { sum, n => sum + n } }
                 if !options.any({ option => option.costs == costs }) { options.push(WeekOption { slot, costs }) }
             }
-            weeks.push(RotationWeek { first: Day { number: 7 * i }, eligible: options.len(), best_people: 3, options })
+            weeks.push(RotationWeek { first: Day { number: 7 * i }, eligible: options.len(), best_people: 2, options })
         }
-        let found = fairest_path(weeks, 3, RotationLimits {}) ?? Path.start(3)
-        let best = try_all(weeks, Path.start(3))
+        let found = fairest_path(weeks, 2, RotationLimits {}) ?? Path.start(2)
+        let best = try_all(weeks, Path.start(2))
         found.score == best.score && found.picks == best.picks
     }
 }
