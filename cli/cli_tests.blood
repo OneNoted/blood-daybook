@@ -1,10 +1,10 @@
 namespace daybook.cli
 
-fn run(line: str) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error } { run_words(line.split(" "))? }
+priv fn run(line: str) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error } { run_words(line.split(" "))? }
 
-fn run_words(words: Vec<str>) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error } { cli.parse_versioned<Command>("daybook", VERSION, words)?.run()? }
+priv fn run_words(words: Vec<str>) -> str needs { std.sys.Fs } fails { cli.Usage, daybook.Error } { cli.parse_versioned<Command>("daybook", VERSION, words)?.run()? }
 
-fn is_refused(line: str) -> bool needs { std.sys.Fs } {
+priv fn is_refused(line: str) -> bool needs { std.sys.Fs } {
     try { run(line)?.is_empty() } catch { cli.Usage { .. } => true, error => !error.message().is_empty() }
 }
 

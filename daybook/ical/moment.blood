@@ -29,7 +29,7 @@ pub fn Moment.read(p: Property, scope: Scope, atlas: Atlas) -> Moment fails { Er
     try { read_moment(p, p.value, p.kind("DATE-TIME")?, scope, atlas)? } catch { e => fail e.on_line(p.line) }
 }
 
-fn read_moment(p: Property, value: str, kind: str, scope: Scope, atlas: Atlas) -> Moment fails { Error } {
+priv fn read_moment(p: Property, value: str, kind: str, scope: Scope, atlas: Atlas) -> Moment fails { Error } {
     let named = p.param("TZID")?
     let clash = Error.Together { one: "TZID", other: "a date or UTC time" }
     if kind == "DATE" {
@@ -51,16 +51,16 @@ fn read_moment(p: Property, value: str, kind: str, scope: Scope, atlas: Atlas) -
     Moment { wall, instant: atlas.zone(zone).instant(wall)?, zone, kind: form }
 }
 
-fn basic_instant(text: str) -> i64 fails { Error } {
+priv fn basic_instant(text: str) -> i64 fails { Error } {
     let local = text.ascii_upper_str().strip_suffix("Z") ?? fail .Expected { what: "a UTC time written YYYYMMDDTHHMMSSZ", found: text.clone() }
     Wall.parse_basic(local)?.seconds
 }
 
-pub fn Moment.is_fixed(m: Moment) -> bool { m.kind is .Zoned | .Utc }
+fn Moment.is_fixed(m: Moment) -> bool { m.kind is .Zoned | .Utc }
 
-pub fn Moment.mixes_with(m: Moment, other: Moment) -> bool { m.kind == other.kind || m.is_fixed() && other.is_fixed() }
+fn Moment.mixes_with(m: Moment, other: Moment) -> bool { m.kind == other.kind || m.is_fixed() && other.is_fixed() }
 
-pub fn Moment.key(m: Moment) -> i64 { if m.is_fixed() { m.instant } else { m.wall.seconds } }
+fn Moment.key(m: Moment) -> i64 { if m.is_fixed() { m.instant } else { m.wall.seconds } }
 
 pub fn Moment.id(m: Moment) -> str {
     match m.kind {

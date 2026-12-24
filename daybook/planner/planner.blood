@@ -68,7 +68,7 @@ priv fn Planner.add_clock(mut p: Planner, zone: Zone) fails { Error } {
     p.clocks.push(clock)
 }
 
-pub fn Planner.shared(p: Planner, with_optional: bool) -> Spans { shared_time(p.rows, Spans.of([p.window]), with_optional) }
+fn Planner.shared(p: Planner, with_optional: bool) -> Spans { shared_time(p.rows, Spans.of([p.window]), with_optional) }
 
 pub fn Planner.slots(p: Planner, duration: i64) -> Vec<Slot> fails { Error } {
     let starts = grid(p.shared(false), p.clocks[0].sections, duration, p.step, p.rows.len())?
@@ -89,7 +89,7 @@ pub fn PlannerClock.offset(c: PlannerClock, instant: i64) -> i64 {
 
 pub fn PlannerClock.wall(c: PlannerClock, instant: i64) -> Wall { Wall { seconds: instant + c.offset(instant) } }
 
-pub fn PlannerClock.is_repeated(c: PlannerClock, instant: i64) -> bool {
+fn PlannerClock.is_repeated(c: PlannerClock, instant: i64) -> bool {
     let wall = c.wall(instant).seconds
     c.sections.any { section =>
         let other = wall - section.offset
@@ -102,10 +102,10 @@ pub fn PlannerClock.time(c: PlannerClock, instant: i64) -> str {
     if text.ends_with(":00") { text[..5].clone() } else { text }
 }
 
-pub fn PlannerClock.day_holding(c: PlannerClock, instant: i64) -> u64 {
+fn PlannerClock.day_holding(c: PlannerClock, instant: i64) -> u64 {
     std.num.min(std.slice.partition_point(c.days) { day => day.end <= instant }, c.days.len() - 1)
 }
 
-pub fn PlannerClock.city(c: PlannerClock) -> str { city_of(c.name) }
+fn PlannerClock.city(c: PlannerClock) -> str { city_of(c.name) }
 
-pub fn city_of(zone: str) -> str { (std.path.file_name(zone) ?? zone.clone()).replace("_", " ") }
+priv fn city_of(zone: str) -> str { (std.path.file_name(zone) ?? zone.clone()).replace("_", " ") }

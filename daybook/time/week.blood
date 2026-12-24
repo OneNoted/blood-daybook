@@ -20,7 +20,7 @@ pub fn parse_week(text: str) -> Day fails { Error } {
     week_start(text) ?? fail .Expected { what: "an ISO week such as 2026-W10", found: text.clone() }
 }
 
-fn week_start(text: [u8]) -> Option<Day> {
+priv fn week_start(text: [u8]) -> Option<Day> {
     if text.len() != 8 || !text[4..6].eq(b"-W") { return .None }
     let year = digits(text[..4])?
     let monday = week_one(year, .Monday).plus(7 * (digits(text[6..])? - 1))

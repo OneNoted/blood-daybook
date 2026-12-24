@@ -73,7 +73,7 @@ struct TransitionView { utc: str, unix_seconds: i64, delta_seconds: i64, kind: C
 @std.Json(rename_all: "lowercase")
 enum ChangeKind { Gap, Fold, Label }
 
-fn open_atlas(calendar: Option<str>) -> daybook.Atlas needs { std.sys.Fs } fails { daybook.Error } {
+priv fn open_atlas(calendar: Option<str>) -> daybook.Atlas needs { std.sys.Fs } fails { daybook.Error } {
     let atlas = daybook.Atlas.new()
     if calendar is .Some(path) { atlas.open_calendar_zones(path)? }
     atlas
@@ -90,7 +90,7 @@ fn ClockOptions.open(o: ClockOptions, mut atlas: daybook.Atlas) -> Vec<daybook.Z
     ids
 }
 
-fn read_clock(zone: daybook.Zone, instant: i64) -> ClockReading fails { daybook.Error } {
+priv fn read_clock(zone: daybook.Zone, instant: i64) -> ClockReading fails { daybook.Error } {
     let offset = zone.offset(instant)
     let wall = zone.wall(instant)
     if !offset.is_known() { fail .Impossible("local time in ${zone.name} is not known for this date") }
@@ -101,7 +101,7 @@ fn read_clock(zone: daybook.Zone, instant: i64) -> ClockReading fails { daybook.
     }
 }
 
-fn read_instant(instant: i64, shifted_seconds: i64, zones: [daybook.ZoneId], atlas: daybook.Atlas) -> InstantView fails { daybook.Error } {
+priv fn read_instant(instant: i64, shifted_seconds: i64, zones: [daybook.ZoneId], atlas: daybook.Atlas) -> InstantView fails { daybook.Error } {
     let clocks = [read_clock(atlas.zone(id), instant)? for id in zones]
     InstantView { unix_seconds: instant, utc: daybook.utc_text(instant), shifted_seconds, clocks }
 }

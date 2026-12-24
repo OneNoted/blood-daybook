@@ -19,12 +19,12 @@ pub fn Agenda.share(a: Agenda, options: ShareOptions) -> str fails { Error } {
     writer.finish()?
 }
 
-fn check_public_uid(uid: str) fails { Error } {
+priv fn check_public_uid(uid: str) fails { Error } {
     check_uid(uid)?
     if uid.starts_with("-") || uid.contains(" ") || has_control_characters(uid) { fail .Expected { what: "a public UID without spaces", found: uid.clone() } }
 }
 
-fn public_periods(bookings: [Booking], window: Span, options: ShareOptions) -> Vec<Block> {
+priv fn public_periods(bookings: [Booking], window: Span, options: ShareOptions) -> Vec<Block> {
     let rounded: Vec<Block> = []
     for booking in bookings {
         let span = round_outward(booking.block.span, options.round).overlap(window)

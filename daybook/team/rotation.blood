@@ -115,7 +115,7 @@ priv fn RotationWeek.useful(w: RotationWeek) -> Vec<u64> {
     [i for i in 0..options.len() if options[i].slot.total == 0 || !ideal.contains(options[i].costs.missed)]
 }
 
-fn fairest_path(weeks: [RotationWeek], people: u64, limits: RotationLimits) -> Path fails { Error } {
+priv fn fairest_path(weeks: [RotationWeek], people: u64, limits: RotationLimits) -> Path fails { Error } {
     let paths: Vec<Path> = [Path.start(people)]
     let steps: u64 = 0
     for week in weeks {

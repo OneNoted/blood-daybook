@@ -1,6 +1,6 @@
 namespace daybook
 
-fn property(text: str) -> Property fails { Error } {
+priv fn property(text: str) -> Property fails { Error } {
     let found = read_properties(text)?
     found[0].clone()
 }

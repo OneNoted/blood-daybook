@@ -1,11 +1,11 @@
 namespace daybook
 
-fn team(text: str) -> Team needs { std.sys.Fs } fails { Error } {
+priv fn team(text: str) -> Team needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     Team.parse(text, "examples/test.team", mut atlas)?
 }
 
-fn plan(text: str, first: str, days: i64) -> (Plan, Atlas) needs { std.sys.Fs } fails { Error } {
+priv fn plan(text: str, first: str, days: i64) -> (Plan, Atlas) needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let team = Team.parse(text, "examples/test.team", mut atlas)?
     let start = Day.parse(first)?
@@ -13,7 +13,7 @@ fn plan(text: str, first: str, days: i64) -> (Plan, Atlas) needs { std.sys.Fs } 
     (plan, atlas)
 }
 
-fn example_plan(name: str, first: str, end: str) -> (Plan, Atlas) needs { std.sys.Fs } fails { Error } {
+priv fn example_plan(name: str, first: str, end: str) -> (Plan, Atlas) needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let team = Team.open("examples/$name.team", mut atlas)?
     let plan = Plan.open(team, team.zone, Day.parse(first)?, Day.parse(end)?, mut atlas)?

@@ -1,8 +1,8 @@
 namespace daybook
 
-fn embedded(observances: str) -> Zone fails { Error } { Zone.embedded(document("BEGIN:VTIMEZONE\nTZID:Bay/Point\n$observances\nEND:VTIMEZONE")?.zones[0])? }
+priv fn embedded(observances: str) -> Zone fails { Error } { Zone.embedded(document("BEGIN:VTIMEZONE\nTZID:Bay/Point\n$observances\nEND:VTIMEZONE")?.zones[0])? }
 
-fn part(kind: str, fields: str) -> str { "BEGIN:$kind\n$fields\nEND:$kind" }
+priv fn part(kind: str, fields: str) -> str { "BEGIN:$kind\n$fields\nEND:$kind" }
 
 test "offsets are signed, may have seconds and are never minus zero" {
     assert parse_offset("+0000") == .Some(0) && parse_offset("-034515") == .Some(-13_515) && parse_offset("+0545") == .Some(20_700)

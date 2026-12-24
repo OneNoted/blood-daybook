@@ -6,16 +6,16 @@ struct Drawn { start: i64, length: i64, tentative: bool }
 @derive(Copy)
 struct Minute { day: Day, open: bool, count: i64, firm: bool, usable: bool }
 
-fn draw_visits(mut t: std.Tape, minutes: i64) -> Vec<Drawn> {
+priv fn draw_visits(mut t: std.Tape, minutes: i64) -> Vec<Drawn> {
     t.vec(24, { mut t => Drawn { start: t.int_span(-90, minutes + 30), length: t.int_span(1, 220), tentative: t.pick(3) == 0 } })
 }
 
-fn written(visits: [Drawn], origin: i64) -> str {
+priv fn written(visits: [Drawn], origin: i64) -> str {
     let events = ["BEGIN:VEVENT\nUID:$i\nDTSTART:${basic_utc(origin + 60 * visits[i].start)}\nDURATION:PT${visits[i].length}M\nSTATUS:${if visits[i].tentative { "TENTATIVE" } else { "CONFIRMED" }}\nEND:VEVENT" for i in 0..visits.len()]
     std.text.join(events, "\n")
 }
 
-fn every_minute(zone: Zone, window: Window, closed: Day, visits: [Drawn], buffers: Buffers, minimum: i64) -> Vec<Minute> {
+priv fn every_minute(zone: Zone, window: Window, closed: Day, visits: [Drawn], buffers: Buffers, minimum: i64) -> Vec<Minute> {
     let whole = window.outer()
     let blocks = [Span { start: v.start * 60 + whole.start, end: (v.start + v.length) * 60 + whole.start }.widen(buffers.before, buffers.after) for v in visits if !(v.tentative && buffers.ignore_tentative)]
     let firm = [!v.tentative for v in visits if !(v.tentative && buffers.ignore_tentative)]
@@ -43,7 +43,7 @@ fn every_minute(zone: Zone, window: Window, closed: Day, visits: [Drawn], buffer
     minutes
 }
 
-fn tally(minutes: [Minute], first: Day, end: Day) -> [i64; 11] {
+priv fn tally(minutes: [Minute], first: Day, end: Day) -> [i64; 11] {
     let sums: [i64; 11] = [0; 11]
     let run: i64 = 0
     for minute in minutes {
@@ -61,7 +61,7 @@ fn tally(minutes: [Minute], first: Day, end: Day) -> [i64; 11] {
     sums
 }
 
-fn figures(row: CapacityRow) -> [i64; 11] {
+priv fn figures(row: CapacityRow) -> [i64; 11] {
     [
         row.elapsed_seconds, row.open_seconds, row.blocked_seconds, row.free_seconds, row.usable_seconds, row.busy_seconds, row.outside_seconds,
         row.simultaneous_seconds, row.tentative_only_seconds, row.longest_free_seconds, row.peak_events,

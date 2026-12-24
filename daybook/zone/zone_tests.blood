@@ -1,12 +1,12 @@
 namespace daybook
 
-fn installed(name: str) -> Zone needs { std.sys.Fs } fails { Error } {
+priv fn installed(name: str) -> Zone needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let id = atlas.open(name)?
     atlas.zone(id).to_owned()
 }
 
-fn utc(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
+priv fn utc(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
 
 test "a repeated clock names two instants in order" {
     provide { std.sys.SystemFs } {

@@ -1,6 +1,6 @@
 namespace daybook.cli
 
-fn check_text(check: daybook.CalendarCheck) -> str {
+priv fn check_text(check: daybook.CalendarCheck) -> str {
     let name = daybook.one_line(check.name)
     if check.freebusy is .Some(report) {
         return """

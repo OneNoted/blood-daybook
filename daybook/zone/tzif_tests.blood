@@ -1,6 +1,6 @@
 namespace daybook
 
-fn sample_file() -> Vec<u8> {
+priv fn sample_file() -> Vec<u8> {
     let data: Vec<u8> = Vec.filled(44, 0)
     data.copy_from_str(0, "TZif", 0, 4)
     data[35] = 2

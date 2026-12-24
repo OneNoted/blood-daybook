@@ -2,7 +2,7 @@ namespace daybook
 
 pub struct FreeTime { pub open: Spans, pub free: Spans, pub usable: Spans, pub load: Load }
 
-pub fn Agenda.free_time(a: Agenda, hours: Hours, minimum: i64, atlas: Atlas) -> FreeTime fails { Error } {
+fn Agenda.free_time(a: Agenda, hours: Hours, minimum: i64, atlas: Atlas) -> FreeTime fails { Error } {
     let open = hours.open(atlas.zone(a.home).sections(a.window.outer()))?.overlap(a.window.spans)
     let load = a.load()
     let free = open.minus(load.busy())

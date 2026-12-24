@@ -24,9 +24,9 @@ pub fn Window.days(w: Window) -> i64 { w.first.until(w.end) }
 
 pub fn Window.outer(w: Window) -> Span { w.spans.outer() }
 
-pub fn Window.holds(w: Window, start: i64, end: i64) -> bool { touches(w.spans, start, end) }
+fn Window.holds(w: Window, start: i64, end: i64) -> bool { touches(w.spans, start, end) }
 
-fn touches(spans: Spans, start: i64, end: i64) -> bool {
+priv fn touches(spans: Spans, start: i64, end: i64) -> bool {
     let later = spans.after(start)
     later.len() > 0 && if start == end { start >= later[0].start } else { end > later[0].start }
 }

@@ -1,6 +1,6 @@
 namespace daybook
 
-fn reading_room(names: [str]) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Error } {
+priv fn reading_room(names: [str]) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let home = atlas.open("Europe/Stockholm")?
     let window = Window.new(atlas.zone(home), Day.parse("2026-03-27")?, Day.parse("2026-03-31")?)?
@@ -9,19 +9,19 @@ fn reading_room(names: [str]) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Er
     (agenda, atlas)
 }
 
-fn program(version: str, buffers: Buffers, mut atlas: Atlas) -> Agenda needs { std.sys.Fs } fails { Error } {
+priv fn program(version: str, buffers: Buffers, mut atlas: Atlas) -> Agenda needs { std.sys.Fs } fails { Error } {
     let home = atlas.open("Europe/Stockholm")?
     let window = Window.new(atlas.zone(home), Day.parse("2026-03-27")?, Day.parse("2026-03-31")?)?
     Agenda.open(["examples/reading-$version.ics"], home, window, .Some(buffers), mut atlas)?
 }
 
-fn compared(old: str, new: str, buffers: Buffers, times_only: bool) -> ChangeReport needs { std.sys.Fs } fails { Error } {
+priv fn compared(old: str, new: str, buffers: Buffers, times_only: bool) -> ChangeReport needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let comparison = Comparison { old: program(old, buffers, mut atlas)?, new: program(new, buffers, mut atlas)?, against: program("desk", buffers, mut atlas)?, buffers }
     comparison.report(times_only, atlas)?
 }
 
-fn altered(change: (mut Agenda) -> ()) -> ChangeReport needs { std.sys.Fs } fails { Error } {
+priv fn altered(change: (mut Agenda) -> ()) -> ChangeReport needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let old = program("draft", Buffers {}, mut atlas)?
     let new = old.clone()

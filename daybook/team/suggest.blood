@@ -49,18 +49,18 @@ pub fn Plan.suggest(p: Plan, search: Search, atlas: Atlas) -> Suggestions fails 
     }
 }
 
-pub fn Plan.describe(p: Plan, slot: Slot, atlas: Atlas) -> Suggestion {
+fn Plan.describe(p: Plan, slot: Slot, atlas: Atlas) -> Suggestion {
     Suggestion {
         slot: atlas.zone(p.zone).range(slot.span), people: slot.people, worst_outside_seconds: slot.worst, total_outside_seconds: slot.total,
         attendance: [p.attendance(i, slot.span, atlas) for i in 0..p.seats.len()],
     }
 }
 
-pub fn Seat.presence(s: Seat, span: Span) -> Presence {
+fn Seat.presence(s: Seat, span: Span) -> Presence {
     if !s.open.covers(span) { .OutsideHours } else if !s.free.covers(span) { .Busy } else if s.outside(span) > 0 { .OutsidePreference } else { .Available }
 }
 
-pub fn Presence.can_attend(p: Presence) -> bool { p is .Available | .OutsidePreference }
+priv fn Presence.can_attend(p: Presence) -> bool { p is .Available | .OutsidePreference }
 
 pub fn Plan.attendance(p: Plan, i: u64, span: Span, atlas: Atlas) -> Attendance {
     let seat = p.seats[i]

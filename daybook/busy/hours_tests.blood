@@ -1,6 +1,6 @@
 namespace daybook
 
-fn opened(zone_name: str, first: str, days: i64, week: str, shifts: str) -> Spans needs { std.sys.Fs } fails { Error } {
+priv fn opened(zone_name: str, first: str, days: i64, week: str, shifts: str) -> Spans needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let zone = atlas.zone(atlas.open(zone_name)?)
     let start = Day.parse(first)?
@@ -8,7 +8,7 @@ fn opened(zone_name: str, first: str, days: i64, week: str, shifts: str) -> Span
     Hours.weekly(Weekdays.parse(week)?, parse_shifts(shifts)?).open(zone.sections(window.outer()))?
 }
 
-const ALL_WEEK: str = "MO,TU,WE,TH,FR,SA,SU"
+priv const ALL_WEEK: str = "MO,TU,WE,TH,FR,SA,SU"
 
 test "a work calendar can close weekdays and open weekends" {
     let work = WorkCalendar.parse("week we TH fr sa\r\nclosed 2026-03-05 Lunch   service\r\nopen 2026-03-02\n")?

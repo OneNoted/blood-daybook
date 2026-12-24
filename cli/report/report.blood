@@ -15,15 +15,15 @@ fn Format.print<T: Report + std.Json>(f: Format, report: T) -> str {
 
 priv const RANGE_COLUMNS: str = "start,end_exclusive,start_utc,end_utc,seconds"
 
-fn range_text(range: daybook.TimeRange) -> str { "${range.start} to ${range.end_exclusive}  ${daybook.duration_text(range.seconds)}" }
+priv fn range_text(range: daybook.TimeRange) -> str { "${range.start} to ${range.end_exclusive}  ${daybook.duration_text(range.seconds)}" }
 
-fn ranges_text(ranges: [daybook.TimeRange]) -> str {
+priv fn ranges_text(ranges: [daybook.TimeRange]) -> str {
     let text = ""
     for range in ranges { text.push("\n${range_text(range)}") }
     text
 }
 
-fn duration(seconds: i64) -> str { daybook.duration_text(seconds) }
+priv fn duration(seconds: i64) -> str { daybook.duration_text(seconds) }
 
 impl Report for daybook.BusyView {
     fn text(r: Self) -> str {

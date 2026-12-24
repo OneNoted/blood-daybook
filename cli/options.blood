@@ -50,7 +50,7 @@ fn OpeningOptions.open_hours(o: OpeningOptions) -> daybook.Hours needs { std.sys
 
 fn OpeningOptions.minimum(o: OpeningOptions) -> i64 { std.num.max(1, o.min.value.seconds) }
 
-fn open_work(path: Option<str>) -> daybook.WorkCalendar needs { std.sys.Fs } fails { daybook.Error } {
+priv fn open_work(path: Option<str>) -> daybook.WorkCalendar needs { std.sys.Fs } fails { daybook.Error } {
     if path is .Some(file) { daybook.WorkCalendar.open(file)? } else { daybook.WorkCalendar.office() }
 }
 
@@ -82,7 +82,7 @@ enum QuorumOption {
     Quorum { people: u64 }
 }
 
-fn quorum(option: Option<QuorumOption>) -> daybook.Quorum {
+priv fn quorum(option: Option<QuorumOption>) -> daybook.Quorum {
     match option {
         .None => .Required,
         .Some(.Everyone) => .Everyone,

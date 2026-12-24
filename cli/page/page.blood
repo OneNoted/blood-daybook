@@ -8,7 +8,7 @@ fn Page.filled(p: Page, name: str, data: str) -> str {
     "${p.head}$title${p.body}$safe${p.tail}"
 }
 
-fn save_page(page: str, path: str, replace: bool) -> str needs { std.sys.Fs } fails { daybook.Error } {
+priv fn save_page(page: str, path: str, replace: bool) -> str needs { std.sys.Fs } fails { daybook.Error } {
     if !path.lower().ends_with(".html") { fail .Expected { what: "a file name ending in .html", found: path.clone() } }
     try {
         if !replace && std.sys.Fs.exists(path)? { fail .Impossible("$path already exists, use --replace to overwrite it") }

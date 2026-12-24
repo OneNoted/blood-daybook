@@ -6,7 +6,7 @@ pub enum Frequency { Secondly, Minutely, Hourly, Daily, Weekly, Monthly, Yearly 
 @derive(Copy, Eq)
 pub enum Limit { Forever, Count(i64), Until(i64), Through(Wall) }
 
-pub fn Limit.allows(l: Limit, moment: Moment) -> bool {
+fn Limit.allows(l: Limit, moment: Moment) -> bool {
     match l {
         .Until(last) => moment.instant <= last,
         .Through(last) => moment.wall <= last,
@@ -104,7 +104,7 @@ priv fn read_weekdays(text: str) -> Vec<NthWeekday> fails { Error } {
     list
 }
 
-pub fn Rule.unit(r: Rule) -> Option<i64> {
+fn Rule.unit(r: Rule) -> Option<i64> {
     match r.frequency {
         .Secondly => .Some(1),
         .Minutely => .Some(60),

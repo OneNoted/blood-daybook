@@ -4,11 +4,11 @@ pub struct Property { pub line: u64, pub name: str, pub params: Vec<Param>, pub 
 
 pub struct Param { pub name: str, pub values: Vec<str> }
 
-const LARGEST_CALENDAR: u64 = 67_108_864
-const LONGEST_PROPERTY: u64 = 4_194_304
-const MOST_PROPERTIES: u64 = 2_000_000
+priv const LARGEST_CALENDAR: u64 = 67_108_864
+priv const LONGEST_PROPERTY: u64 = 4_194_304
+priv const MOST_PROPERTIES: u64 = 2_000_000
 
-fn read_properties(data: [u8]) -> Vec<Property> fails { Error } {
+priv fn read_properties(data: [u8]) -> Vec<Property> fails { Error } {
     if data.len() > LARGEST_CALENDAR { fail .TooMany { what: "bytes in a calendar", most: LARGEST_CALENDAR } }
     let properties: Vec<Property> = []
     let logical = std.bytes.Bytes.new()
@@ -58,11 +58,11 @@ priv fn parse_property(line: u64, text: str) -> Property fails { Error } {
     property
 }
 
-fn has_control_characters(text: str) -> bool {
+priv fn has_control_characters(text: str) -> bool {
     std.slice.any(std.bytes.of_str(text)) { c => c < ' ' && c != '\t' || c == 127 }
 }
 
-fn property_name(text: str) -> str fails { Error } {
+priv fn property_name(text: str) -> str fails { Error } {
     let valid = text.len() > 0 && text.len() <= 128 && std.slice.all(std.bytes.of_str(text)) { c => std.text.is_ascii_alnum(c) || c == '-' }
     if valid { text.ascii_upper_str() } else { fail .Expected { what: "a property or parameter name", found: text.clone() } }
 }
@@ -78,7 +78,7 @@ priv fn param_value(text: str, mut at: u64) -> str fails { Error } {
     value
 }
 
-pub fn Property.param(p: Property, name: str) -> Option<str> fails { Error } {
+fn Property.param(p: Property, name: str) -> Option<str> fails { Error } {
     let i = p.params.find_index({ param => param.name == name }) ?? return .None
     let values = p.params[i].values
     if values.len() != 1 || values[0].is_empty() { fail Error.Expected { what: "one $name", found: std.text.join(values, ",") }.on_line(p.line) }

@@ -1,6 +1,6 @@
 namespace daybook.cli
 
-fn csv_table<T: std.Json>(header: str, rows: Vec<T>) -> str {
+priv fn csv_table<T: std.Json>(header: str, rows: Vec<T>) -> str {
     let out = std.bytes.Bytes.new()
     out.push_str(header)
     for row in rows {

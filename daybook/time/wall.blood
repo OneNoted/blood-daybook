@@ -46,7 +46,7 @@ pub fn parse_clock(text: str) -> i64 fails { Error } {
     clock ?? fail .Expected { what: "a time such as 09:30 or 09:30:15", found: text.clone() }
 }
 
-fn clock_of(hour: [u8], minute: [u8], second: [u8]) -> Option<i64> {
+priv fn clock_of(hour: [u8], minute: [u8], second: [u8]) -> Option<i64> {
     if hour.len() != 2 || minute.len() != 2 || second.len() != 2 { return .None }
     let h = digits(hour)?
     let m = digits(minute)?

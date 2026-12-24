@@ -37,7 +37,7 @@ pub fn Calendar.read(document: Document, scope: Scope, atlas: Atlas, label: str)
     calendar
 }
 
-pub fn Event.occurrences(e: Event, atlas: Atlas, reach: Span, mut budget: Budget) -> Vec<Visit> fails { Error } {
+fn Event.occurrences(e: Event, atlas: Atlas, reach: Span, mut budget: Budget) -> Vec<Visit> fails { Error } {
     let visits: Vec<Visit> = []
     if e.details.status is .Cancelled { return visits }
     if !e.repeats() && e.replacements.is_empty() { return [Visit { start: e.start, length: e.length, original: e.original, replacement: .None }] }

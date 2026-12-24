@@ -1,6 +1,6 @@
 namespace daybook
 
-fn cheapest(choices: [Vec<Choice>], taken: [bool]) -> Cost {
+priv fn cheapest(choices: [Vec<Choice>], taken: [bool]) -> Cost {
     if choices.is_empty() { return Cost {} }
     let best = Cost { unplaced: 1 }.plus(cheapest(choices[1..], taken))
     for choice in choices[0] {
@@ -12,7 +12,7 @@ fn cheapest(choices: [Vec<Choice>], taken: [bool]) -> Cost {
     best
 }
 
-fn price(choices: [Vec<Choice>], slots: u64) -> Cost {
+priv fn price(choices: [Vec<Choice>], slots: u64) -> Cost {
     let assigned = assign(choices, slots)
     let used: Vec<bool> = Vec.filled(slots, false)
     let sum = Cost {}

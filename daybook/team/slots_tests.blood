@@ -1,6 +1,6 @@
 namespace daybook
 
-fn search(minutes: i64, step: i64) -> Search { Search { duration: minutes * 60, step: step * 60, allow_overlap: true, limit: 20 } }
+priv fn search(minutes: i64, step: i64) -> Search { Search { duration: minutes * 60, step: step * 60, allow_overlap: true, limit: 20 } }
 
 test "the grid follows local clocks and starts again at midnight" {
     assert next_on_grid(-1, 900) == 0 && next_on_grid(-901, 900) == -900 && next_on_grid(20_700, 3600) == 21_600

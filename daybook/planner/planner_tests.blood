@@ -1,19 +1,19 @@
 namespace daybook
 
-fn planner(name: str, first: str, end: str, durations: [i64], step: i64) -> Planner needs { std.sys.Fs } fails { Error } {
+priv fn planner(name: str, first: str, end: str, durations: [i64], step: i64) -> Planner needs { std.sys.Fs } fails { Error } {
     let (plan, atlas) = example_plan(name, first, end)?
     plan.planner(durations, step, atlas)?
 }
 
-fn workshop() -> Planner needs { std.sys.Fs } fails { Error } { planner("workshop", "2026-03-02", "2026-03-30", [2700, 1800, 3600, 5400], 900)? }
+priv fn workshop() -> Planner needs { std.sys.Fs } fails { Error } { planner("workshop", "2026-03-02", "2026-03-30", [2700, 1800, 3600, 5400], 900)? }
 
-fn show(p: Planner, fragment: str, move gesture: Option<str>) -> Screen fails { Error } {
+priv fn show(p: Planner, fragment: str, move gesture: Option<str>) -> Screen fails { Error } {
     ScreenRequest { planner: p.clone(), fragment: fragment.clone(), gesture, uid: "0123456789abcdef", now: 0 }.answer()?
 }
 
-fn press(p: Planner, screen: Screen, gesture: str) -> Screen fails { Error } { show(p, screen.fragment, .Some(gesture.clone()))? }
+priv fn press(p: Planner, screen: Screen, gesture: str) -> Screen fails { Error } { show(p, screen.fragment, .Some(gesture.clone()))? }
 
-fn labels(screen: Screen) -> str {
+priv fn labels(screen: Screen) -> str {
     let words = [start.label.clone() for start in screen.starts]
     std.text.join(words, " ")
 }

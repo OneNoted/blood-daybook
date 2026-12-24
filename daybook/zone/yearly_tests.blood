@@ -1,13 +1,13 @@
 namespace daybook
 
-fn ruled(text: str) -> Zone fails { Error } {
+priv fn ruled(text: str) -> Zone fails { Error } {
     let rule = ZoneRule.parse(text) ?? fail .Unsupported(text.clone())
     let offsets: Vec<Offset> = [rule.standard.clone()]
     if rule.season is .Some(season) { offsets.push(season.offset.clone()) }
     Zone.build(text, offsets, 0, rule.changes(BEGINNING, 0, 1))
 }
 
-fn at(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
+priv fn at(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
 
 test "POSIX offsets count west of Greenwich and quoted names keep their signs" {
     let nepal = ruled("<+0545>-5:45")?

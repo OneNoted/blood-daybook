@@ -141,7 +141,7 @@ test "a free/busy file keeps unavailable, reserved and tentative time apart" {
     }
 }
 
-fn published(fields: str) -> FreeBusy needs { std.sys.Fs } fails { Error } {
+priv fn published(fields: str) -> FreeBusy needs { std.sys.Fs } fails { Error } {
     let head = "UID:one\nDTSTAMP:20260301T100000Z\nDTSTART:20260307T000000Z\nDTEND:20260308T000000Z"
     events("BEGIN:VFREEBUSY\n$head\n$fields\nEND:VFREEBUSY")?.report ?? fail .Impossible("there is no report")
 }

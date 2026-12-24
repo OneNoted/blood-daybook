@@ -12,12 +12,12 @@ pub fn Writer.new(name: str) -> Writer fails { Error } {
     writer
 }
 
-pub fn Writer.finish(move w: Writer) -> str fails { Error } {
+fn Writer.finish(move w: Writer) -> str fails { Error } {
     w.line("END:VCALENDAR")?
     w.text
 }
 
-pub fn Writer.line(mut w: Writer, line: str) fails { Error } {
+fn Writer.line(mut w: Writer, line: str) fails { Error } {
     if line.len() > LONGEST_PROPERTY { fail .TooMany { what: "bytes in one property", most: LONGEST_PROPERTY } }
     let from: u64 = 0
     let room: u64 = 75
@@ -33,7 +33,7 @@ pub fn Writer.line(mut w: Writer, line: str) fails { Error } {
     if w.text.len() > LARGEST_CALENDAR || w.lines > MOST_PROPERTIES { fail .Impossible("the calendar is too large to be read again, shorten the date range") }
 }
 
-pub fn Writer.field(mut w: Writer, name: str, text: str) fails { Error } {
+fn Writer.field(mut w: Writer, name: str, text: str) fails { Error } {
     if text.is_empty() { return }
     let escaped = text.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
     if has_control_characters(escaped) { fail .Impossible("control characters cannot be written to $name") }

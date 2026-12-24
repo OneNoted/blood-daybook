@@ -1,6 +1,6 @@
 namespace daybook.cli
 
-fn roster_text(roster: daybook.Roster) -> str {
+priv fn roster_text(roster: daybook.Roster) -> str {
     let text = "${roster.team}  ${roster.zone}  ${roster.required_people} required  ${roster.optional_people} optional  resources: ${roster.resources}"
     for check in roster.members {
         let member = check.member

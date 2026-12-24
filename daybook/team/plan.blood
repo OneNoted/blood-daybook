@@ -17,7 +17,7 @@ pub struct Plan {
 
 priv const LONGEST_PLAN: i64 = 366
 
-pub fn Member.person(m: Member, atlas: Atlas) -> Person {
+fn Member.person(m: Member, atlas: Atlas) -> Person {
     Person { id: m.id.clone(), label: m.label.clone(), role: m.role, zone: atlas.zone(m.zone).name.clone() }
 }
 
@@ -45,15 +45,15 @@ priv fn Member.seat(m: Member, window: Window, mut atlas: Atlas) -> Seat needs {
 
 pub fn Seat.outside(s: Seat, span: Span) -> i64 { if s.member.role is .Resource { 0 } else { span.seconds() - s.preferred.seconds_in(span) } }
 
-pub fn shared_time(seats: [Seat], window: Spans, with_optional: bool) -> Spans {
+priv fn shared_time(seats: [Seat], window: Spans, with_optional: bool) -> Spans {
     let shared = window.clone()
     for seat in seats { if with_optional || seat.member.role != .Optional { shared = shared.overlap(seat.free) } }
     shared
 }
 
-pub fn Plan.shared(p: Plan, with_optional: bool) -> Spans { shared_time(p.seats, p.window.spans, with_optional) }
+fn Plan.shared(p: Plan, with_optional: bool) -> Spans { shared_time(p.seats, p.window.spans, with_optional) }
 
-pub fn count_seats(seats: [Seat], role: Role) -> u64 {
+priv fn count_seats(seats: [Seat], role: Role) -> u64 {
     let count: u64 = 0
     for seat in seats { if seat.member.role == role { count += 1 } }
     count

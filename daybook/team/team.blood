@@ -125,7 +125,7 @@ priv fn named(text: str) -> str fails { Error } {
     text.clone()
 }
 
-pub fn member_id(text: str) -> str fails { Error } {
+priv fn member_id(text: str) -> str fails { Error } {
     let wanted = "an id of lowercase letters, digits, - and _ that starts with a letter"
     let valid = std.slice.all(std.bytes.of_str(text)) { c => std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '-' || c == '_' }
     if text.is_empty() || text.len() > 48 || !valid || !std.text.is_ascii_lower(text.byte(0)) { fail .Expected { what: wanted, found: text.clone() } }

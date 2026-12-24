@@ -38,15 +38,15 @@ pub struct Addition { pub start: Moment, pub length: Option<Length> }
 
 pub struct Replacement { pub original: Moment, pub details: Details, pub start: Moment, pub length: Length }
 
-const LONGEST_UID: u64 = 1024
+priv const LONGEST_UID: u64 = 1024
 
-pub fn Event.repeats(e: Event) -> bool { e.rule is .Some(_) || !e.additions.is_empty() || !e.exclusions.is_empty() }
+fn Event.repeats(e: Event) -> bool { e.rule is .Some(_) || !e.additions.is_empty() || !e.exclusions.is_empty() }
 
-pub fn Event.length_at(e: Event, start: i64) -> Length {
+fn Event.length_at(e: Event, start: i64) -> Length {
     if e.additions.get_cloned(start) is .Some(addition) { addition.length ?? e.length } else { e.length }
 }
 
-fn check_uid(uid: str) fails { Error } {
+priv fn check_uid(uid: str) fails { Error } {
     if uid.trim_view().is_empty() || uid.len() > LONGEST_UID || uid != one_line(uid) {
         fail .Expected { what: "a UID on one line of at most $LONGEST_UID bytes", found: uid.clone() }
     }

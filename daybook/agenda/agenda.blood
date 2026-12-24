@@ -84,9 +84,9 @@ pub fn Agenda.details(a: Agenda, item: Occurrence) -> view Details { a.details[i
 
 pub fn Agenda.id(a: Agenda, item: Occurrence) -> str { if item.original is .Some(moment) { moment.id() } else { "" } }
 
-pub fn Agenda.is_busy(a: Agenda, item: Occurrence) -> bool { !item.span.is_empty() && !a.details(item).transparent }
+fn Agenda.is_busy(a: Agenda, item: Occurrence) -> bool { !item.span.is_empty() && !a.details(item).transparent }
 
-pub fn Agenda.sort(mut a: Agenda) {
+fn Agenda.sort(mut a: Agenda) {
     let items = std.mem.take(mut a.items)
     items.sort_by { x, y =>
         x.span.start.cmp(y.span.start)
@@ -140,7 +140,7 @@ pub struct AgendaView {
     pub events: Vec<AgendaEntry>
 }
 
-pub fn Agenda.entry(a: Agenda, item: Occurrence, atlas: Atlas) -> AgendaEntry {
+fn Agenda.entry(a: Agenda, item: Occurrence, atlas: Atlas) -> AgendaEntry {
     let details = a.details(item)
     let range = atlas.zone(a.home).range(item.span)
     if item.whole_days is .Some(days) {

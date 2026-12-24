@@ -17,7 +17,7 @@ pub enum Quorum { Required, People(u64), Everyone }
 @derive(Copy, Eq, std.Json)
 pub struct Slot { pub span: Span, pub people: u64, pub worst: i64, pub total: i64 }
 
-const MOST_STARTS: u64 = 50_000
+priv const MOST_STARTS: u64 = 50_000
 priv const MOST_CHECKS: u64 = 500_000
 
 pub fn Quorum.count(q: Quorum, plan: Plan) -> u64 fails { Error } {
@@ -33,13 +33,13 @@ fn Search.check_limit(s: Search, most: u64) fails { Error } {
     if s.limit < 1 || s.limit > most { fail .OutOfRange { what: "the number of choices to show", low: 1, high: most.to_i64() } }
 }
 
-pub fn Search.organizer_hours(s: Search, sections: [Section]) -> Option<Spans> fails { Error } {
+fn Search.organizer_hours(s: Search, sections: [Section]) -> Option<Spans> fails { Error } {
     if s.days == EVERY_DAY && s.shifts is .None { return .None }
     let whole_day = Spans.of([Span { start: 0, end: DAY_SECONDS }])
     .Some(Hours.weekly(s.days, s.shifts ?? whole_day).open(sections)?)
 }
 
-pub fn grid(within: Spans, sections: [Section], duration: i64, step: i64, members: u64) -> Vec<i64> fails { Error } {
+priv fn grid(within: Spans, sections: [Section], duration: i64, step: i64, members: u64) -> Vec<i64> fails { Error } {
     if duration < 60 || duration > DAY_SECONDS { fail .Impossible("a meeting lasts from 1 minute to 24 hours") }
     if step < 60 || step > DAY_SECONDS { fail .Impossible("starts can be 1 minute to 24 hours apart") }
     let starts: Vec<i64> = []
@@ -60,12 +60,12 @@ pub fn grid(within: Spans, sections: [Section], duration: i64, step: i64, member
     starts
 }
 
-fn next_on_grid(wall: i64, step: i64) -> i64 {
+priv fn next_on_grid(wall: i64, step: i64) -> i64 {
     let clock = std.i64.rem_floor(wall, DAY_SECONDS)
     wall - clock + std.num.min((clock + step - 1) / step * step, DAY_SECONDS)
 }
 
-pub fn seat_slot(seats: [Seat], span: Span, quorum: u64) -> Option<Slot> {
+priv fn seat_slot(seats: [Seat], span: Span, quorum: u64) -> Option<Slot> {
     let slot = Slot { span, people: 0, worst: 0, total: 0 }
     for seat in seats {
         if !seat.free.covers(span) {
@@ -98,7 +98,7 @@ pub fn Plan.rank(p: Plan, search: Search, quorum: u64) -> Ranking fails { Error 
     Ranking { considered: starts.len(), slots: rank_starts(p.seats, starts, search.duration, quorum) }
 }
 
-pub fn rank_starts(seats: [Seat], starts: [i64], duration: i64, quorum: u64) -> Vec<Slot> {
+priv fn rank_starts(seats: [Seat], starts: [i64], duration: i64, quorum: u64) -> Vec<Slot> {
     let slots: Vec<Slot> = []
     for start in starts {
         if seat_slot(seats, Span { start, end: start + duration }, quorum) is .Some(slot) { slots.push(slot) }

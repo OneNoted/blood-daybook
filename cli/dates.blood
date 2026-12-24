@@ -85,7 +85,7 @@ struct DateSpan { start: daybook.Day, end_exclusive: daybook.Day, calendar_days:
 @derive(std.Json)
 struct Deadline { start: daybook.Day, workdays: i64, calendar_days: i64, result: DayInfo, open: bool, note: str }
 
-fn day_info(day: daybook.Day) -> DayInfo {
+priv fn day_info(day: daybook.Day) -> DayInfo {
     DayInfo { date: day, weekday: day.weekday().name(), ordinal: day.ordinal(), iso_week: day.week_text(), unix_day: day.number }
 }
 
@@ -115,14 +115,14 @@ fn WeekOptions.run(o: WeekOptions) -> str fails { daybook.Error } {
     text
 }
 
-fn month_totals(work: daybook.WorkCalendar, first: daybook.Day) -> MonthTotals {
+priv fn month_totals(work: daybook.WorkCalendar, first: daybook.Day) -> MonthTotals {
     let date = first.date()
     let days = daybook.month_length(date.year.to_i64(), date.month.to_i64())
     let working = work.count(first, first.plus(days))
     MonthTotals { month: first.iso()[..7].clone(), name: std.time.month_long(date.month), calendar_days: days, working_days: working, days_off: days - working }
 }
 
-fn month_view(work: daybook.WorkCalendar, first: daybook.Day) -> MonthView {
+priv fn month_view(work: daybook.WorkCalendar, first: daybook.Day) -> MonthView {
     let view = MonthView { totals: month_totals(work, first), rows: [] }
     let end = first.plus(view.totals.calendar_days)
     let monday = first.back_to(.Monday)

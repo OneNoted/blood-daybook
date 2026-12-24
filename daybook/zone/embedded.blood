@@ -10,7 +10,7 @@ priv struct Repeat { rule: Rule, start: Moment }
 @derive(Copy)
 priv struct Onset { at: i64, observance: u64 }
 
-pub fn Zone.embedded(part: Component) -> Zone fails { Error } {
+fn Zone.embedded(part: Component) -> Zone fails { Error } {
     let id = part.need("TZID")?
     if id.value != one_line(id.value) || id.value.len() > 255 { fail Error.Expected { what: "a TZID on one line", found: id.value.clone() }.on_line(id.line) }
     if part.children.is_empty() || part.children.len() > MOST_OBSERVANCES { fail part.wrong("a time zone needs 1 to $MOST_OBSERVANCES observances") }
@@ -115,7 +115,7 @@ priv fn read_offset_property(part: Component, name: str) -> i64 fails { Error } 
     parse_offset(property.value) ?? fail Error.Expected { what: "an offset such as +0530 for $name", found: property.value.clone() }.on_line(property.line)
 }
 
-fn parse_offset(text: [u8]) -> Option<i64> {
+priv fn parse_offset(text: [u8]) -> Option<i64> {
     if text.len() != 5 && text.len() != 7 || text[0] != '+' && text[0] != '-' { return .None }
     let seconds = clock_of(text[1..3], text[3..5], if text.len() == 7 { text[5..] } else { b"00"[..] })?
     if text[0] == '+' { .Some(seconds) } else if seconds == 0 { .None } else { .Some(-seconds) }

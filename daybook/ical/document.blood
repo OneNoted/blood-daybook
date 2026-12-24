@@ -21,7 +21,7 @@ pub fn Component.find(c: Component, name: str) -> Option<view Property> fails { 
     .Some(c.properties[found])
 }
 
-pub fn Component.need(c: Component, name: str) -> view Property fails { Error } {
+fn Component.need(c: Component, name: str) -> view Property fails { Error } {
     if c.find(name)? is .Some(property) {
         if !property.value.is_empty() { return property }
     }
@@ -32,7 +32,7 @@ pub fn Component.text(c: Component, name: str) -> Option<str> fails { Error } {
     if c.find(name)? is .Some(property) { .Some(property.text()) } else { .None }
 }
 
-pub fn Component.word(c: Component, name: str) -> Option<str> fails { Error } {
+fn Component.word(c: Component, name: str) -> Option<str> fails { Error } {
     if c.find(name)? is .Some(property) { .Some(property.value.ascii_upper_str()) } else { .None }
 }
 

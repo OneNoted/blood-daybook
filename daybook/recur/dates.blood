@@ -92,6 +92,6 @@ priv fn Rule.picks_weekday(r: Rule, day: Day, index: i64, size: i64) -> bool {
     r.weekdays.any { entry => entry.weekday == day.weekday() && (entry.nth is .None || entry.nth == .Some(nth) || entry.nth == .Some(from_end)) }
 }
 
-fn counted(wanted: [i64], index: i64, size: i64) -> bool {
+priv fn counted(wanted: [i64], index: i64, size: i64) -> bool {
     wanted.is_empty() || std.slice.any(wanted) { n => n == index || n == index - size - 1 }
 }

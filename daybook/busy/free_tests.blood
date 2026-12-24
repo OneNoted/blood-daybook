@@ -1,12 +1,12 @@
 namespace daybook
 
-fn press_hours(shifts: str) -> Hours needs { std.sys.Fs } fails { Error } { Hours.working(WorkCalendar.open("examples/press.work")?, parse_shifts(shifts)?) }
+priv fn press_hours(shifts: str) -> Hours needs { std.sys.Fs } fails { Error } { Hours.working(WorkCalendar.open("examples/press.work")?, parse_shifts(shifts)?) }
 
-fn all_week(shifts: str) -> Hours fails { Error } { Hours.weekly(EVERY_DAY, parse_shifts(shifts)?) }
+priv fn all_week(shifts: str) -> Hours fails { Error } { Hours.weekly(EVERY_DAY, parse_shifts(shifts)?) }
 
-fn office() -> Hours fails { Error } { Hours.weekly(OFFICE_DAYS, parse_shifts("09:00-17:00")?) }
+priv fn office() -> Hours fails { Error } { Hours.weekly(OFFICE_DAYS, parse_shifts("09:00-17:00")?) }
 
-fn capacity(names: [str], home: str, first: str, end: str, hours: Hours, minimum: i64, by: Grouping, buffers: Buffers) -> CapacityView needs { std.sys.Fs } fails { Error } {
+priv fn capacity(names: [str], home: str, first: str, end: str, hours: Hours, minimum: i64, by: Grouping, buffers: Buffers) -> CapacityView needs { std.sys.Fs } fails { Error } {
     let (agenda, atlas) = planned(names, home, first, end, buffers)?
     agenda.capacity(hours, minimum, by, atlas)?
 }

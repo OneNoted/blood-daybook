@@ -1,6 +1,6 @@
 namespace daybook
 
-fn examine(text: str, clock: i64, quorum: u64) -> (Trial, Vec<Obstacle>) needs { std.sys.Fs } fails { Error } {
+priv fn examine(text: str, clock: i64, quorum: u64) -> (Trial, Vec<Obstacle>) needs { std.sys.Fs } fails { Error } {
     let (plan, _) = plan(text, "2026-03-02", 7)?
     let obstacles = plan.obstacles()
     let start = plan.window.outer().start + clock

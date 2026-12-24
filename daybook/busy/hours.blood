@@ -38,7 +38,7 @@ priv fn WorkCalendar.read_line(mut c: WorkCalendar, line: str) fails { Error } {
     c.exceptions.insert(day, Exception { open: action == "open", label: rest })
 }
 
-fn cut_word(mut rest: str) -> str {
+priv fn cut_word(mut rest: str) -> str {
     let line = rest.trim()
     let end = line.skip_bytes(0) { c => !std.text.is_ascii_space(c) }
     rest = line[end..].trim()
@@ -115,7 +115,7 @@ pub fn Hours.working(calendar: WorkCalendar, shifts: Spans) -> Hours {
     hours
 }
 
-pub fn Hours.add_days(mut h: Hours, days: Weekdays, shifts: Spans) fails { Error } {
+fn Hours.add_days(mut h: Hours, days: Weekdays, shifts: Spans) fails { Error } {
     for day in WEEK {
         if !days.contains(day) { continue }
         if !h.week[day.index()].is_empty() { fail .Repeated(day.code()) }
@@ -123,13 +123,13 @@ pub fn Hours.add_days(mut h: Hours, days: Weekdays, shifts: Spans) fails { Error
     }
 }
 
-pub fn Hours.set_date(mut h: Hours, day: Day, move shifts: Spans) fails { Error } {
+fn Hours.set_date(mut h: Hours, day: Day, move shifts: Spans) fails { Error } {
     if h.dates.contains(day) { fail .Repeated(day.iso()) }
     if h.dates.len() == MOST_EXCEPTIONS { fail .TooMany { what: "exceptions", most: MOST_EXCEPTIONS } }
     h.dates.insert(day, shifts)
 }
 
-pub fn Hours.has_week(h: Hours) -> bool { h.week.any { shifts => !shifts.is_empty() } }
+fn Hours.has_week(h: Hours) -> bool { h.week.any { shifts => !shifts.is_empty() } }
 
 pub fn Hours.exceptions(h: Hours) -> u64 { h.dates.len() }
 

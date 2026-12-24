@@ -1,6 +1,6 @@
 namespace daybook
 
-fn planned(names: [str], home: str, first: str, end: str, buffers: Buffers) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Error } {
+priv fn planned(names: [str], home: str, first: str, end: str, buffers: Buffers) -> (Agenda, Atlas) needs { std.sys.Fs } fails { Error } {
     let atlas = Atlas.new()
     let zone = atlas.open(home)?
     let window = Window.new(atlas.zone(zone), Day.parse(first)?, Day.parse(end)?)?
@@ -9,11 +9,11 @@ fn planned(names: [str], home: str, first: str, end: str, buffers: Buffers) -> (
     (agenda, atlas)
 }
 
-fn minutes(n: i64) -> i64 { n * 60 }
+priv fn minutes(n: i64) -> i64 { n * 60 }
 
-fn block(start: i64, end: i64, tentative: bool) -> Block { Block { span: Span { start, end }, tentative } }
+priv fn block(start: i64, end: i64, tentative: bool) -> Block { Block { span: Span { start, end }, tentative } }
 
-fn booking(start: i64, end: i64, tentative: bool) -> Booking { Booking { block: block(start, end, tentative), origin: .Event(0) } }
+priv fn booking(start: i64, end: i64, tentative: bool) -> Booking { Booking { block: block(start, end, tentative), origin: .Event(0) } }
 
 test "busy time is merged, and overlapping events count once" {
     provide { std.sys.SystemFs } {

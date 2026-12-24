@@ -1,8 +1,8 @@
 namespace daybook
 
-fn weeks(p: Plan, options: Search, quorum: u64, atlas: Atlas) -> Vec<RotationWeek> fails { Error } { p.rotation_weeks(options, quorum, 0, atlas.zone(p.zone))? }
+priv fn weeks(p: Plan, options: Search, quorum: u64, atlas: Atlas) -> Vec<RotationWeek> fails { Error } { p.rotation_weeks(options, quorum, 0, atlas.zone(p.zone))? }
 
-fn try_all(weeks: [RotationWeek], path: Path) -> Path {
+priv fn try_all(weeks: [RotationWeek], path: Path) -> Path {
     if weeks.is_empty() { return path.clone() }
     if weeks[0].options.is_empty() { return try_all(weeks[1..], path) }
     let best: Option<Path> = .None

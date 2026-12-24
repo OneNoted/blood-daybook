@@ -37,7 +37,7 @@ pub fn Atlas.open(mut a: Atlas, name: str) -> ZoneId needs { std.sys.Fs } fails 
     id
 }
 
-pub fn is_zone_name(name: str) -> bool {
+priv fn is_zone_name(name: str) -> bool {
     if name.len() > 160 || name is "localtime" | "posixrules" || name.starts_with("right/") { return false }
     name.split("/").all { part =>
         !part.is_empty() && !part.starts_with("-") &&

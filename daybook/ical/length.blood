@@ -5,7 +5,7 @@ pub struct Length { pub days: i64 = 0, pub seconds: i64 = 0 }
 
 priv const LONGEST_DAYS: i64 = 3_652_059
 
-pub fn Length.is_zero(l: Length) -> bool { l.days == 0 && l.seconds == 0 }
+fn Length.is_zero(l: Length) -> bool { l.days == 0 && l.seconds == 0 }
 
 pub fn Length.parse(text: str) -> Length fails { Error } {
     let length = read_length(text.ascii_upper_str()) ?? fail .Expected { what: "a duration such as PT45M or P1DT2H", found: text.clone() }

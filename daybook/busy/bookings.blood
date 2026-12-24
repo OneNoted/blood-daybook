@@ -12,7 +12,7 @@ pub enum Origin {
 @derive(Copy, Eq)
 pub enum Category { Unavailable, Reserved, Tentative }
 
-pub fn Agenda.bookings(a: Agenda) -> Vec<Booking> {
+fn Agenda.bookings(a: Agenda) -> Vec<Booking> {
     let buffers = a.buffers ?? Buffers {}
     let bookings: Vec<Booking> = []
     for i in 0..a.reports.len() {
@@ -50,7 +50,7 @@ pub fn Agenda.source(a: Agenda, origin: Origin) -> u64 {
     }
 }
 
-pub fn Agenda.held(a: Agenda, origin: Origin, within: Span) -> Spans {
+fn Agenda.held(a: Agenda, origin: Origin, within: Span) -> Spans {
     match origin {
         .Event(i) => Spans.of([a.items[i].span.overlap(within)]),
         .Report { index, .. } => a.reports[index].held.clip(within),

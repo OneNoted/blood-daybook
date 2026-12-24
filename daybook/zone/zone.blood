@@ -31,8 +31,8 @@ pub enum Fold { Earlier, Later, Both }
 @derive(Copy, Eq)
 pub enum Gap { Forward, Backward }
 
-const BEGINNING: i64 = std.i64.MIN
-const LARGEST_OFFSET: i64 = 2 * DAY_SECONDS
+priv const BEGINNING: i64 = std.i64.MIN
+priv const LARGEST_OFFSET: i64 = 2 * DAY_SECONDS
 
 pub fn Offset.is_known(o: Offset) -> bool { o.name != "-00" }
 

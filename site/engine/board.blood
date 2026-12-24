@@ -50,7 +50,7 @@ priv fn Request.board(r: Request) -> Board needs { std.sys.Fs } fails { daybook.
     Board { screen, offsets, miss: nearest.get_cloned(0) }
 }
 
-fn answer(text: [u8]) -> str {
+priv fn answer(text: [u8]) -> str {
     provide { std.sys.MemFs } {
         try {
             let request = std.json.decode_bytes<Request>(text)?

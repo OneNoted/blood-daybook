@@ -1,8 +1,8 @@
 namespace daybook
 
-fn day(text: str) -> Day fails { Error } { Day.parse(text)? }
+priv fn day(text: str) -> Day fails { Error } { Day.parse(text)? }
 
-fn moment(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
+priv fn moment(text: str) -> i64 fails { Error } { Wall.parse(text)?.seconds }
 
 test "a date can be written as a calendar date, an ordinal date or an ISO week date" {
     assert day("2000-060")? == day("2000-02-29")? && day("1900-060")? == day("1900-03-01")?

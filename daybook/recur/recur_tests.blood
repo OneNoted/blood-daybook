@@ -1,6 +1,6 @@
 namespace daybook
 
-fn dates(anchor: str, rule: str, index: i64) -> str fails { Error } {
+priv fn dates(anchor: str, rule: str, index: i64) -> str fails { Error } {
     let start = Day.parse(anchor)?
     let parsed = Rule.parse(rule, .Date)?
     let moment = Moment { wall: start.at(0), instant: start.at(0).seconds, zone: UTC, kind: .Date }
