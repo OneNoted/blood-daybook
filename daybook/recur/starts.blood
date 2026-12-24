@@ -1,9 +1,9 @@
 namespace daybook
 
-pub const MOST_OCCURRENCES: u64 = 25_000
+pub const MOST_OCCURRENCES: u64 = 250_000
 
 @derive(Copy)
-pub struct Budget { priv steps: i64 = 1_000_000 }
+pub struct Budget { priv steps: i64 = 20_000_000 }
 
 fn Budget.spend(mut b: Budget, steps: i64) fails { Error } {
     b.steps -= steps

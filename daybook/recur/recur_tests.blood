@@ -177,11 +177,11 @@ test "a first start that the rule does not describe is refused" {
 
 test "a rule that is too dense stops instead of filling memory" {
     provide { std.sys.SystemFs } {
-        let clocks = "BYHOUR=0,1,2,3,4,5,6,7,8,9;BYMINUTE=0,1,2,3,4,5,6,7,8,9"
+        let clocks = "BYHOUR=0,1,2,3,4,5,6,7,8,9;BYMINUTE=0,1,2,3,4,5,6,7,8,9;BYSECOND=0,1,2,3,4,5,6,7,8,9"
         let .Err(error) = try event("DTSTART:20260101T000000Z\nRRULE:FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;$clocks") else { assert false; return }
         assert error.message().contains("times in one period")
         let .Err(error) = try series("DTSTART:20260101T000000Z\nRRULE:FREQ=SECONDLY", "2026-01-01", "2026-02-01") else { assert false; return }
-        assert error.message().contains("more than 25000 occurrences")
+        assert error.message().contains("more than 250000 occurrences")
         assert (try series("DTSTART;TZID=Europe/Paris:20000101T000000\nRRULE:FREQ=SECONDLY;COUNT=2000000000", "2026-01-01", "2026-01-02")) is .Err(_)
     }
 }

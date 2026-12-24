@@ -4,9 +4,9 @@ pub struct Property { pub line: u64, pub name: str, pub params: Vec<Param>, pub 
 
 pub struct Param { pub name: str, pub values: Vec<str> }
 
-const LARGEST_CALENDAR: u64 = 4_194_304
+const LARGEST_CALENDAR: u64 = 67_108_864
 const LONGEST_PROPERTY: u64 = 32_768
-const MOST_PROPERTIES: u64 = 100_000
+const MOST_PROPERTIES: u64 = 2_000_000
 
 fn read_properties(data: [u8]) -> Vec<Property> fails { Error } {
     if data.len() > LARGEST_CALENDAR { fail .TooMany { what: "bytes in a calendar", most: LARGEST_CALENDAR } }

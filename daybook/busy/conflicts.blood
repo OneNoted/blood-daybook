@@ -17,7 +17,7 @@ pub struct BookingName {
 @derive(std.Json)
 pub struct Conflict { pub first: u64, pub second: u64, pub overlap: TimeRange, pub actual_seconds: i64 }
 
-priv const MOST_CONFLICTS: u64 = 10_000
+priv const MOST_CONFLICTS: u64 = 100_000
 
 pub fn Agenda.conflicts(a: Agenda, atlas: Atlas) -> ConflictView fails { Error } {
     let zone = atlas.zone(a.home)

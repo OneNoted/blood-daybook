@@ -11,7 +11,7 @@ pub struct Document {
 }
 
 priv const DEEPEST: u64 = 8
-priv const MOST_EVENTS: u64 = 10_000
+priv const MOST_EVENTS: u64 = 200_000
 
 pub fn Component.find(c: Component, name: str) -> Option<view Property> fails { Error } {
     let found = c.properties.find_index({ property => property.name == name }) ?? return .None

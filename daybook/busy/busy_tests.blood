@@ -70,10 +70,10 @@ test "a load has one band for every change in the number of events" {
 test "too many conflicts are refused" {
     provide { std.sys.SystemFs } {
         let body = ""
-        for i in 0..143 { body.push("BEGIN:VEVENT\nUID:e$i\nDTSTART:20260301T100000Z\nDURATION:PT1H\nEND:VEVENT\n") }
+        for i in 0..448 { body.push("BEGIN:VEVENT\nUID:e$i\nDTSTART:20260301T100000Z\nDURATION:PT1H\nEND:VEVENT\n") }
         let agenda = Agenda.new(UTC, window("2026-03-01", "2026-03-02")?, .Some(Buffers {}))
         agenda.add(events(body.trim())?, Atlas.new())?
-        assert agenda.load().peak() == 143 && (try agenda.conflicts(Atlas.new())) is .Err(_)
+        assert agenda.load().peak() == 448 && (try agenda.conflicts(Atlas.new())) is .Err(_)
     }
 }
 

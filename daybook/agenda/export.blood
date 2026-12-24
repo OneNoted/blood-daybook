@@ -1,6 +1,6 @@
 namespace daybook
 
-priv const MOST_EXPORTED: u64 = 10_000
+priv const MOST_EXPORTED: u64 = 100_000
 
 pub fn Agenda.export(a: Agenda, stamp: i64) -> str fails { Error } {
     if a.items.is_empty() { fail .Impossible("there are no events to export") }
