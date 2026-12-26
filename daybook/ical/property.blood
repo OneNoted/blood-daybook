@@ -59,11 +59,11 @@ priv fn parse_property(line: u64, text: str) -> Property fails { Error } {
 }
 
 priv fn has_control_characters(text: str) -> bool {
-    std.slice.any(std.bytes.of_str(text)) { c => c < ' ' && c != '\t' || c == 127 }
+    std.slice.any<u8>(text) { c => c < ' ' && c != '\t' || c == 127 }
 }
 
 priv fn property_name(text: str) -> str fails { Error } {
-    let valid = text.len() > 0 && text.len() <= 128 && std.slice.all(std.bytes.of_str(text)) { c => std.text.is_ascii_alnum(c) || c == '-' }
+    let valid = text.len() > 0 && text.len() <= 128 && std.slice.all<u8>(text) { c => std.text.is_ascii_alnum(c) || c == '-' }
     if valid { text.ascii_upper_str() } else { fail .Expected { what: "a property or parameter name", found: text.clone() } }
 }
 

@@ -41,6 +41,6 @@ priv fn is_zone_name(name: str) -> bool {
     if name.len() > 160 || name is "localtime" | "posixrules" || name.starts_with("right/") { return false }
     name.split("/").all { part =>
         !part.is_empty() && !part.starts_with("-") &&
-            std.slice.all(std.bytes.of_str(part)) { c => std.text.is_ascii_alnum(c) || c == '_' || c == '+' || c == '-' }
+            std.slice.all<u8>(part) { c => std.text.is_ascii_alnum(c) || c == '_' || c == '+' || c == '-' }
     }
 }
