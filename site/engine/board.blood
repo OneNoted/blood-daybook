@@ -30,7 +30,7 @@ priv fn Request.open_files(r: Request) needs { std.sys.Fs } fails { std.sys.IoEr
         std.sys.Fs.write(file.path, std.enc.base64_decode_vec(file.base64, .Standard)?)?
     }
     std.sys.Fs.make_dir_all("/board")?
-    std.sys.Fs.write(TEAM, std.bytes.of_str(r.team))?
+    std.sys.write_text(TEAM, r.team)?
 }
 
 priv fn Request.board(r: Request) -> Board needs { std.sys.Fs } fails { daybook.Error } {
