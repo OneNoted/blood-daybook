@@ -4,7 +4,7 @@ run = "blood check"
 
 [tasks.lint]
 description = "Lint our own packages"
-run = "blood lint cli daybook web site/engine"
+run = "blood lint"
 
 [tasks.test]
 description = "Run every test"
